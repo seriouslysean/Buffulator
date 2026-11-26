@@ -8,7 +8,7 @@ Buff players who need it and thank those who buff you. A module of [Jig Boltgrip
 - **Who needs a buff**: a small line under your portrait names that player and the buff, out of combat only.
 - **Thanks**: an emote of your choice at a player when their buff lands on you, after a short delay, once a minute at most. It can be turned off in a party or a raid.
 
-Druid (Mark of the Wild, Thorns to your group's tank or your target), mage (Arcane Intellect) and priest (Fortitude, Divine Spirit, Shadow Protection).
+Druid (Mark of the Wild, Thorns to your target or your group's tank), mage (Arcane Intellect) and priest (Fortitude, Divine Spirit, Shadow Protection).
 
 ## Get started
 

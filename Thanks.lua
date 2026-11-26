@@ -52,8 +52,11 @@ local function Landed(aura)
 		return
 	end
 	lastThanked[guid] = now
+	-- Settings and the group can change during the delay.
 	C_Timer.After(ns.db.thankDelay, function()
-		Emote(name)
+		if not Quiet() then
+			Emote(name)
+		end
 	end)
 end
 

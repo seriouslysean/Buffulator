@@ -2,8 +2,8 @@
 -- token and GUID; names are used only to reach a player outside your group, as /target does.
 local _, ns = ...
 
--- The order the key offers buffs in. "tanks" means your group's tanks in a group and only your target
--- outside one, so Thorns is not spent on every passer-by.
+-- The order the key offers buffs in. "tanks" means your group's tanks and your target, so Thorns is not
+-- spent on every passer-by.
 local BUFFS = {
 	{ key = "MARK_OF_THE_WILD" },
 	{ key = "THORNS", who = "tanks" },
@@ -20,9 +20,12 @@ local BUFFED_BY_SECONDS = 120
 
 for _, buff in ipairs(BUFFS) do
 	buff.ranks = ns.RANKS[buff.key]
-	buff.isRank = {}
-	for _, spellID in ipairs(buff.ranks) do
-		buff.isRank[spellID] = true
+	-- Any rank of it, or of the group buff that covers it, counts as having it.
+	buff.covered = {}
+	for _, list in ipairs({ buff.ranks, ns.GROUP_RANKS[buff.key] }) do
+		for _, spellID in ipairs(list) do
+			buff.covered[spellID] = true
+		end
 	end
 end
 
@@ -43,19 +46,22 @@ local function RankFor(buff, level)
 	return best
 end
 
--- True, false, or nil when the client hides the unit's buffs.
+-- True, false, or nil when the client hides some of the unit's buffs and none readable is this one.
 local function HasBuff(unit, buff)
+	local hidden = false
 	for index = 1, 40 do
 		local aura = C_UnitAuras.GetBuffDataByIndex(unit, index)
 		if not aura then
-			return false
+			break
 		end
 		if not ns.Readable(aura.spellId) then
-			return nil
-		end
-		if buff.isRank[aura.spellId] then
+			hidden = true
+		elseif buff.covered[aura.spellId] then
 			return true
 		end
+	end
+	if hidden then
+		return nil
 	end
 	return false
 end
@@ -64,14 +70,12 @@ local function Allowed(buff, unit)
 	if buff.who ~= "tanks" then
 		return true
 	end
-	if UnitInParty(unit) or UnitInRaid(unit) then
-		return IsInGroup() and UnitGroupRolesAssigned(unit) == "TANK"
-	end
-	return UnitIsUnit(unit, "target")
+	return UnitIsUnit(unit, "target") or ((UnitInParty(unit) or UnitInRaid(unit))
+		and UnitGroupRolesAssigned(unit) == "TANK")
 end
 
 -- The first buff this unit needs from you, as { unit, guid, name, buff, spellID }, or nil.
-local function NeedFor(unit, checkRange)
+local function NeedFor(unit)
 	if not (UnitExists(unit) and UnitIsPlayer(unit) and UnitCanAssist("player", unit)) then
 		return nil
 	end
@@ -81,7 +85,7 @@ local function NeedFor(unit, checkRange)
 	for _, buff in ipairs(BUFFS) do
 		local spellID = RankFor(buff, UnitLevel(unit))
 		if spellID and Allowed(buff, unit) and HasBuff(unit, buff) == false
-			and not (checkRange and C_Spell.IsSpellInRange(spellID, unit) == false) then
+			and C_Spell.IsSpellInRange(spellID, unit) ~= false then
 			return { unit = unit, guid = UnitGUID(unit), name = GetUnitName(unit, true), buff = buff, spellID = spellID }
 		end
 	end
@@ -107,8 +111,8 @@ local function Units()
 	return list
 end
 
--- The next player to buff. Someone who buffed you comes first while they are in sight.
-function ns.NextNeed(checkRange)
+-- The next player in range to buff. Someone who buffed you comes first while they are in sight.
+function ns.NextNeed()
 	local now, units = GetTime(), Units()
 	for guid, entry in pairs(ns.buffedBy) do
 		if now - entry.at > BUFFED_BY_SECONDS then
@@ -117,7 +121,7 @@ function ns.NextNeed(checkRange)
 	end
 	local fallback
 	for _, unit in ipairs(units) do
-		local need = NeedFor(unit, checkRange)
+		local need = NeedFor(unit)
 		if need then
 			if ns.buffedBy[need.guid] then
 				need.buffedYou = true
@@ -135,12 +139,16 @@ local function Direct(unit)
 	return unit == "player" or unit == "target" or UnitInParty(unit) or UnitInRaid(unit)
 end
 
+-- Nil until the spell's name and rank text have loaded: /cast without the rank casts the top rank, which
+-- a low-level player cannot take.
 local function MacroFor(need)
 	local spell = C_Spell.GetSpellName(need.spellID)
 	local rank = C_Spell.GetSpellSubtext(need.spellID)
-	local cast = rank and rank ~= "" and ("%s(%s)"):format(spell, rank) or spell
+	if not (spell and rank and rank ~= "" and need.name) then
+		return nil
+	end
 	local back = UnitExists("target") and "/targetlasttarget" or "/cleartarget"
-	return ("/target %s\n/cast %s\n%s"):format(need.name, cast, back)
+	return ("/target %s\n/cast %s(%s)\n%s"):format(need.name, spell, rank, back)
 end
 
 -- "AnyDown", "AnyUp" follows the player's Cast on Key Down setting, as Tackletron's button does.
@@ -161,7 +169,7 @@ button:SetScript("PreClick", function(self)
 		return
 	end
 	Clear(self)
-	local need = ns.NextNeed(true)
+	local need = ns.NextNeed()
 	ns.Trace(("press: %s %s %s"):format(tostring(need and need.name), tostring(need and need.unit),
 		tostring(need and need.spellID)))
 	if not need then
@@ -172,8 +180,11 @@ button:SetScript("PreClick", function(self)
 		self:SetAttribute("spell", need.spellID)
 		self:SetAttribute("unit", need.unit)
 	else
-		self:SetAttribute("type", "macro")
-		self:SetAttribute("macrotext", MacroFor(need))
+		local macro = MacroFor(need)
+		if macro then
+			self:SetAttribute("type", "macro")
+			self:SetAttribute("macrotext", macro)
+		end
 	end
 end)
 button:SetScript("PostClick", function(self)
@@ -186,7 +197,7 @@ end)
 local pending = false
 local function Refresh()
 	pending = false
-	ns.ShowNeed(not InCombatLockdown() and ns.NextNeed(false) or nil)
+	ns.ShowNeed(not InCombatLockdown() and ns.NextNeed() or nil)
 end
 function ns.RequestRefresh()
 	if not pending then
