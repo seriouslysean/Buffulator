@@ -1,5 +1,0 @@
-<Bindings>
-	<!-- The client loads Bindings.xml from the addon folder by itself. A CLICK binding presses Core.lua's
-	     button, as Tackletron and Blizzard's action bars do. -->
-	<Binding name="CLICK EnhanceOScannerButton:LeftButton" category="BINDING_HEADER_JIGBOLTGRIPTOOLKIT"/>
-</Bindings>

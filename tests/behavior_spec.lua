@@ -24,7 +24,7 @@ local function reset()
 	-- Each case loads the addon afresh; the last load's frames must not hear this one's events.
 	client.ClearFrames()
 	world = {
-		combat = false, raid = false, now = 100, timers = {}, emotes = {}, subtext = SUBTEXT,
+		combat = false, raid = false, now = 100, timers = {}, emotes = {}, subtext = SUBTEXT, macros = {},
 		units = {
 			player = { guid = "Player-1-0001", name = "Tester", level = 29, auras = { MARK_3, 1075 } },
 		},
@@ -83,13 +83,23 @@ C_UnitAuras = {
 C_Timer = { After = function(seconds, callback) table.insert(world.timers, { at = world.now + seconds, run = callback }) end }
 C_ChatInfo = { PerformEmote = function(emote, name) table.insert(world.emotes, emote .. " " .. tostring(name)) end }
 
--- Frames keep their attributes and what they show, for the secure button and the line under the portrait.
+-- Character macros, by index: the one the addon makes and rewrites.
+MAX_CHARACTER_MACROS = 18
+GetNumMacros = function() return 0, #world.macros end
+GetMacroIndexByName = function(name)
+	for index, macro in ipairs(world.macros) do
+		if macro.name == name then return index end
+	end
+	return 0
+end
+CreateMacro = function(name, icon, body) table.insert(world.macros, { name = name, icon = icon, body = body }) end
+EditMacro = function(index, name, icon, body) world.macros[index] = { name = name, icon = icon, body = body } end
+
+-- Frames keep what they show, for the line under the portrait.
 local baseCreateFrame = CreateFrame
 CreateFrame = function(_, name)
 	local frame = baseCreateFrame()
-	frame.attributes, frame.shown = {}, true
-	function frame:SetAttribute(key, value) self.attributes[key] = value end
-	function frame:GetAttribute(key) return self.attributes[key] end
+	frame.shown = true
 	function frame:Show() self.shown = true end
 	function frame:Hide() self.shown = false end
 	function frame:CreateFontString()
@@ -125,13 +135,15 @@ local function start()
 	ns.InitSettings()
 	ns.InitBuffs()
 	ns.InitThanks()
+	ns.MakeMacro()
 end
 
-local function press()
-	local button = _G[ADDON .. "Button"]
-	button:GetScript("PreClick")(button)
-	return button.attributes
+-- The macro's text once the world has changed, as the player's next press would cast it.
+local function macro()
+	ns.RequestRefresh()
+	return world.macros[1].body
 end
+local HEAD = "#showtooltip\n/stopmacro [combat]\n"
 
 local function aura(instance, spellId, caster)
 	world.casters = world.casters or {}
@@ -150,7 +162,7 @@ local function later(seconds)
 	end
 end
 
-describe("Buff Next Player", function()
+describe("Buff Next macro", function()
 	before_each(function()
 		reset()
 		start()
@@ -159,41 +171,36 @@ describe("Buff Next Player", function()
 	-- Owner's report: max-rank Mark of the Wild fails on players under level 10.
 	it("buffs a level 9 player outside the group at the rank they can take", function()
 		world.units.nameplate1 = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }
-		local attributes = press()
-		assert.are.equal("macro", attributes.type)
-		assert.are.equal("/target Lowbie\n/cast Mark of the Wild(Rank 2)\n/cleartarget", attributes.macrotext)
+		assert.are.equal(HEAD .. "/target Lowbie\n/cast Mark of the Wild(Rank 2)\n/cleartarget", macro())
 	end)
 
-	-- A group buff blocks the single one; counted as missing, the key stuck on that player.
+	-- A group buff blocks the single one; counted as missing, the macro stuck on that player.
 	it("leaves a player wearing the group buff alone", function()
 		world.units.party1 = { guid = "Player-1-0002", name = "Gifted", level = 40, party = true, auras = { GIFT } }
 		world.units.nameplate1 = { guid = "Player-1-0003", name = "Bare", level = 40, auras = {} }
-		assert.are.equal("/target Bare\n/cast Mark of the Wild(Rank 3)\n/cleartarget", press().macrotext)
+		assert.are.equal(HEAD .. "/target Bare\n/cast Mark of the Wild(Rank 3)\n/cleartarget", macro())
 	end)
 
-	-- The line named an out-of-range player while the key buffed someone else.
-	it("names on the line the player the key buffs", function()
+	-- The line named an out-of-range player while the macro buffed someone else.
+	it("names on the line the player the macro buffs", function()
 		world.units.party1 = { guid = "Player-1-0002", name = "Faraway", level = 40, party = true, auras = {}, far = true }
 		world.units.nameplate1 = { guid = "Player-1-0003", name = "Near", level = 40, auras = {} }
-		ns.RequestRefresh()
+		assert.are.equal(HEAD .. "/target Near\n/cast Mark of the Wild(Rank 3)\n/cleartarget", macro())
 		assert.is_truthy(world.lineFrame.name.text:find("Near", 1, true))
-		assert.are.equal("/target Near\n/cast Mark of the Wild(Rank 3)\n/cleartarget", press().macrotext)
 	end)
 
 	-- In a group with no roles set, Thorns went to nobody, not even the player you targeted.
 	it("gives Thorns to a group member you target", function()
 		world.units.party1 = { guid = "Player-1-0002", name = "Friend", level = 40, party = true, auras = { MARK_3 } }
 		world.units.target = world.units.party1
-		local attributes = press()
-		assert.are.equal("spell", attributes.type)
-		assert.are.equal(1075, attributes.spell)
+		assert.are.equal(HEAD .. "/cast [@party1] Thorns(Rank 3)", macro())
 	end)
 
 	-- Without the rank text, /cast named no rank and cast the top one, which a low-level player cannot take.
 	it("arms nothing while the rank text is not loaded", function()
 		world.subtext = {}
 		world.units.nameplate1 = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }
-		assert.is_nil(press().type)
+		assert.are.equal("#showtooltip", macro())
 	end)
 end)
 

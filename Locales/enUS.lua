@@ -1,7 +1,6 @@
 local addonName = ...
 local L = LibStub("AceLocale-3.0"):NewLocale(addonName, "enUS", true)
 L["Open the options"] = true
-L["Buff Next Player"] = true
 L["Buffed you"] = true
 L["Buffs"] = true
 L["Show Who Needs a Buff"] = true
@@ -23,4 +22,7 @@ L["Thank in a Party"] = true
 L["Thanks players while you are in a party."] = true
 L["Thank in a Raid"] = true
 L["Thanks players while you are in a raid."] = true
-L["Buffs the next player who needs a buff of yours, one buff per press."] = true
+L["Make the Buff Next macro"] = true
+L["Leave combat first."] = true
+L["Your character macros are full."] = true
+L["Buff Next is in your character macros. Put it on any action bar."] = true

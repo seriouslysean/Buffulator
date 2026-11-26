@@ -1,17 +1,12 @@
--- One key buffs the next player who needs a buff of yours; buffs other players put on you are thanked with
--- an emote. Casting is a secure button pressed by the player's key, set up just before each press.
+-- One macro buffs the next player who needs a buff of yours; buffs other players put on you are thanked
+-- with an emote. The macro's text is rewritten out of combat; the player's press casts it.
 local addonName, ns = ...
 -- The libraries, looked up once: LibStub names each by its major version.
 ns.toolkit = LibStub("JigBoltgripToolkit-1.0")
 ns.L = LibStub("AceLocale-3.0"):GetLocale(addonName)
-local L = ns.L
 
 ns.title = C_AddOns.GetAddOnMetadata(addonName, "Title")
 ns.device = { addon = addonName, title = ns.title, class = "WARLOCK" } -- the buff tool's color (standards, "Delivery")
-
-ns.BUTTON_NAME = addonName .. "Button"
-ns.BINDING = "CLICK " .. ns.BUTTON_NAME .. ":LeftButton"
-_G["BINDING_NAME_" .. ns.BINDING] = L["Buff Next Player"]
 
 -- Values the client may hide from addons in combat and instances (toolkit standards, "Resilience").
 local issecret = issecretvalue or function()

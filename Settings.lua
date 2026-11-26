@@ -4,6 +4,7 @@ local L = ns.L
 -- One table drives the chat help and the Commands rows.
 ns.commands = {
 	{ action = "", description = L["Open the options"], run = function() ns.toolkit:OpenOptions(ns.module) end },
+	{ action = "macro", description = L["Make the Buff Next macro"], run = function() ns.MakeMacro() end },
 }
 
 -- Filled into saved data at load (Core.lua): a choice's slider leaves the saved value unset until changed.
@@ -21,7 +22,7 @@ local function Choices(list, label)
 	return values
 end
 
--- Called at login, once the client has read Bindings.xml.
+-- Called at login.
 function ns.InitSettings()
 	local toolkit = ns.toolkit
 	local module = toolkit:RegisterModule(addonName, ns.device.class)
@@ -44,10 +45,6 @@ function ns.InitSettings()
 				tooltip = L["Thanks players while you are in a party."] },
 			{ kind = "checkbox", key = "thankInRaid", label = L["Thank in a Raid"], default = DEFAULTS.thankInRaid, under = "thank",
 				tooltip = L["Thanks players while you are in a raid."] },
-		} },
-		{ heading = SETTINGS_KEYBINDINGS_LABEL, place = "blizzard", rows = {
-			{ kind = "keybinding", binding = ns.BINDING,
-				note = L["Buffs the next player who needs a buff of yours, one buff per press."] },
 		} },
 	})
 	toolkit:RegisterCommands(module, addonName:lower(), ns.commands)

@@ -17,4 +17,5 @@ Core.lua
 Settings.lua
 NeedFrame.lua
 Buffs.lua
+Macro.lua
 Thanks.lua

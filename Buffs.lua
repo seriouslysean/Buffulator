@@ -1,4 +1,4 @@
--- Who needs a buff of yours, and the secure button that casts it. Everything is decided by spell ID, unit
+-- Who needs a buff of yours, and the macro that casts it. Everything is decided by spell ID, unit
 -- token and GUID; names are used only to reach a player outside your group, as /target does.
 local _, ns = ...
 
@@ -130,101 +130,40 @@ function ns.NextNeed()
 	return fallback
 end
 
--- Units a secure cast can name directly. Anyone else is reached by /target and back
+-- Units a macro can name in a cast. Anyone else is reached by /target and back
 -- (docs/client-notes.md, test 7).
 local function Direct(unit)
 	return unit == "player" or unit == "target" or UnitInParty(unit) or UnitInRaid(unit)
 end
 
--- Nil until the spell's name and rank text have loaded: /cast without the rank casts the top rank, which
--- a low-level player cannot take.
-local function MacroFor(need)
-	local spell = C_Spell.GetSpellName(need.spellID)
-	local rank = C_Spell.GetSpellSubtext(need.spellID)
+-- The macro's lines for this need, or nil until the spell's name and rank text have loaded: /cast without
+-- the rank casts the top rank, which a low-level player cannot take. A fight stops the macro, since its
+-- text can only change out of combat and may name someone who has moved on.
+function ns.MacroBody(need)
+	local spell = need and C_Spell.GetSpellName(need.spellID)
+	local rank = need and C_Spell.GetSpellSubtext(need.spellID)
 	if not (spell and rank and rank ~= "" and need.name) then
 		return nil
 	end
-	local back = UnitExists("target") and "/targetlasttarget" or "/cleartarget"
-	return ("/target %s\n/cast %s(%s)\n%s"):format(need.name, spell, rank, back)
-end
-
--- "AnyDown", "AnyUp" follows the player's Cast on Key Down setting, as Tackletron's button does.
-local button = CreateFrame("Button", ns.BUTTON_NAME, UIParent, "SecureActionButtonTemplate")
-button:RegisterForClicks("AnyDown", "AnyUp")
-
-local ATTRIBUTES = { "type", "spell", "unit", "macrotext" }
-local function Clear(self)
-	for _, attribute in ipairs(ATTRIBUTES) do
-		self:SetAttribute(attribute, nil)
-	end
-end
-
--- Insecure code may set a secure button's attributes out of combat, so PreClick picks the player and
--- PostClick clears it: a later press never reuses an old target. In combat the key does nothing.
-button:SetScript("PreClick", function(self)
-	if InCombatLockdown() then
-		return
-	end
-	Clear(self)
-	local need = ns.NextNeed()
-	ns.Trace(("press: %s %s %s"):format(tostring(need and need.name), tostring(need and need.unit),
-		tostring(need and need.spellID)))
-	if not need then
-		return
-	end
+	local cast = ("%s(%s)"):format(spell, rank)
 	if Direct(need.unit) then
-		self:SetAttribute("type", "spell")
-		self:SetAttribute("spell", need.spellID)
-		self:SetAttribute("unit", need.unit)
-	else
-		local macro = MacroFor(need)
-		if macro then
-			self:SetAttribute("type", "macro")
-			self:SetAttribute("macrotext", macro)
-		end
+		return ("#showtooltip\n/stopmacro [combat]\n/cast [@%s] %s"):format(need.unit, cast)
 	end
-end)
-button:SetScript("PostClick", function(self)
-	if not InCombatLockdown() then
-		Clear(self)
-	end
-end)
-
--- In controller mode the gamepad bars' bindings outrank a key the player binds, so that key is raised
--- above them out of combat, as Tackletron does (kit docs/client-notes.md, "Gamepad"). Combat lowers it
--- in restricted code, where insecure code cannot, so the pad button keeps its bar job in a fight.
-local owner = CreateFrame("Frame", nil, UIParent, "SecureHandlerStateTemplate")
-owner:SetAttribute("_onstate-fight", [[
-	if newstate == "combat" then
-		self:ClearBindings()
-	end
-]])
-RegisterStateDriver(owner, "fight", "[combat]combat;peace")
-
-local function GamepadStyle()
-	return InputUtil and InputUtil.IsGamepadUIEnabled and InputUtil.IsGamepadUIEnabled() or false
-end
-
-local ownKeys
-local function ApplyBindings()
-	if InCombatLockdown() then
-		return
-	end
-	ClearOverrideBindings(owner)
-	local keys = { GetBindingKey(ns.BINDING) }
-	ownKeys = table.concat(keys, " ")
-	if GamepadStyle() then
-		for _, key in ipairs(keys) do
-			SetOverrideBindingClick(owner, true, key, ns.BUTTON_NAME)
-		end
-	end
+	local back = UnitExists("target") and "/targetlasttarget" or "/cleartarget"
+	return ("#showtooltip\n/stopmacro [combat]\n/target %s\n/cast %s\n%s"):format(need.name, cast, back)
 end
 
 -- One refresh per frame however many events arrive together.
 local pending = false
 local function Refresh()
 	pending = false
-	ns.ShowNeed(not InCombatLockdown() and ns.NextNeed() or nil)
+	if InCombatLockdown() then
+		ns.ShowNeed(nil)
+		return
+	end
+	local need = ns.NextNeed()
+	ns.ShowNeed(need)
+	ns.UpdateMacro(need)
 end
 function ns.RequestRefresh()
 	if not pending then
@@ -235,7 +174,7 @@ end
 
 local EVENTS = { "UNIT_AURA", "GROUP_ROSTER_UPDATE", "PLAYER_TARGET_CHANGED", "UPDATE_MOUSEOVER_UNIT",
 	"NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
-	"UNIT_LEVEL", "SPELLS_CHANGED", "PLAYER_ROLES_ASSIGNED", "UPDATE_BINDINGS", "INPUT_DEVICE_INTERFACE_TRANSITION" }
+	"UNIT_LEVEL", "SPELLS_CHANGED", "PLAYER_ROLES_ASSIGNED", "UPDATE_MACROS" }
 
 function ns.InitBuffs()
 	ns.InitNeedFrame()
@@ -243,20 +182,6 @@ function ns.InitBuffs()
 	for _, event in ipairs(EVENTS) do
 		events:RegisterEvent(event)
 	end
-	events:SetScript("OnEvent", function(_, event)
-		if event == "PLAYER_REGEN_ENABLED" then
-			Clear(button)
-			ApplyBindings()
-		elseif event == "INPUT_DEVICE_INTERFACE_TRANSITION" then
-			ApplyBindings()
-		elseif event == "UPDATE_BINDINGS" then
-			-- Our own overrides fire this too: reapply only when the player's keys changed.
-			if table.concat({ GetBindingKey(ns.BINDING) }, " ") ~= ownKeys then
-				ApplyBindings()
-			end
-		end
-		ns.RequestRefresh()
-	end)
-	ApplyBindings()
+	events:SetScript("OnEvent", ns.RequestRefresh)
 	ns.RequestRefresh()
 end
