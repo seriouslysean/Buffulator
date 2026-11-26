@@ -1,0 +1,39 @@
+-- A small frame under your portrait, shown only while someone needs a buff of yours: the buff's icon, the
+-- player's name in their class color, and the key that casts it. Out of combat only; it hides in a fight.
+local _, ns = ...
+local L = ns.L
+
+local ICON_SIZE = 24
+local OFFSET_X, OFFSET_Y = 24, 4 -- below PlayerFrame, clear of the party frames that follow it
+local GAP = 4
+
+local frame
+
+function ns.InitNeedFrame()
+	frame = CreateFrame("Frame", nil, UIParent)
+	frame:SetSize(160, ICON_SIZE)
+	frame:SetPoint("TOPLEFT", PlayerFrame, "BOTTOMLEFT", OFFSET_X, OFFSET_Y)
+	frame:Hide()
+	frame.icon = frame:CreateTexture(nil, "ARTWORK")
+	frame.icon:SetSize(ICON_SIZE, ICON_SIZE)
+	frame.icon:SetPoint("LEFT")
+	frame.name = frame:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+	frame.name:SetPoint("TOPLEFT", frame.icon, "TOPRIGHT", GAP, 0)
+	frame.hint = frame:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+	frame.hint:SetPoint("BOTTOMLEFT", frame.icon, "BOTTOMRIGHT", GAP, 0)
+end
+
+function ns.ShowNeed(need)
+	if not (need and ns.db.showNeed) then
+		frame:Hide()
+		return
+	end
+	frame.icon:SetTexture(C_Spell.GetSpellTexture(need.spellID))
+	local class = select(2, UnitClass(need.unit))
+	local color = class and RAID_CLASS_COLORS[class]
+	frame.name:SetText(color and color:WrapTextInColorCode(need.name) or need.name)
+	local key = GetBindingKey(ns.BINDING)
+	local what = need.buffedYou and L["Buffed you"] or C_Spell.GetSpellName(need.spellID)
+	frame.hint:SetText(key and ("%s  %s"):format(what, GetBindingText(key)) or what)
+	frame:Show()
+end

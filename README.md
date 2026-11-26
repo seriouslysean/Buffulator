@@ -2,6 +2,14 @@
 
 Buff players who need it and thank those who buff you. A module of [Jig Boltgrip's Toolkit](https://github.com/seriouslysean/JigBoltgripToolkit).
 
+## What it does
+
+- **Buff Next Player**: one key buffs the next player who needs a buff of yours, at the best rank they can take. Someone who just buffed you comes first, then you and your group, then players around you. One buff per press.
+- **Who needs a buff**: a small line under your portrait names that player and the buff, out of combat only.
+- **Thanks**: an emote of your choice at a player when their buff lands on you, after a short delay, once a minute at most. It can be turned off in a party or a raid.
+
+Druid (Mark of the Wild, Thorns to your group's tank or your target), mage (Arcane Intellect) and priest (Fortitude, Divine Spirit, Shadow Protection).
+
 ## Get started
 
 ```sh
