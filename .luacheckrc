@@ -13,4 +13,4 @@ read_globals = {
 	"UnitExists", "UnitGroupRolesAssigned", "UnitGUID", "UnitInParty", "UnitInRaid", "UnitIsConnected",
 	"UnitIsDeadOrGhost", "UnitIsPlayer", "UnitIsUnit", "UnitLevel", "UnitNameFromGUID",
 }
-files["tests"] = { std = "+busted" }
+files["tests"] = { std = "+busted", ignore = { "111", "112", "121", "122", "211", "212", "213", "431", "542" } }

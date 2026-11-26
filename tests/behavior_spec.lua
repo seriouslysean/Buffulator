@@ -1,0 +1,224 @@
+-- Offline specs: the addon's real files on the kit's stand-in client, plus a small world of players with
+-- levels, buffs and range. Each case names the bug it guards; protected casts only run in the client.
+-- busted's own names are kept before this file switches to the client's real globals, which the addon
+-- files read and busted's private spec environment would hide.
+local describe, it, before_each, assert = describe, it, before_each, assert
+setfenv(1, getfenv(0))
+local repo = os.getenv("ENHANCEOSCANNER_REPO") or "."
+local client = dofile(repo .. "/Libs/JigBoltgripToolkit/tests/stubs.lua")
+
+local ADDON = "EnhanceOScanner"
+local MARK, MARK_2, MARK_3, GIFT = 1126, 5232, 6756, 21849
+local THORNS = 467
+-- Levels the ranks are learned at (SpellLevels.BaseLevel, build 1.60.1.71139).
+local LEARNED = { [1126] = 1, [5232] = 10, [6756] = 20, [5234] = 30, [467] = 6, [782] = 14, [1075] = 24 }
+local SUBTEXT = { [1126] = "Rank 1", [5232] = "Rank 2", [6756] = "Rank 3", [467] = "Rank 1", [782] = "Rank 2",
+	[1075] = "Rank 3" }
+local NAMES = { [1126] = "Mark of the Wild", [5232] = "Mark of the Wild", [6756] = "Mark of the Wild",
+	[467] = "Thorns", [782] = "Thorns", [1075] = "Thorns" }
+-- A level 29 druid.
+local KNOWN = { [1126] = true, [5232] = true, [6756] = true, [467] = true, [782] = true, [1075] = true }
+
+local world
+local function reset()
+	-- Each case loads the addon afresh; the last load's frames must not hear this one's events.
+	for index = #client.frames, 1, -1 do client.frames[index] = nil end
+	world = {
+		combat = false, raid = false, now = 100, timers = {}, emotes = {}, subtext = SUBTEXT,
+		units = {
+			player = { guid = "Player-1-0001", name = "Tester", level = 29, auras = { MARK_3, 1075 } },
+		},
+	}
+end
+
+local function U(unit)
+	return world.units[unit]
+end
+local function same(a, b)
+	return U(a) and U(b) and U(a).guid == U(b).guid
+end
+
+-- The client calls the addon reads, answered from the world (signatures from Blizzard's API docs).
+UnitExists = function(unit) return U(unit) ~= nil end
+UnitIsPlayer = function(unit) return U(unit) ~= nil end
+UnitCanAssist = function(_, unit) return U(unit) ~= nil end
+UnitIsDeadOrGhost = function() return false end
+UnitIsConnected = function() return true end
+UnitLevel = function(unit) return U(unit) and U(unit).level or 0 end
+UnitGUID = function(unit) return U(unit) and U(unit).guid end
+GetUnitName = function(unit) return U(unit) and U(unit).name end
+UnitClass = function() return "Druid", "DRUID" end
+UnitIsUnit = function(a, b) return same(a, b) end
+UnitInParty = function(unit) return U(unit) and U(unit).party or false end
+UnitInRaid = function() return nil end
+UnitGroupRolesAssigned = function(unit) return U(unit) and U(unit).role or "NONE" end
+IsInGroup = function() return world.units.party1 ~= nil end
+IsInRaid = function() return world.raid end
+GetNumSubgroupMembers = function() return world.units.party1 and 1 or 0 end
+GetNumGroupMembers = function() return world.units.party1 and 2 or 0 end
+InCombatLockdown = function() return world.combat end
+GetTime = function() return world.now end
+IsPlayerSpell = function(id) return KNOWN[id] == true end
+UnitNameFromGUID = function(guid)
+	for _, unit in pairs(world.units) do
+		if unit.guid == guid then return unit.name end
+	end
+end
+RunNextFrame = function(callback) callback() end
+C_Spell = {
+	GetSpellLevelLearned = function(id) return LEARNED[id] or 0 end,
+	IsSpellInRange = function(_, unit) return not (U(unit) and U(unit).far) end,
+	GetSpellName = function(id) return NAMES[id] end,
+	GetSpellSubtext = function(id) return world.subtext[id] end,
+	GetSpellTexture = function(id) return id end,
+}
+C_UnitAuras = {
+	GetBuffDataByIndex = function(unit, index)
+		local spellId = U(unit) and U(unit).auras[index]
+		if spellId == nil then return nil end
+		return { spellId = spellId }
+	end,
+	GetAuraCasterGUID = function(_, auraInstanceID) return world.casters[auraInstanceID] end,
+}
+C_Timer = { After = function(seconds, callback) table.insert(world.timers, { at = world.now + seconds, run = callback }) end }
+C_ChatInfo = { PerformEmote = function(emote, name) table.insert(world.emotes, emote .. " " .. tostring(name)) end }
+-- The client's class colors are color objects that wrap text in their color.
+RAID_CLASS_COLORS = { DRUID = { WrapTextInColorCode = function(_, text) return text end } }
+
+-- Frames keep their attributes and what they show, for the secure button and the line under the portrait.
+local baseCreateFrame = CreateFrame
+CreateFrame = function(_, name)
+	local frame = baseCreateFrame()
+	frame.attributes, frame.shown = {}, true
+	function frame:RegisterUnitEvent(event) self.events[event] = true end
+	function frame:SetAttribute(key, value) self.attributes[key] = value end
+	function frame:GetAttribute(key) return self.attributes[key] end
+	function frame:Show() self.shown = true end
+	function frame:Hide() self.shown = false end
+	function frame:CreateFontString()
+		world.lineFrame = self
+		local text = {}
+		function text.SetText(fontString, value) fontString.text = value end
+		return setmetatable(text, { __index = function() return function() end end })
+	end
+	if name then _G[name] = frame end
+	return frame
+end
+
+local function load()
+	local ns = {}
+	client.unset[ADDON .. "DB"] = true
+	for line in io.lines(repo .. "/" .. ADDON .. ".toc") do
+		if line ~= "" and not line:find("^##") then
+			local chunk = assert(loadfile(repo .. "/" .. line:gsub("\\", "/")))
+			chunk(ADDON, ns)
+		end
+	end
+	client.unset[ADDON .. "DB"] = nil
+	EventUtil = { ContinueOnAddOnLoaded = function() end }
+	return ns
+end
+
+local ns
+local function start()
+	ns = load()
+	_G[ADDON .. "DB"] = {}
+	ns.db = _G[ADDON .. "DB"]
+	for key, value in pairs(ns.DEFAULTS) do ns.db[key] = value end
+	ns.InitSettings()
+	ns.InitBuffs()
+	ns.InitThanks()
+end
+
+local function press()
+	local button = _G[ADDON .. "Button"]
+	button:GetScript("PreClick")(button)
+	return button.attributes
+end
+
+local function aura(instance, spellId, caster)
+	world.casters = world.casters or {}
+	world.casters[instance] = caster
+	client.Fire("UNIT_AURA", "player", { addedAuras = { { auraInstanceID = instance, spellId = spellId,
+		isHelpful = true, duration = 1800 } } })
+end
+
+local function later(seconds)
+	world.now = world.now + seconds
+	for _, timer in ipairs(world.timers) do
+		if not timer.done and timer.at <= world.now then
+			timer.done = true
+			timer.run()
+		end
+	end
+end
+
+describe("Buff Next Player", function()
+	before_each(function()
+		reset()
+		start()
+	end)
+
+	-- Owner's report: max-rank Mark of the Wild fails on players under level 10.
+	it("buffs a level 9 player outside the group at the rank they can take", function()
+		world.units.nameplate1 = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }
+		local attributes = press()
+		assert.are.equal("macro", attributes.type)
+		assert.are.equal("/target Lowbie\n/cast Mark of the Wild(Rank 2)\n/cleartarget", attributes.macrotext)
+	end)
+
+	-- A group buff blocks the single one; counted as missing, the key stuck on that player.
+	it("leaves a player wearing the group buff alone", function()
+		world.units.party1 = { guid = "Player-1-0002", name = "Gifted", level = 40, party = true, auras = { GIFT } }
+		world.units.nameplate1 = { guid = "Player-1-0003", name = "Bare", level = 40, auras = {} }
+		assert.are.equal("/target Bare\n/cast Mark of the Wild(Rank 3)\n/cleartarget", press().macrotext)
+	end)
+
+	-- The line named an out-of-range player while the key buffed someone else.
+	it("names on the line the player the key buffs", function()
+		world.units.party1 = { guid = "Player-1-0002", name = "Faraway", level = 40, party = true, auras = {}, far = true }
+		world.units.nameplate1 = { guid = "Player-1-0003", name = "Near", level = 40, auras = {} }
+		ns.RequestRefresh()
+		assert.is_truthy(world.lineFrame.name.text:find("Near", 1, true))
+		assert.are.equal("/target Near\n/cast Mark of the Wild(Rank 3)\n/cleartarget", press().macrotext)
+	end)
+
+	-- In a group with no roles set, Thorns went to nobody, not even the player you targeted.
+	it("gives Thorns to a group member you target", function()
+		world.units.party1 = { guid = "Player-1-0002", name = "Friend", level = 40, party = true, auras = { MARK_3 } }
+		world.units.target = world.units.party1
+		local attributes = press()
+		assert.are.equal("spell", attributes.type)
+		assert.are.equal(1075, attributes.spell)
+	end)
+
+	-- Without the rank text, /cast named no rank and cast the top one, which a low-level player cannot take.
+	it("arms nothing while the rank text is not loaded", function()
+		world.subtext = {}
+		world.units.nameplate1 = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }
+		assert.is_nil(press().type)
+	end)
+end)
+
+describe("Thanks", function()
+	before_each(function()
+		reset()
+		world.units.nameplate1 = { guid = "Player-1-0005", name = "Kindly", level = 20, auras = {} }
+		start()
+	end)
+
+	it("thanks a player once when their buff lands, after the delay", function()
+		aura(1, 1243, "Player-1-0005")
+		assert.are.same({}, world.emotes)
+		later(2)
+		assert.are.same({ "THANK Kindly" }, world.emotes)
+	end)
+
+	-- A thanks waiting out its delay still went out after joining a raid with raid thanks off.
+	it("holds a waiting thanks when you join a raid", function()
+		aura(1, 1243, "Player-1-0005")
+		world.raid = true
+		later(2)
+		assert.are.same({}, world.emotes)
+	end)
+end)

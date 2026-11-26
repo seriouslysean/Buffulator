@@ -46,22 +46,19 @@ local function RankFor(buff, level)
 	return best
 end
 
--- True, false, or nil when the client hides some of the unit's buffs and none readable is this one.
+-- True, false, or nil when the client hides the unit's buffs: a hidden one may be yours.
 local function HasBuff(unit, buff)
-	local hidden = false
 	for index = 1, 40 do
 		local aura = C_UnitAuras.GetBuffDataByIndex(unit, index)
 		if not aura then
-			break
+			return false
 		end
 		if not ns.Readable(aura.spellId) then
-			hidden = true
-		elseif buff.covered[aura.spellId] then
+			return nil
+		end
+		if buff.covered[aura.spellId] then
 			return true
 		end
-	end
-	if hidden then
-		return nil
 	end
 	return false
 end
