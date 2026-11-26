@@ -155,15 +155,27 @@ end
 
 -- One refresh per frame however many events arrive together.
 local pending = false
+local lastTrace
 local function Refresh()
 	pending = false
-	if InCombatLockdown() then
-		ns.ShowNeed(nil)
-		return
+	--@debug@
+	local started = debugprofilestop()
+	--@end-debug@
+	local need = not InCombatLockdown() and ns.NextNeed() or nil
+	-- One line per change of who is next, with why, so the log reads as the player saw it.
+	local line = InCombatLockdown() and "next: none (combat)"
+		or need and ("next: %s %s spell %d on %s%s"):format(tostring(need.name), need.buff.key, need.spellID, need.unit,
+			need.buffedYou and " (buffed you)" or "")
+		or "next: none (nobody in range needs a buff of yours)"
+	if line ~= lastTrace then
+		lastTrace = line
+		ns.Trace(line)
 	end
-	local need = ns.NextNeed()
 	ns.ShowNeed(need)
 	ns.UpdateMacro(need)
+	--@debug@
+	ns.toolkit:Time(ns.module, "refresh", started)
+	--@end-debug@
 end
 function ns.RequestRefresh()
 	if not pending then
@@ -183,5 +195,8 @@ function ns.InitBuffs()
 		events:RegisterEvent(event)
 	end
 	events:SetScript("OnEvent", ns.RequestRefresh)
+	--@debug@
+	ns.toolkit:WatchEvents(ns.module, events)
+	--@end-debug@
 	ns.RequestRefresh()
 end

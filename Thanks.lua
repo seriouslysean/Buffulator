@@ -30,39 +30,55 @@ local function Emote(name)
 	perform(ns.db.emote, name)
 end
 
+local function Skip(aura, why)
+	ns.Trace(("aura %s: not thanked, %s"):format(tostring(ns.Readable(aura.spellId) and aura.spellId or "hidden"), why))
+end
+
 local function Landed(aura)
 	if not (ns.Readable(aura.isHelpful) and aura.isHelpful) then
 		return
 	end
 	if not ns.Readable(aura.duration) or aura.duration < MIN_DURATION then
-		return
+		return Skip(aura, "shorter than a minute or hidden")
 	end
 	local guid = C_UnitAuras.GetAuraCasterGUID("player", aura.auraInstanceID)
-	if not ns.Readable(guid) or guid == UnitGUID("player") or guid:sub(1, #PLAYER_GUID_PREFIX) ~= PLAYER_GUID_PREFIX then
-		return
+	if not ns.Readable(guid) then
+		return Skip(aura, "caster hidden")
+	end
+	if guid == UnitGUID("player") or guid:sub(1, #PLAYER_GUID_PREFIX) ~= PLAYER_GUID_PREFIX then
+		return Skip(aura, "not from another player")
 	end
 	local name = UnitNameFromGUID(guid)
 	if not ns.Readable(name) then
-		return
+		return Skip(aura, "caster not named yet")
 	end
 	local now = GetTime()
 	ns.buffedBy[guid] = { name = name, at = now }
 	ns.Trace(("buffed by %s: %s"):format(name, tostring(aura.spellId)))
-	if Quiet() or (lastThanked[guid] and now - lastThanked[guid] < COOLDOWN) then
-		return
+	if Quiet() then
+		return Skip(aura, "thanks off here")
+	end
+	if lastThanked[guid] and now - lastThanked[guid] < COOLDOWN then
+		return Skip(aura, "thanked them under a minute ago")
 	end
 	lastThanked[guid] = now
 	-- Settings and the group can change during the delay.
 	C_Timer.After(ns.db.thankDelay, function()
-		if not Quiet() then
-			Emote(name)
+		if Quiet() then
+			ns.Trace("thanks held: thanks off here now")
+			return
 		end
+		ns.Trace(("thanks: %s at %s"):format(ns.db.emote, name))
+		Emote(name)
 	end)
 end
 
 function ns.InitThanks()
 	local events = CreateFrame("Frame")
 	events:RegisterUnitEvent("UNIT_AURA", "player")
+	--@debug@
+	ns.toolkit:WatchEvents(ns.module, events)
+	--@end-debug@
 	events:SetScript("OnEvent", function(_, _, _, info)
 		-- A full update is the client listing every aura again (login, zoning), not a buff landing.
 		if not info or info.isFullUpdate or not info.addedAuras then
