@@ -1,0 +1,14 @@
+# scripts/check on every pull request and push to main, through the toolkit's shared workflow.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    uses: seriouslysean/JigBoltgripToolkit/.github/workflows/module-ci.yml@8a9c3d840497761ad1fba9c67ad11de0b3e3d1de
