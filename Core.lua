@@ -47,6 +47,8 @@ local events = CreateFrame("Frame")
 events:RegisterEvent("PLAYER_LOGIN")
 events:SetScript("OnEvent", function()
 	ns.InitSettings()
+	-- Working builds only: Troubleshooting.lua defines it inside its debug markers (docs/standards.md, "Working build").
+	if ns.StartWorkingLog then ns.StartWorkingLog() end
 	ns.InitBuffs()
 	ns.InitThanks()
 end)

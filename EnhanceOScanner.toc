@@ -19,3 +19,4 @@ NeedFrame.lua
 Buffs.lua
 Macro.lua
 Thanks.lua
+Troubleshooting.lua
