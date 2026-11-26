@@ -41,7 +41,7 @@ function ns.MakeMacro()
 	end
 	if not Index() then
 		local _, characterCount = GetNumMacros()
-		if characterCount >= MAX_CHARACTER_MACROS then
+		if characterCount >= Constants.MacroConsts.MAX_CHARACTER_MACROS then
 			ns.toolkit:Print(L["Your character macros are full."])
 			return
 		end

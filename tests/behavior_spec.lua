@@ -84,7 +84,7 @@ C_Timer = { After = function(seconds, callback) table.insert(world.timers, { at 
 C_ChatInfo = { PerformEmote = function(emote, name) table.insert(world.emotes, emote .. " " .. tostring(name)) end }
 
 -- Character macros, by index: the one the addon makes and rewrites.
-MAX_CHARACTER_MACROS = 18
+Constants = { MacroConsts = { MAX_ACCOUNT_MACROS = 120, MAX_CHARACTER_MACROS = 30 } } -- MacroConstantsDocumentation.lua
 GetNumMacros = function() return 0, #world.macros end
 GetMacroIndexByName = function(name)
 	for index, macro in ipairs(world.macros) do
