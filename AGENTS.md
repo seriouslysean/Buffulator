@@ -16,7 +16,7 @@ A module of Jig Boltgrip's Toolkit. Every module follows the toolkit's shared [s
 
 - Purely additive: no CVar or setting changes, no default key bindings, no minimap icon. The one frame shows only while someone needs a buff, out of combat.
 - One cast per key press. Nothing casts on its own; only the thanks emote is sent without a press.
-- Group members, you and your target are cast on directly; anyone else through `/target` and back, as another addon does.
+- Group members, you and your target are cast on directly; anyone else through `/target` and back (docs/client-notes.md).
 
 ## Layout
 

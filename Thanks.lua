@@ -4,7 +4,7 @@ local _, ns = ...
 
 -- Short auras (procs, auras from standing near someone) are not buffs a player chose to give.
 local MIN_DURATION = 60
--- One thanks per player in this time, however often they buff you (Forever Thanks' default).
+-- One thanks per player in this time, however often they buff you.
 local COOLDOWN = 60
 local PLAYER_GUID_PREFIX = "Player-"
 

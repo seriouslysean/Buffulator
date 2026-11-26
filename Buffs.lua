@@ -15,7 +15,7 @@ local BUFFS = {
 -- A cast lands on a player at most this many levels below the level its rank is learned at.
 local RANK_REACH = 10
 local MAX_NAMEPLATES = 40
--- How long someone who buffed you stays first in line (another addon keeps passers-by on offer briefly too).
+-- How long someone who buffed you stays first in line.
 local BUFFED_BY_SECONDS = 120
 
 for _, buff in ipairs(BUFFS) do
@@ -129,8 +129,8 @@ function ns.NextNeed(checkRange)
 	return fallback
 end
 
--- Units a secure cast can name directly. Anyone else is reached by /target, the one way that reaches a
--- player outside your group (another addon CHANGELOG 1.4.0: every other form failed in game).
+-- Units a secure cast can name directly. Anyone else is reached by /target and back
+-- (docs/client-notes.md, test 7).
 local function Direct(unit)
 	return unit == "player" or unit == "target" or UnitInParty(unit) or UnitInRaid(unit)
 end

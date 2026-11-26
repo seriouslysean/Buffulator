@@ -2,13 +2,13 @@
 
 What the client does, as read in Blizzard's source (Gethe/wow-ui-source `forever`, d9c22e3) or seen in game. Nothing here is seen in game yet.
 
-## Read in source or other addons
+## Read in source
 
 - A secure button with `type = "spell"` casts with `CastSpellByID(spell, unit)` and does not change your target (`Blizzard_FrameXML/SecureTemplates.lua`, `SECURE_ACTIONS.spell`).
-- another addon (c641228, `CHANGELOG.md` 1.4.0) found in game that `[@nameplateN]`, `[@Name]`, `[@focus]`, `[@mouseover]` and `type=spell` with a nameplate unit all failed on another player with "You have no target"; `/target Name` then `/cast` worked. Party and raid unit tokens are the one direct form with precedent. This module casts directly on you, your target and your group, and uses `/target`, `/cast`, then `/targetlasttarget` (or `/cleartarget`) for anyone else.
+- A party or raid unit token, `player` and `target` name a player a secure cast can reach. This module casts directly on those, and uses `/target`, `/cast`, then `/targetlasttarget` (or `/cleartarget`) for anyone else.
 - `C_UnitAuras.GetAuraCasterGUID` names who put an aura on you; it is secret when unit auras are restricted (`UnitAuraDocumentation.lua`).
 - `UNIT_AURA` lists new auras in `addedAuras` and refreshed ones in `updatedAuraInstanceIDs` (`UnitConstantsDocumentation.lua`, `UnitAuraUpdateInfo`).
-- Forever Thanks (831fee3) sends built-in emotes such as THANK from a timer with `C_ChatInfo.PerformEmote`; custom emote text is restricted on Forever.
+- `C_ChatInfo.PerformEmote` has restrictions (`ChatInfoDocumentation.lua`); which ones apply to a built-in emote from a timer is test 4.
 
 ## To check in game
 
@@ -18,3 +18,4 @@ What the client does, as read in Blizzard's source (Gethe/wow-ui-source `forever
 4. The thanks emote goes out from the timer.
 5. Friendly nameplates show other players' buffs, and how far away they show (`/run print(GetCVar("nameplateMaxDistance"))`).
 6. `UnitGroupRolesAssigned` returns TANK in an ordinary party, or Thorns never goes to a tank.
+7. A cast on a player outside your group through a nameplate or mouseover unit, with no `/target`. If it lands, `/target` and back is not needed for them.
