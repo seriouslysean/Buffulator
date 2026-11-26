@@ -14,6 +14,7 @@ A module of Jig Boltgrip's Toolkit. Every module follows the toolkit's shared [s
 
 ## Rules
 
+- One job: buffs between you and the players around you. See who needs yours, give it, thank the players who buff you. Anything beyond that goes to the owner as a question first (kit standards, principle 5).
 - Purely additive: no CVar or setting changes, no key bindings, no minimap icon. The one frame shows only while someone needs a buff, out of combat.
 - One cast per press of the Buff Next macro, which the player places on any bar. Nothing casts on its own; only the thanks emote is sent without a press.
 - Group members, you and your target are cast on directly; anyone else through `/target` and back (docs/client-notes.md).
