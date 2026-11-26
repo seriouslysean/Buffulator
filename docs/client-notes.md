@@ -11,6 +11,10 @@ What the client does, as read in Blizzard's source (Gethe/wow-ui-source `forever
 - `UNIT_AURA` lists new auras in `addedAuras` and refreshed ones in `updatedAuraInstanceIDs` (`UnitConstantsDocumentation.lua`, `UnitAuraUpdateInfo`).
 - `C_ChatInfo.PerformEmote` has restrictions (`ChatInfoDocumentation.lua`); which ones apply to a built-in emote from a timer is test 4.
 
+## Seen in game
+
+- The client keeps an addon's file list from launch and loads `Bindings.xml` by name: after the file was removed with the game running, every `/reload` warned "Couldn't open Interface/AddOns/EnhanceOScanner/Bindings.xml" until a full restart (Steam Deck, 2026-11-26). Adding or removing addon files needs a full restart, not `/reload`.
+
 ## To check in game
 
 1. A player outside your group who buffs you is named (`GetAuraCasterGUID` on a stranger).
@@ -20,5 +24,5 @@ What the client does, as read in Blizzard's source (Gethe/wow-ui-source `forever
 5. Friendly nameplates show other players' buffs, and how far away they show (`/run print(GetCVar("nameplateMaxDistance"))`).
 6. `UnitGroupRolesAssigned` returns TANK in an ordinary party, or Thorns never goes to a tank.
 7. `/cast [@party1]` lands without changing your target; `[@nameplateN]` or `[@mouseover]` on a player outside your group, with no `/target`. If that lands, `/target` and back is not needed for them.
-9. The slot's icon follows the buff the macro will cast (`#showtooltip`).
 8. A player outside your group at the edge of reach: if `/target` misses them, `/cast` lands on whoever you already have targeted. Check how often that happens before guarding against it.
+9. The slot's icon follows the buff the macro will cast (`#showtooltip`).
