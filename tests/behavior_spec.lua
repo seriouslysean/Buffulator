@@ -22,7 +22,7 @@ local KNOWN = { [1126] = true, [5232] = true, [6756] = true, [467] = true, [782]
 local world
 local function reset()
 	-- Each case loads the addon afresh; the last load's frames must not hear this one's events.
-	for index = #client.frames, 1, -1 do client.frames[index] = nil end
+	client.ClearFrames()
 	world = {
 		combat = false, raid = false, now = 100, timers = {}, emotes = {}, subtext = SUBTEXT,
 		units = {
@@ -82,15 +82,12 @@ C_UnitAuras = {
 }
 C_Timer = { After = function(seconds, callback) table.insert(world.timers, { at = world.now + seconds, run = callback }) end }
 C_ChatInfo = { PerformEmote = function(emote, name) table.insert(world.emotes, emote .. " " .. tostring(name)) end }
--- The client's class colors are color objects that wrap text in their color.
-RAID_CLASS_COLORS = { DRUID = { WrapTextInColorCode = function(_, text) return text end } }
 
 -- Frames keep their attributes and what they show, for the secure button and the line under the portrait.
 local baseCreateFrame = CreateFrame
 CreateFrame = function(_, name)
 	local frame = baseCreateFrame()
 	frame.attributes, frame.shown = {}, true
-	function frame:RegisterUnitEvent(event) self.events[event] = true end
 	function frame:SetAttribute(key, value) self.attributes[key] = value end
 	function frame:GetAttribute(key) return self.attributes[key] end
 	function frame:Show() self.shown = true end

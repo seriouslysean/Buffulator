@@ -34,6 +34,6 @@ function ns.ShowNeed(need)
 	frame.name:SetText(color and color:WrapTextInColorCode(need.name) or need.name)
 	local key = GetBindingKey(ns.BINDING)
 	local what = need.buffedYou and L["Buffed you"] or C_Spell.GetSpellName(need.spellID)
-	frame.hint:SetText(key and ("%s  %s"):format(what, GetBindingText(key)) or what)
+	frame.hint:SetText(key and ("%s  %s"):format(what, GetBindingText(key, 1)) or what)
 	frame:Show()
 end

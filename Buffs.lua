@@ -190,6 +190,36 @@ button:SetScript("PostClick", function(self)
 	end
 end)
 
+-- In controller mode the gamepad bars' bindings outrank a key the player binds, so that key is raised
+-- above them out of combat, as Tackletron does (kit docs/client-notes.md, "Gamepad"). Combat lowers it
+-- in restricted code, where insecure code cannot, so the pad button keeps its bar job in a fight.
+local owner = CreateFrame("Frame", nil, UIParent, "SecureHandlerStateTemplate")
+owner:SetAttribute("_onstate-fight", [[
+	if newstate == "combat" then
+		self:ClearBindings()
+	end
+]])
+RegisterStateDriver(owner, "fight", "[combat]combat;peace")
+
+local function GamepadStyle()
+	return InputUtil and InputUtil.IsGamepadUIEnabled and InputUtil.IsGamepadUIEnabled() or false
+end
+
+local ownKeys
+local function ApplyBindings()
+	if InCombatLockdown() then
+		return
+	end
+	ClearOverrideBindings(owner)
+	local keys = { GetBindingKey(ns.BINDING) }
+	ownKeys = table.concat(keys, " ")
+	if GamepadStyle() then
+		for _, key in ipairs(keys) do
+			SetOverrideBindingClick(owner, true, key, ns.BUTTON_NAME)
+		end
+	end
+end
+
 -- One refresh per frame however many events arrive together.
 local pending = false
 local function Refresh()
@@ -205,7 +235,7 @@ end
 
 local EVENTS = { "UNIT_AURA", "GROUP_ROSTER_UPDATE", "PLAYER_TARGET_CHANGED", "UPDATE_MOUSEOVER_UNIT",
 	"NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
-	"UNIT_LEVEL", "SPELLS_CHANGED", "PLAYER_ROLES_ASSIGNED" }
+	"UNIT_LEVEL", "SPELLS_CHANGED", "PLAYER_ROLES_ASSIGNED", "UPDATE_BINDINGS", "INPUT_DEVICE_INTERFACE_TRANSITION" }
 
 function ns.InitBuffs()
 	ns.InitNeedFrame()
@@ -216,8 +246,17 @@ function ns.InitBuffs()
 	events:SetScript("OnEvent", function(_, event)
 		if event == "PLAYER_REGEN_ENABLED" then
 			Clear(button)
+			ApplyBindings()
+		elseif event == "INPUT_DEVICE_INTERFACE_TRANSITION" then
+			ApplyBindings()
+		elseif event == "UPDATE_BINDINGS" then
+			-- Our own overrides fire this too: reapply only when the player's keys changed.
+			if table.concat({ GetBindingKey(ns.BINDING) }, " ") ~= ownKeys then
+				ApplyBindings()
+			end
 		end
 		ns.RequestRefresh()
 	end)
+	ApplyBindings()
 	ns.RequestRefresh()
 end

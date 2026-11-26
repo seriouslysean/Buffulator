@@ -6,7 +6,7 @@ globals = { "EnhanceOScannerDB", "SlashCmdList", "SLASH_BOLTGRIP1", "BINDING_HEA
 max_line_length = false
 ignore = { "21./self", "212" }
 read_globals = {
-	"C_AddOns", "C_ChatInfo", "C_Spell", "C_Timer", "C_UnitAuras", "CreateFrame", "DoEmote", "EventUtil",
+	"C_AddOns", "ClearOverrideBindings", "InputUtil", "RegisterStateDriver", "SetOverrideBindingClick", "C_ChatInfo", "C_Spell", "C_Timer", "C_UnitAuras", "CreateFrame", "DoEmote", "EventUtil",
 	"GetBindingKey", "GetBindingText", "GetNumGroupMembers", "GetNumSubgroupMembers", "GetTime", "GetUnitName",
 	"InCombatLockdown", "IsInGroup", "IsInRaid", "IsPlayerSpell", "issecretvalue", "LibStub", "PlayerFrame",
 	"RAID_CLASS_COLORS", "RunNextFrame", "SETTINGS_KEYBINDINGS_LABEL", "UIParent", "UnitCanAssist", "UnitClass",
