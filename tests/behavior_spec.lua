@@ -4,10 +4,10 @@
 -- files read and busted's private spec environment would hide.
 local describe, it, before_each, assert = describe, it, before_each, assert
 setfenv(1, getfenv(0))
-local repo = os.getenv("ENHANCEOSCANNER_REPO") or "."
+local repo = os.getenv("BUFFULATOR_REPO") or "."
 local client = dofile(repo .. "/Libs/JigBoltgripToolkit/tests/stubs.lua")
 
-local ADDON = "EnhanceOScanner"
+local ADDON = "Buffulator"
 local MARK, MARK_2, MARK_3, GIFT = 1126, 5232, 6756, 21849
 local THORNS = 467
 -- Levels the ranks are learned at (SpellLevels.BaseLevel, build 1.60.1.71139).

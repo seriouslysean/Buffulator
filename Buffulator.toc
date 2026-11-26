@@ -1,11 +1,11 @@
 ## Interface: 16001
-## Title: Enhance-o-Scanner
+## Title: Buffulator
 ## Notes: Buff players who need it and thank those who buff you.
 ## Category: Jig Boltgrip's Toolkit
 ## Author: Jig Boltgrip
 ## Version: @project-version@
 ## X-License: GPL-3.0
-## SavedVariables: EnhanceOScannerDB
+## SavedVariables: BuffulatorDB
 
 Libs\LibStub\LibStub.lua
 Libs\AceLocale-3.0\AceLocale-3.0.lua

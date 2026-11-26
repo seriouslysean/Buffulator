@@ -29,8 +29,8 @@ local MIGRATIONS = {}
 
 -- Saved data is read here only, once the game has loaded it; option defaults live with the options.
 EventUtil.ContinueOnAddOnLoaded(addonName, function()
-	EnhanceOScannerDB = EnhanceOScannerDB or {}
-	local db = EnhanceOScannerDB
+	BuffulatorDB = BuffulatorDB or {}
+	local db = BuffulatorDB
 	for step = (db.schema or 0) + 1, SCHEMA do
 		MIGRATIONS[step](db)
 	end

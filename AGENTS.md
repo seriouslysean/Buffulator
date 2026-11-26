@@ -1,4 +1,4 @@
-# Enhance-o-Scanner
+# Buffulator
 
 A WoW Forever addon. Buff players who need it and thank those who buff you.
 
