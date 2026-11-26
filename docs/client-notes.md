@@ -19,3 +19,4 @@ What the client does, as read in Blizzard's source (Gethe/wow-ui-source `forever
 5. Friendly nameplates show other players' buffs, and how far away they show (`/run print(GetCVar("nameplateMaxDistance"))`).
 6. `UnitGroupRolesAssigned` returns TANK in an ordinary party, or Thorns never goes to a tank.
 7. A cast on a player outside your group through a nameplate or mouseover unit, with no `/target`. If it lands, `/target` and back is not needed for them.
+8. A player outside your group at the edge of reach: if `/target` misses them, `/cast` lands on whoever you already have targeted. Check how often that happens before guarding against it.
