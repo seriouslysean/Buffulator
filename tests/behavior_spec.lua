@@ -262,6 +262,18 @@ describe("Buff Next macro", function()
 		end)
 	end
 
+	-- Owner, 2026-11-27: with friendly nameplates on, nobody showed until moused over; a nameplate player's
+	-- GUID can read as secret while their name and buffs read.
+	it("buffs a nameplate player whose GUID the game hides", function()
+		local SECRET = {}
+		local baseSecret = issecretvalue
+		issecretvalue = function(value) return value == SECRET end
+		world.units.nameplate1 = { guid = SECRET, name = "Hidden", level = 40, auras = {} }
+		local text = macro()
+		issecretvalue = baseSecret
+		assert.are.equal(HEAD .. "/targetexact Hidden\n/cast [help,nodead] Mark of the Wild(Rank 3)\n/cleartarget", text)
+	end)
+
 	-- In a group with no roles set, Thorns went to nobody, not even the player you targeted.
 	it("gives Thorns to a group member you target", function()
 		world.units.party1 = { guid = "Player-1-0002", name = "Friend", level = 40, party = true, auras = { MARK_3 } }

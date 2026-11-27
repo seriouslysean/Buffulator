@@ -239,19 +239,25 @@ function ns.NextNeed()
 	wipe(skipped)
 	local fallback
 	for _, unit in ipairs(Units()) do
-		local guid = UnitExists(unit) and not C_Secrets.ShouldUnitIdentityBeSecret(unit) and UnitGUID(unit)
+		-- A nameplate player's GUID can be hidden from addons while their name, buffs and range are not, so a
+		-- player is told apart by GUID when it reads and by name when it does not.
+		local exists = UnitExists(unit)
+		local guid = Readable(exists) and exists and UnitGUID(unit)
+		guid = Readable(guid) and guid or nil
+		local ok, name = pcall(FullName, unit)
+		local key = guid or (ok and Readable(name) and name) or nil
 		local plate = plates[unit] ~= nil
-		if plate and not (Readable(guid) and guid) then
+		if plate and exists and not key then
 			skipped.secret_identity = (skipped.secret_identity or 0) + 1
 		end
-		if Readable(guid) and guid and not seen[guid] then
-			seen[guid] = true
+		if key and not seen[key] then
+			seen[key] = true
 			local need, why = NeedFor(unit, guid)
 			if plate and not need then
 				skipped[why] = (skipped[why] or 0) + 1
 			end
 			if need then
-				local buffer = ns.buffedBy[guid]
+				local buffer = guid and ns.buffedBy[guid]
 				if buffer then
 					need.buffedYou = true
 					need.buffedWith, need.buffedAt = buffer.spellID, buffer.at
