@@ -58,6 +58,8 @@ end
 function ns.InitSettings()
 	local toolkit = ns.toolkit
 	local module = toolkit:RegisterModule(addonName)
+	-- The PvP line's flag is also set by the checkbox, so it is listed for the working build's reset before any line is said.
+	toolkit:RememberOnce(ns.module, ns.db, "pvpAsked")
 	ns.settings = toolkit:BuildOptions(module, ns.db, {
 		{ heading = L["Buffs"], place = "features", rows = {
 			{ kind = "checkbox", key = "showNeed", label = L["Show Who Needs a Buff"], default = DEFAULTS.showNeed,
