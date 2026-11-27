@@ -68,6 +68,9 @@ function ns.InitSettings()
 		} },
 		-- The switch, then its children, then its choice (kit docs/options.md, "Order and grouping").
 		{ heading = L["Thanks"], place = "features", rows = ThanksRows() },
+		{ heading = SETTINGS_KEYBINDINGS_LABEL, place = "blizzard", rows = {
+			{ kind = "keybinding", binding = ns.BINDING },
+		} },
 	})
 	toolkit:RegisterCommands(module, ns.commands)
 	toolkit:FinishModule(module)

@@ -152,6 +152,9 @@ CreateFrame = function(_, name)
 		function text.SetText(fontString, value) fontString.text = value end
 		return setmetatable(text, { __index = function() return function() end end })
 	end
+	frame.attributes = {}
+	function frame:SetAttribute(key, value) self.attributes[key] = value end
+	function frame:GetAttribute(key) return self.attributes[key] end
 	if name then _G[name] = frame end
 	return frame
 end
@@ -188,7 +191,7 @@ local function macro()
 		if unit:find("^nameplate") then client.Fire("NAME_PLATE_UNIT_ADDED", unit) end
 	end
 	ns.RequestRefresh()
-	return world.macros[1].body
+	return _G.BuffulatorBuffNext:GetAttribute("macrotext") or "none"
 end
 local HEAD = "#showtooltip\n/stopmacro [combat]\n"
 
@@ -247,7 +250,7 @@ describe("Buff Next macro", function()
 	it("arms nothing while the rank text is not loaded", function()
 		world.subtext = {}
 		world.units.nameplate1 = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }
-		assert.are.equal("#showtooltip", macro())
+		assert.are.equal("none", macro())
 	end)
 
 	-- The frame named a player while the macro stayed idle until some unrelated event, after login.
@@ -256,26 +259,26 @@ describe("Buff Next macro", function()
 		world.subtext = {}
 		world.units.nameplate1 = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }
 		start()
-		assert.are.equal("#showtooltip", macro())
+		assert.are.equal("none", macro())
 		world.subtext = SUBTEXT
 		for _, callback in ipairs(world.loading) do callback() end
 		assert.are.equal(HEAD .. "/targetexact Lowbie\n/cast [help,nodead] Mark of the Wild(Rank 2)\n/cleartarget",
-			world.macros[1].body)
+			_G.BuffulatorBuffNext:GetAttribute("macrotext"))
 	end)
 
 	-- A player whose level had not arrived was offered the top rank, which a low-level player cannot take.
 	it("passes over a player whose level is not known yet", function()
 		world.units.nameplate1 = { guid = "Player-1-0009", name = "Unknown", level = 0, auras = {} }
-		assert.are.equal("#showtooltip", macro())
+		assert.are.equal("none", macro())
 	end)
 
 	-- Edited by hand, the macro kept the player's text until the next player needed a buff.
 	it("writes the macro again after the player edits it", function()
 		world.units.nameplate1 = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }
-		local armed = macro()
+		macro()
 		world.macros[1].body = "/dance"
 		client.Fire("UPDATE_MACROS")
-		assert.are.equal(armed, world.macros[1].body)
+		assert.are.equal("/click BuffulatorBuffNext", world.macros[1].body)
 	end)
 end)
 
@@ -305,7 +308,7 @@ describe("PvP-flagged strangers", function()
 
 	it("passes over flagged strangers once the setting is turned off", function()
 		ns.settings.buffFlagged:SetValue(false)
-		assert.are.equal("#showtooltip", macro())
+		assert.are.equal("none", macro())
 	end)
 
 	it("never warns a player who chose on the options page", function()

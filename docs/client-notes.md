@@ -20,14 +20,14 @@ What the client does, as read in Blizzard's source (Gethe/wow-ui-source `forever
 ## To check in game
 
 1. A player outside your group who buffs you is named (`GetAuraCasterGUID` on a stranger).
-2. The addon can rewrite the macro out of combat (`EditMacro`), and the macro works from a controller bar slot.
+2. The addon can set the Buff Next button's text and the macro's icon out of combat (`SetAttribute`, `EditMacro`).
 3. A player buffing you again shows as a refresh, not a new aura, so no second thanks.
 4. Seen: the thanks emote goes out from the timer (above). Kept so the numbers others cite stay the same.
 5. Friendly nameplates show other players' buffs, and how far away they show (`/run print(GetCVar("nameplateMaxDistance"))`).
 6. `UnitGroupRolesAssigned` returns TANK in an ordinary party, or Thorns never goes to a tank.
 7. `/cast [@party1]` lands without changing your target; `[@nameplateN]` or `[@mouseover]` on a player outside your group, with no `/targetexact`. If that lands, `/targetexact` and back is not needed for them.
 8. A player outside your group at the edge of reach: if `/targetexact` misses them, `/cast [help,nodead]` lands on a friendly player you already had targeted, and casts nothing when you had no target or a hostile one. Check how often the first happens before guarding against it.
-9. The slot's icon follows the buff the macro will cast (`#showtooltip`).
+9. The slot's icon follows the buff the button will cast (the macro's icon, set by `EditMacro`).
 10. `/targetexact First Surname` finds a player outside your group (Forever names have a surname; how `TargetUnit` reads a name with a space is not in Blizzard's source).
 11. The need frame sits below a pet frame or a druid's combo points when they show, and in its old place when nothing shows under the portrait. Whether the gamepad interface shows `PlayerFrame` at all.
 12. Editing Buff Next by hand is undone on the next change around you, and the working log shows one `macro:` line per change, not a stream.
@@ -35,3 +35,6 @@ What the client does, as read in Blizzard's source (Gethe/wow-ui-source `forever
 14. A group member walking into range shows on the need frame without anything else happening (`UNIT_IN_RANGE_UPDATE`). A player outside the group has no such event, so they show only when something else changes.
 15. Whether `UnitNameFromGUID`'s second return on Forever is the surname or the realm. The thanks emote targets the first name only until this is known.
 16. A player outside your group buffs you the first time you see them: the working log shows "buffed by …", not "caster not named yet". If it is the second, the name was not cached yet and the thanks needs a retry.
+17. The one-line `/click BuffulatorBuffNext` macro casts from a gamepad bar slot, with Action Button Use Key Down on and off (`useOnKeyDown` is set false, so `/click`'s release casts; `SecureActionButton_OnClick`, `Blizzard_FrameXML/SecureTemplates.lua`).
+18. Pressing Buff Next, by key binding or `/click`, leaves no blocked-action line and Interact still works after it.
+19. The Buff Next key binding row shows under Keybindings on the options page, a key set there casts, and the d-pad reaches the row.

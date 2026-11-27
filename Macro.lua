@@ -1,38 +1,55 @@
--- One character macro the player puts on any bar slot, keyboard or controller, so the game shows it with
--- its own icon and key glyph. Its text is rewritten out of combat to buff the next player who needs it.
-local _, ns = ...
+-- Buff Next is one secure button: a key binding presses it, and a one-line /click character macro presses it from
+-- any bar slot, keyboard or controller, the same way in every module (kit docs/options.md, "Order and grouping").
+-- The button's macro text is set out of combat to buff the next player who needs it; the press casts it.
+local addonName, ns = ...
 local L = ns.L
 
 -- The macro is found by this name, so it is a fixed string rather than translated text.
 local MACRO_NAME = "Buff Next"
+ns.BUTTON_NAME = addonName .. "BuffNext"
+ns.BINDING = "CLICK " .. ns.BUTTON_NAME .. ":LeftButton"
+_G["BINDING_NAME_" .. ns.BINDING] = L["Buff Next"]
+local MACRO_BODY = "/click " .. ns.BUTTON_NAME
 local EMPTY_ICON = 134400 -- the question mark the game gives a macro with no spell
-local IDLE_BODY = "#showtooltip"
 local PER_CHARACTER = true -- the buffs and ranks belong to this character
 
--- The text last asked for, and the text the game held right after. A different held text later means the
--- player changed the macro, and it is written again; the game's own spelling of our text is left alone.
-local wanted, held
+local button = CreateFrame("Button", ns.BUTTON_NAME, UIParent, "SecureActionButtonTemplate")
+button:RegisterForClicks("AnyDown", "AnyUp")
+button:SetAttribute("type", "macro")
+-- /click presses with down false; acting on the release whatever ActionButtonUseKeyDown says lets /click and the
+-- key binding both cast (SecureActionButton_OnClick, Blizzard_FrameXML/SecureTemplates.lua).
+button:SetAttribute("useOnKeyDown", false)
+
+-- The macro text and icon last asked for, and the macro text the game held right after. A different held text
+-- later means the player changed the macro, and it is written again.
+local wantedText, wantedIcon, held
 
 local function Index()
 	local index = GetMacroIndexByName(MACRO_NAME)
 	return index and index > 0 and index or nil
 end
 
--- Rewrites the macro only when its text differs from what it should be; nothing in combat, when the game refuses.
+-- Sets the button's text, and the macro's icon to the spell it casts; nothing in combat, when the game refuses.
 function ns.UpdateMacro(need)
+	if InCombatLockdown() then
+		return
+	end
+	local text = ns.MacroBody(need)
+	if text ~= wantedText then
+		button:SetAttribute("macrotext", text)
+		wantedText = text
+		ns.toolkit:Trace(ns.module, "macro: %s", text and (text:gsub("\n", " | ")) or "none")
+	end
 	local index = Index()
-	if not index or InCombatLockdown() then
+	if not index then
 		return
 	end
-	local body = ns.MacroBody(need)
-	local icon = body and C_Spell.GetSpellTexture(need.spellID) or EMPTY_ICON
-	body = body or IDLE_BODY
-	if body == wanted and GetMacroBody(index) == held then
+	local icon = text and C_Spell.GetSpellTexture(need.spellID) or EMPTY_ICON
+	if icon == wantedIcon and GetMacroBody(index) == held then
 		return
 	end
-	EditMacro(index, MACRO_NAME, icon, body)
-	wanted, held = body, GetMacroBody(index)
-	ns.toolkit:Trace(ns.module, "macro: %s", (body:gsub("\n", " | ")))
+	EditMacro(index, MACRO_NAME, icon, MACRO_BODY)
+	wantedIcon, held = icon, GetMacroBody(index)
 end
 
 -- Run from the options page or chat: makes the macro once, then the player places it on a bar.
@@ -47,9 +64,9 @@ function ns.MakeMacro()
 			ns.toolkit:Print(L["Your character macros are full."])
 			return
 		end
-		CreateMacro(MACRO_NAME, EMPTY_ICON, IDLE_BODY, PER_CHARACTER)
+		CreateMacro(MACRO_NAME, EMPTY_ICON, MACRO_BODY, PER_CHARACTER)
 	end
-	wanted, held = nil, nil
+	wantedIcon, held = nil, nil
 	ns.RequestRefresh()
 	ns.toolkit:Print(L["Buff Next is in your character macros. Put it on any action bar."])
 end

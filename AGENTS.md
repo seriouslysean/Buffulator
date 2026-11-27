@@ -15,8 +15,8 @@ A module of Jig Boltgrip's Toolkit. Every module follows the toolkit's shared [s
 ## Rules
 
 - One job: buffs between you and the players around you. See who needs yours, give it, thank the players who buff you. Anything beyond that goes to the owner as a question first (kit standards, rule 4, "Do one job").
-- Purely additive: no CVar or setting changes, no key bindings, no minimap icon. The one frame shows only while someone needs a buff, out of combat.
-- One cast per press of the Buff Next macro, which the player places on any bar. Nothing casts on its own; only the thanks emote is sent without a press.
+- Purely additive: no CVar or setting changes, no key set for the player (the Keybindings row lets them choose one), no minimap icon. The one frame shows only while someone needs a buff, out of combat.
+- One cast per press of Buff Next: its key binding, or its one-line `/click` macro, which the player places on any bar. Nothing casts on its own; only the thanks emote is sent without a press.
 - Group members, you and your target are cast on directly; anyone else through `/targetexact` and back (docs/client-notes.md).
 
 ## Layout
@@ -25,7 +25,8 @@ A module of Jig Boltgrip's Toolkit. Every module follows the toolkit's shared [s
 |---|---|
 | `Core.lua` | Libraries, the module record, saved data |
 | `Buffs.lua` | Who needs which buff and rank; the macro text that casts it |
-| `Macro.lua` | Makes the Buff Next character macro and rewrites it out of combat |
+| `Macro.lua` | The Buff Next secure button, its key binding and its `/click` character macro; sets its text out of combat |
+| `Bindings.xml` | The Buff Next key binding |
 | `NeedFrame.lua` | The frame under your portrait naming the next player to buff |
 | `Thanks.lua` | The thanks emote when another player's buff lands on you |
 | `Settings.lua` | Options page and commands |

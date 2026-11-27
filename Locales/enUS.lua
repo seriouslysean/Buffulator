@@ -16,6 +16,7 @@ L["Thank in a Party"] = true
 L["Thanks players while you are in a party."] = true
 L["Thank in a Raid"] = true
 L["Thanks players while you are in a raid."] = true
+L["Buff Next"] = true
 L["Buff Next Macro"] = true
 L["Make"] = true
 L["Make the Buff Next macro"] = true
