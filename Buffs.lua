@@ -3,16 +3,17 @@
 local _, ns = ...
 local Readable = ns.toolkit.Readable
 
--- The order the key offers buffs in. "tanks" means your group's tanks and your target, so Thorns is not
--- spent on every passer-by.
+-- The order the key offers buffs in, each with the class that casts it (its options row shows for that class).
+-- "tanks" means you, your group's tanks and your target: Thorns adds threat, which other players do not want.
 local BUFFS = {
-	{ key = "MARK_OF_THE_WILD" },
-	{ key = "THORNS", who = "tanks" },
-	{ key = "ARCANE_INTELLECT" },
-	{ key = "POWER_WORD_FORTITUDE" },
-	{ key = "DIVINE_SPIRIT" },
-	{ key = "SHADOW_PROTECTION" },
+	{ key = "MARK_OF_THE_WILD", class = "DRUID" },
+	{ key = "THORNS", class = "DRUID", who = "tanks" },
+	{ key = "ARCANE_INTELLECT", class = "MAGE" },
+	{ key = "POWER_WORD_FORTITUDE", class = "PRIEST" },
+	{ key = "DIVINE_SPIRIT", class = "PRIEST" },
+	{ key = "SHADOW_PROTECTION", class = "PRIEST" },
 }
+ns.BUFFS = BUFFS
 -- A cast lands on a player at most this many levels below the level its rank is learned at.
 local RANK_REACH = 10
 -- A bound on the walk over a unit's buffs; it stops at the first empty index long before this.
@@ -106,7 +107,10 @@ local function ReadBuffs(unit)
 end
 
 local function Allowed(buff, unit)
-	if buff.who ~= "tanks" then
+	if ns.db["buff" .. buff.key] == false then
+		return false
+	end
+	if buff.who ~= "tanks" or unit == "player" then
 		return true
 	end
 	local isTarget = UnitIsUnit(unit, "target")

@@ -272,6 +272,19 @@ describe("Buff Next macro", function()
 		assert.are.equal(HEAD .. "/targetexact Hidden\n/cast [help,nodead] Mark of the Wild(Rank 3)\n/cleartarget", text)
 	end)
 
+	-- Owner, 2026-11-27: "As a cat I would self buff myself with thorns though".
+	it("offers Thorns to yourself", function()
+		world.units.player.auras = { MARK_3 }
+		assert.is_truthy(macro():find("Thorns", 1, true))
+	end)
+
+	-- Owner, 2026-11-27: not everyone needs both of a druid's buffs, so each buff can be turned off.
+	it("offers no buff the player turned off", function()
+		world.units.nameplate1 = { guid = "Player-1-0003", name = "Bare", level = 40, auras = {} }
+		ns.settings.buffMARK_OF_THE_WILD:SetValue(false)
+		assert.are.equal("none", macro())
+	end)
+
 	-- In a group with no roles set, Thorns went to nobody, not even the player you targeted.
 	it("gives Thorns to a group member you target", function()
 		world.units.party1 = { guid = "Player-1-0002", name = "Friend", level = 40, party = true, auras = { MARK_3 } }

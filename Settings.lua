@@ -47,8 +47,39 @@ local function ThanksRows()
 	return rows
 end
 
+-- One checkbox per buff your class casts, all on: each buff goes to anyone missing it, Thorns to you, your
+-- group's tanks and your target (Buffs.lua). Built at load, once the class is known.
+local function BuffRows()
+	local rows = {}
+	local class = select(2, UnitClass("player"))
+	for _, buff in ipairs(ns.BUFFS) do
+		local name = buff.class == class and C_Spell.GetSpellName(ns.RANKS[buff.key][1])
+		if name then
+			rows[#rows + 1] = { kind = "checkbox", key = "buff" .. buff.key, label = name, default = true,
+				tooltip = buff.who == "tanks" and L["Offers this buff to you, your group's tanks and your target."]
+					or L["Offers this buff to players who need it."], onChange = function() ns.RequestRefresh() end }
+		end
+	end
+	return rows
+end
+
+-- The section: what shows, who is buffed, then a switch for each buff.
+local function BuffSectionRows()
+	local rows = {
+		{ kind = "checkbox", key = "showNeed", label = L["Show Who Needs a Buff"], default = DEFAULTS.showNeed,
+			tooltip = L["Shows the next player to buff under your portrait."], onChange = function() ns.RequestRefresh() end },
+		{ kind = "checkbox", key = "buffFlagged", label = L["Buff PvP-Flagged Players"], default = DEFAULTS.buffFlagged,
+			tooltip = L["Buffs players outside your group whose PvP is on, which turns yours on too."],
+			onChange = function() ns.FlaggedChanged() end },
+	}
+	for _, row in ipairs(BuffRows()) do
+		rows[#rows + 1] = row
+	end
+	return rows
+end
+
 -- Any change here is the player's answer, so the first-time chat line is never said (Buffs.lua).
-local function FlaggedChanged()
+function ns.FlaggedChanged()
 	ns.db.pvpAsked = true
 	ns.toolkit:Trace(ns.module, "setting changed", "name", "buffFlagged", "value", ns.db.buffFlagged)
 	ns.RequestRefresh()
@@ -62,13 +93,7 @@ function ns.InitSettings()
 	toolkit:RememberOnce(ns.module, ns.db, "pvpAsked")
 	toolkit:RememberOnce(ns.module, ns.db, "platesTold")
 	ns.settings = toolkit:BuildOptions(module, ns.db, {
-		{ heading = L["Buffs"], place = "features", rows = {
-			{ kind = "checkbox", key = "showNeed", label = L["Show Who Needs a Buff"], default = DEFAULTS.showNeed,
-				tooltip = L["Shows the next player to buff under your portrait."], onChange = ns.RequestRefresh },
-			{ kind = "checkbox", key = "buffFlagged", label = L["Buff PvP-Flagged Players"], default = DEFAULTS.buffFlagged,
-				tooltip = L["Buffs players outside your group whose PvP is on, which turns yours on too."],
-				onChange = FlaggedChanged },
-		} },
+		{ heading = L["Buffs"], place = "features", rows = BuffSectionRows() },
 		-- The switch, then its children, then its choice (kit docs/options.md, "Order and grouping").
 		{ heading = L["Thanks"], place = "features", rows = ThanksRows() },
 		{ heading = SETTINGS_KEYBINDINGS_LABEL, place = "blizzard", rows = {

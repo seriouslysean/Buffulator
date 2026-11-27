@@ -9,7 +9,7 @@ Buff players who need it and thank those who buff you. A module of [Jig Boltgrip
 - **Players outside your group** are seen through their nameplates, your target or your mouseover: turn on Friendly Player Nameplates (Options, Nameplates) to see everyone around you.
 - **Thanks**: on by default with `/thank`, an emote of your choice at a player when their buff lands on you, after a short delay, once for each buff a player gives you. It can be turned off in a party or a raid, and is skipped while you are away or stealthed.
 
-Druid (Mark of the Wild, Thorns to your target or your group's tank), mage (Arcane Intellect) and priest (Fortitude, Divine Spirit, Shadow Protection).
+Druid (Mark of the Wild, Thorns to you, your target or your group's tank), mage (Arcane Intellect) and priest (Fortitude, Divine Spirit, Shadow Protection). Each goes to anyone missing it; the options page has a switch for each buff your class casts, all on.
 
 ## Get started
 
