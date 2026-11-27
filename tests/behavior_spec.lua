@@ -80,7 +80,15 @@ C_UnitAuras = {
 	end,
 	GetAuraCasterGUID = function(_, auraInstanceID) return world.casters[auraInstanceID] end,
 }
-C_Timer = { After = function(seconds, callback) table.insert(world.timers, { at = world.now + seconds, run = callback }) end }
+C_Timer = {
+	After = function(seconds, callback) table.insert(world.timers, { at = world.now + seconds, run = callback }) end,
+	NewTimer = function(seconds, callback)
+		local timer = { at = world.now + seconds, run = callback }
+		function timer:Cancel() self.done = true end
+		table.insert(world.timers, timer)
+		return timer
+	end,
+}
 C_ChatInfo = { PerformEmote = function(emote, name) table.insert(world.emotes, emote .. " " .. tostring(name)) end }
 
 -- Character macros, by index: the one the addon makes and rewrites.

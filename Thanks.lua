@@ -4,8 +4,8 @@ local _, ns = ...
 
 -- Short auras (procs, auras from standing near someone) are not buffs a player chose to give.
 local MIN_DURATION = 60
--- One thanks per player in this time, however often they buff you.
-local COOLDOWN = 60
+-- In a stream of buffs each one restarts the wait, but a thanks never waits longer than this.
+local MAX_WAIT = 10
 local PLAYER_GUID_PREFIX = "Player-"
 
 -- The emotes offered, best fit for thanks first (docs/emotes.md), each with the number of its game strings
@@ -21,8 +21,9 @@ ns.DELAYS = {
 	relaxed = { 3, 5 },
 }
 
-local lastThanked = {}
--- Names of the players a thanks waiting out its delay is for.
+-- GUID -> the time their buff runs out: a player is thanked again only after that, so once per buff.
+local thankedUntil = {}
+-- The thanks waiting out its delay: the names it is for, when it began, and its timer.
 local waiting
 local lastEmote
 
@@ -64,6 +65,20 @@ local function Delay()
 	return range[1] + math.random() * (range[2] - range[1])
 end
 
+-- Settings and the group can change during the wait, so they are checked again when it ends.
+local function SendThanks()
+	local names = waiting.names
+	waiting = nil
+	local token = not Quiet() and PickEmote()
+	if not token then
+		ns.Trace("thanks held: thanks off here now, or no emote ticked")
+		return
+	end
+	local target = #names == 1 and names[1] or nil
+	ns.Trace(("thanks: %s at %s"):format(token, target or table.concat(names, ", ") .. " (no target)"))
+	Emote(target, token)
+end
+
 local function Skip(aura, why)
 	ns.Trace(("aura %s: not thanked, %s"):format(tostring(ns.Readable(aura.spellId) and aura.spellId or "hidden"), why))
 end
@@ -92,38 +107,35 @@ local function Landed(aura)
 	if Quiet() then
 		return Skip(aura, "thanks off here")
 	end
-	if lastThanked[guid] and now - lastThanked[guid] < COOLDOWN then
-		return Skip(aura, "thanked them under a minute ago")
+	if thankedUntil[guid] and now < thankedUntil[guid] then
+		return Skip(aura, "already thanked for a buff still on you")
 	end
-	lastThanked[guid] = now
-	-- Players whose buffs land while a thanks waits share it: one emote, at nobody when there are several.
+	thankedUntil[guid] = now + aura.duration
+	-- Buffs that keep landing restart the wait, so one emote covers them all: at the player when there is one,
+	-- at nobody when there are several.
 	if waiting then
-		table.insert(waiting, name)
-		return
+		table.insert(waiting.names, name)
+		waiting.timer:Cancel()
+	else
+		waiting = { names = { name }, began = now }
 	end
-	waiting = { name }
-	-- Settings and the group can change during the delay.
-	C_Timer.After(Delay(), function()
-		local names = waiting
-		waiting = nil
-		local token = not Quiet() and PickEmote()
-		if not token then
-			ns.Trace("thanks held: thanks off here now, or no emote ticked")
-			return
-		end
-		local target = #names == 1 and names[1] or nil
-		ns.Trace(("thanks: %s at %s"):format(token, target or table.concat(names, ", ") .. " (no target)"))
-		Emote(target, token)
-	end)
+	local wait = math.min(Delay(), waiting.began + MAX_WAIT - now)
+	waiting.timer = C_Timer.NewTimer(math.max(wait, 0), SendThanks)
 end
 
 function ns.InitThanks()
 	local events = CreateFrame("Frame")
 	events:RegisterUnitEvent("UNIT_AURA", "player")
+	events:RegisterEvent("PLAYER_DEAD")
 	--@debug@
 	ns.toolkit:WatchEvents(ns.module, events)
 	--@end-debug@
-	events:SetScript("OnEvent", function(_, _, _, info)
+	events:SetScript("OnEvent", function(_, event, _, info)
+		-- Dying takes every buff off: the players who buff you again are thanked again.
+		if event == "PLAYER_DEAD" then
+			thankedUntil = {}
+			return
+		end
 		-- A full update is the client listing every aura again (login, zoning), not a buff landing. In a fight
 		-- the client hides the update's fields: nothing can be read, so nothing is thanked.
 		if not info or ns.Hidden(info.isFullUpdate) or ns.Hidden(info.addedAuras) then
