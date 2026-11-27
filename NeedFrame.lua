@@ -22,8 +22,15 @@ function ns.InitNeedFrame()
 	frame.icon:SetPoint("LEFT")
 	frame.name = frame:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
 	frame.name:SetPoint("TOPLEFT", frame.icon, "TOPRIGHT", GAP, 0)
+	-- One line within the frame, so a long name never runs over the frames beside it.
+	frame.name:SetPoint("RIGHT", frame, "RIGHT")
+	frame.name:SetJustifyH("LEFT")
+	frame.name:SetWordWrap(false)
 	frame.hint = frame:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
 	frame.hint:SetPoint("BOTTOMLEFT", frame.icon, "BOTTOMRIGHT", GAP, 0)
+	frame.hint:SetPoint("RIGHT", frame, "RIGHT")
+	frame.hint:SetJustifyH("LEFT")
+	frame.hint:SetWordWrap(false)
 end
 
 function ns.ShowNeed(need)

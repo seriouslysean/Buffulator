@@ -34,3 +34,4 @@ What the client does, as read in Blizzard's source (Gethe/wow-ui-source `forever
 13. A thanks held by the game (`PerformEmote` refusing) shows "refused by the game" in the working log, and the next buff from that player is thanked.
 14. A group member walking into range shows on the need frame without anything else happening (`UNIT_IN_RANGE_UPDATE`). A player outside the group has no such event, so they show only when something else changes.
 15. Whether `UnitNameFromGUID`'s second return on Forever is the surname or the realm. The thanks emote targets the first name only until this is known.
+16. A player outside your group buffs you the first time you see them: the working log shows "buffed by …", not "caster not named yet". If it is the second, the name was not cached yet and the thanks needs a retry.

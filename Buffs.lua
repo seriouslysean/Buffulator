@@ -63,10 +63,17 @@ local function LearnRanks()
 	return #known > 0
 end
 
--- The best rank you know that lands on a player of this level; the top rank you know when the level is hidden.
+-- The game's level for a player too far above you to show (the "??" on their portrait).
+local LEVEL_TOO_HIGH = -1
+
+-- The best rank you know that lands on a player of this level; the top rank for one too far above you to
+-- show. A level not known yet gives nothing: guessing the top rank is what fails on a low-level player.
 local function RankFor(ranks, level)
-	if not Readable(level) or level < 1 then
+	if level == LEVEL_TOO_HIGH then
 		return ranks[#ranks].spellID
+	end
+	if level < 1 then
+		return nil
 	end
 	local best
 	for _, rank in ipairs(ranks) do
@@ -130,6 +137,9 @@ local function NeedFor(unit, guid)
 		return nil
 	end
 	local level = UnitLevel(unit)
+	if not Readable(level) then
+		return nil
+	end
 	for _, entry in ipairs(known) do
 		local buff = entry.buff
 		if not wearing[buff] and Allowed(buff, unit) then

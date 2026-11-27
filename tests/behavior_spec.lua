@@ -248,6 +248,12 @@ describe("Buff Next macro", function()
 			world.macros[1].body)
 	end)
 
+	-- A player whose level had not arrived was offered the top rank, which a low-level player cannot take.
+	it("passes over a player whose level is not known yet", function()
+		world.units.nameplate1 = { guid = "Player-1-0009", name = "Unknown", level = 0, auras = {} }
+		assert.are.equal("#showtooltip", macro())
+	end)
+
 	-- Edited by hand, the macro kept the player's text until the next player needed a buff.
 	it("writes the macro again after the player edits it", function()
 		world.units.nameplate1 = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }
