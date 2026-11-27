@@ -135,37 +135,49 @@ end
 -- The first buff this unit needs from you, as { unit, guid, name, buff, spellID }, or nil. The client can hide
 -- who a unit is even out of combat (RestrictedActionsConstantsDocumentation.lua), so a hidden one is passed over.
 local function NeedFor(unit, guid)
-	if not (UnitIsPlayer(unit) and UnitCanAssist("player", unit)) then
-		return nil
+	local isPlayer, canAssist = UnitIsPlayer(unit), UnitCanAssist("player", unit)
+	if not (Readable(isPlayer) and Readable(canAssist)) then
+		return nil, "secret_unit"
+	end
+	if not (isPlayer and canAssist) then
+		return nil, "not_friendly_player"
 	end
 	if UnitIsDeadOrGhost(unit) or not UnitIsConnected(unit) then
-		return nil
+		return nil, "dead_or_offline"
 	end
 	local flagsYou = FlagsYou(unit)
 	if flagsYou and not ns.db.buffFlagged then
-		return nil
+		return nil, "flagged"
 	end
 	local wearing = ReadBuffs(unit)
 	if not wearing then
-		return nil
+		return nil, "secret_auras"
 	end
 	local level = UnitLevel(unit)
 	if not Readable(level) then
-		return nil
+		return nil, "secret_level"
 	end
 	for _, entry in ipairs(known) do
 		local buff = entry.buff
 		if not wearing[buff] and Allowed(buff, unit) then
 			local spellID = RankFor(entry.ranks, level)
-			if spellID and C_Spell.IsSpellInRange(spellID, unit) ~= false then
+			local inRange = spellID and C_Spell.IsSpellInRange(spellID, unit)
+			if spellID and not Readable(inRange) then
+				return nil, "secret_range"
+			end
+			if spellID and inRange == false then
+				return nil, "out_of_range"
+			end
+			if spellID then
 				local name = Direct(unit) and GetUnitName(unit, true) or FullName(unit)
 				if not Readable(name) then
-					return nil
+					return nil, "secret_name"
 				end
 				return { unit = unit, guid = guid, name = name, buff = buff, spellID = spellID, flagsYou = flagsYou }
 			end
 		end
 	end
+	return nil, "has_buffs"
 end
 
 -- Friendly nameplates on screen, from the plate events; the scan reads only these.
@@ -195,6 +207,26 @@ end
 -- The next player in range to buff. Someone who buffed you comes first while they are in sight; with nobody
 -- waiting on that, the first need found is the answer. A player seen under two tokens is read once.
 local seen = {}
+-- Why each nameplate player was passed over in the last scan, for the working log: one line when it changes.
+local skipped, lastSkipped = {}, nil
+local function TraceSkipped()
+	local reasons = {}
+	for reason in pairs(skipped) do
+		reasons[#reasons + 1] = reason
+	end
+	table.sort(reasons)
+	local pairsList = {}
+	for _, reason in ipairs(reasons) do
+		pairsList[#pairsList + 1] = reason
+		pairsList[#pairsList + 1] = skipped[reason]
+	end
+	local summary = table.concat(pairsList, " ")
+	if summary ~= lastSkipped then
+		lastSkipped = summary
+		ns.toolkit:Trace(ns.module, "plates skipped", unpack(pairsList))
+	end
+end
+
 function ns.NextNeed()
 	local now = GetTime()
 	for guid, entry in pairs(ns.buffedBy) do
@@ -204,12 +236,20 @@ function ns.NextNeed()
 	end
 	local lookForBuffer = next(ns.buffedBy) ~= nil
 	wipe(seen)
+	wipe(skipped)
 	local fallback
 	for _, unit in ipairs(Units()) do
 		local guid = UnitExists(unit) and not C_Secrets.ShouldUnitIdentityBeSecret(unit) and UnitGUID(unit)
+		local plate = plates[unit] ~= nil
+		if plate and not (Readable(guid) and guid) then
+			skipped.secret_identity = (skipped.secret_identity or 0) + 1
+		end
 		if Readable(guid) and guid and not seen[guid] then
 			seen[guid] = true
-			local need = NeedFor(unit, guid)
+			local need, why = NeedFor(unit, guid)
+			if plate and not need then
+				skipped[why] = (skipped[why] or 0) + 1
+			end
 			if need then
 				local buffer = ns.buffedBy[guid]
 				if buffer then
@@ -224,6 +264,7 @@ function ns.NextNeed()
 			end
 		end
 	end
+	TraceSkipped()
 	return fallback
 end
 
