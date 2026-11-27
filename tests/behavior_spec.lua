@@ -57,6 +57,8 @@ IsInRaid = function() return world.raid end
 GetNumSubgroupMembers = function() return world.units.party1 and 1 or 0 end
 GetNumGroupMembers = function() return world.units.party1 and 2 or 0 end
 InCombatLockdown = function() return world.combat end
+UnitIsAFK = function() return world.afk == true end
+IsStealthed = function() return world.stealthed == true end
 GetTime = function() return world.now end
 -- No IsPlayerSpell: it is a deprecated shim, gone when loadDeprecationFallbacks is off (Deprecated_SpellBook.lua).
 IsPlayerSpell = nil
@@ -287,6 +289,27 @@ describe("Thanks", function()
 		world.raid = true
 		later(10)
 		assert.are.same({}, world.emotes)
+	end)
+
+	-- A thanks went out while the player was away, or gave a stealthed druid away; it is dropped, not queued.
+	it("drops a waiting thanks when you go away or stealth", function()
+		aura(1, 1243, "Player-1-0005")
+		world.afk = true
+		later(11)
+		world.afk = false
+		later(11)
+		assert.are.same({}, world.emotes)
+		aura(2, 1244, "Player-1-0006")
+		world.stealthed = true
+		later(11)
+		assert.are.same({}, world.emotes)
+	end)
+
+	it("still thanks in combat", function()
+		aura(1, 1243, "Player-1-0005")
+		world.combat = true
+		later(11)
+		assert.are.same({ "THANK Kindly" }, world.emotes)
 	end)
 
 	-- A thanks the game refused still counted the player as thanked, so their next buff was not thanked.

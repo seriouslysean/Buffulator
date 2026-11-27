@@ -28,9 +28,19 @@ local thankedUntil = {}
 local waiting
 local lastEmote
 
+-- Away or stealthed, an emote speaks for someone not at the keys, or gives a hidden player away. A hidden answer
+-- (UnitIsAFK is secret in a chat lockdown, UnitDocumentation.lua) counts as away: the game refuses the emote then too.
+local function Away()
+	local afk = UnitIsAFK("player")
+	return IsStealthed() or not ns.toolkit.Readable(afk) or afk
+end
+
 local function Quiet()
 	local db = ns.db
 	if not db.thank then
+		return true
+	end
+	if Away() then
 		return true
 	end
 	if IsInRaid() then
@@ -73,7 +83,7 @@ local function SendThanks()
 	waiting = nil
 	local token = not Quiet() and PickEmote()
 	if not token then
-		ns.toolkit:Trace(ns.module, "thanks held: thanks off here now, or no emote checked")
+		ns.toolkit:Trace(ns.module, "thanks held: thanks off here now, away or stealthed, or no emote checked")
 		return
 	end
 	local target = #names == 1 and names[1] or nil
