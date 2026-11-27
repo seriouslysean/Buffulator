@@ -37,6 +37,7 @@ A module of Jig Boltgrip's Toolkit. Every module follows the toolkit's shared [s
 
 | File | What it holds |
 |---|---|
+| `docs/decisions.md` | The owner's choices for this module, grouped by kind, with why and what would reopen each |
 | `docs/data.md` | The seed, its query, and the rank rule |
 | `docs/client-notes.md` | What the client does, and what is still to check in game |
 | `docs/emotes.md` | The thanks emotes offered, their text, and why |
