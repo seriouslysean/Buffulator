@@ -32,6 +32,7 @@ local function NewClient()
 	IsLoggedIn = function() return false end
 	CreateFrame = function() return { SetScript = function() end, RegisterEvent = function() end } end
 	EventUtil = { ContinueOnPlayerLogin = function(callback) callback() end, ContinueOnAddOnLoaded = function() end }
+	C_Timer = { After = function() end }
 	-- Blizzard's Settings page order (GameplaySettingsGroup.lua), enUS titles.
 	CUSTOM_GAMEPLAY_SETTINGS_ORDER = { ["Combat"] = 10, ["Keybindings"] = 14 }
 	SETTINGS_KEYBINDINGS_LABEL = "Keybindings"
@@ -143,6 +144,19 @@ describe("load order", function()
 		LibStub("JigBoltgripToolkit-1.0"):Debug("probe")
 		local line = chat[#chat]
 		assert(line:find("|cff808080[Debug] probe|r", 1, true) ~= nil, "a debug line is grey and tagged [Debug]")
+	end)
+
+	-- Fails if a blocked action's scan misses a gamepad field an addon wrote, so the writer stays unnamed.
+	it("a blocked action names gamepad fields an addon tainted", function()
+		NewClient()
+		Load(CURRENT)
+		local manager = { RemoveSet = function() end, coreSet = {} }
+		GamepadSharedUtility = { InputBindingManager = manager }
+		issecurevariable = function(t, key) if t == manager and key == "RemoveSet" then return false, "Tackletron" end return true end
+		local fields = LibStub("JigBoltgripToolkit-1.0"):ScanTaint()
+		GamepadSharedUtility, issecurevariable = nil, nil
+		assert(#fields == 1 and fields[1] == "GamepadSharedUtility.InputBindingManager.RemoveSet tainted by Tackletron",
+			"a blocked action names gamepad fields an addon tainted")
 	end)
 
 	-- Starting the same addon twice (a module file loaded again) adds nothing.
