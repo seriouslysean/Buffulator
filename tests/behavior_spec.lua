@@ -341,6 +341,29 @@ describe("PvP-flagged strangers", function()
 	end)
 end)
 
+-- Owner, 2026-11-27: nobody outside the group showed, with Friendly Player Nameplates off and nothing said why.
+describe("Friendly nameplates line", function()
+	local LINE = "Scanner range limited to your group and target!"
+	local function told()
+		local n = 0
+		for _, line in ipairs(client.chat) do
+			if line:find(LINE, 1, true) then n = n + 1 end
+		end
+		return n
+	end
+	before_each(reset)
+
+	for _, case in ipairs({ { plates = false, times = 1 }, { plates = true, times = 0 } }) do
+		it("says the line " .. case.times .. " time(s) with friendly nameplates " .. (case.plates and "on" or "off"), function()
+			world.cvars.nameplateShowFriendlyPlayers = case.plates
+			start()
+			macro()
+			macro()
+			assert.are.equal(case.times, told())
+		end)
+	end
+end)
+
 describe("Thanks", function()
 	before_each(function()
 		reset()
