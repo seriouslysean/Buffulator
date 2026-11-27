@@ -3,7 +3,6 @@ local L = ns.L
 
 -- One table drives the chat help and the Commands rows.
 ns.commands = {
-	{ action = "", description = L["Open the options"], run = function() ns.toolkit:OpenOptions(ns.module) end },
 	{ action = "macro", description = L["Make the Buff Next macro"], run = function() ns.MakeMacro() end },
 }
 
@@ -33,9 +32,7 @@ end
 -- Called at login.
 function ns.InitSettings()
 	local toolkit = ns.toolkit
-	local module = toolkit:RegisterModule(addonName, ns.device.class)
-	ns.module = module
-	module.short = "buff" -- the build line's name; the title's capitals alone would be "b"
+	local module = toolkit:RegisterModule(addonName)
 	toolkit:BuildOptions(module, ns.db, {
 		{ heading = L["Buffs"], place = "features", rows = {
 			{ kind = "checkbox", key = "showNeed", label = L["Show Who Needs a Buff"], default = DEFAULTS.showNeed,
@@ -54,6 +51,6 @@ function ns.InitSettings()
 		{ heading = L["Thank Emotes"], place = "features",
 			tooltip = L["Each thanks uses one of the emotes you tick, picked at random."], rows = EmoteRows() },
 	})
-	toolkit:RegisterCommands(module, addonName:lower(), ns.commands)
+	toolkit:RegisterCommands(module, ns.commands)
 	toolkit:FinishModule(module)
 end

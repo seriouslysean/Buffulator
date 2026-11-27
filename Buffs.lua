@@ -38,7 +38,7 @@ local function RankFor(buff, level)
 	for _, spellID in ipairs(buff.ranks) do
 		if IsPlayerSpell(spellID) then
 			local learned = C_Spell.GetSpellLevelLearned(spellID)
-			if not ns.Readable(level) or level < 1 or (learned or 0) <= level + RANK_REACH then
+			if not ns.toolkit.Readable(level) or level < 1 or (learned or 0) <= level + RANK_REACH then
 				best = spellID
 			end
 		end
@@ -53,7 +53,7 @@ local function HasBuff(unit, buff)
 		if not aura then
 			return false
 		end
-		if not ns.Readable(aura.spellId) then
+		if not ns.toolkit.Readable(aura.spellId) then
 			return nil
 		end
 		if buff.covered[aura.spellId] then
@@ -169,7 +169,7 @@ local function Refresh()
 		or "next: none (nobody in range needs a buff of yours)"
 	if line ~= lastTrace then
 		lastTrace = line
-		ns.Trace(line)
+		ns.toolkit:Trace(ns.module, line)
 	end
 	ns.ShowNeed(need)
 	ns.UpdateMacro(need)
@@ -190,13 +190,10 @@ local EVENTS = { "UNIT_AURA", "GROUP_ROSTER_UPDATE", "PLAYER_TARGET_CHANGED", "U
 
 function ns.InitBuffs()
 	ns.InitNeedFrame()
-	local events = CreateFrame("Frame")
+	local handlers = {}
 	for _, event in ipairs(EVENTS) do
-		events:RegisterEvent(event)
+		handlers[event] = ns.RequestRefresh
 	end
-	events:SetScript("OnEvent", ns.RequestRefresh)
-	--@debug@
-	ns.toolkit:WatchEvents(ns.module, events)
-	--@end-debug@
+	ns.toolkit:EventFrame(ns.module, handlers)
 	ns.RequestRefresh()
 end

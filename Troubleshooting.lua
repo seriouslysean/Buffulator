@@ -2,9 +2,8 @@ local _, ns = ...
 
 --@debug@
 -- A checkout turns on the toolkit's working-build helpers and keeps a log of what the addon did: each
--- buff that landed on you and each macro rewrite (ns.Trace). Stripped from releases.
+-- buff that landed on you and each macro rewrite (the toolkit's Trace). Stripped from releases.
 function ns.StartWorkingLog()
-	ns.toolkit:EnableWorkingBuild()
 	ns.toolkit:StartLog(ns.module, ns.db, {})
 end
 
@@ -16,7 +15,7 @@ table.insert(ns.commands, { action = "emotetest", troubleshooting = true,
 	run = function()
 		C_Timer.After(TEST_EMOTE_DELAY, function()
 			local ok, problem = pcall(SendChatMessage, "Test emote from Buffulator, please ignore.", "EMOTE")
-			ns.Trace(("emote test: sent %s %s"):format(tostring(ok), tostring(problem)))
+			ns.toolkit:Trace(ns.module, ("emote test: sent %s %s"):format(tostring(ok), tostring(problem)))
 		end)
 	end })
 --@end-debug@

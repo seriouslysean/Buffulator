@@ -30,7 +30,7 @@ function ns.UpdateMacro(need)
 	end
 	written = body
 	EditMacro(index, MACRO_NAME, icon, body)
-	ns.Trace("macro: " .. body:gsub("\n", " | "))
+	ns.toolkit:Trace(ns.module, "macro: " .. body:gsub("\n", " | "))
 end
 
 -- Run from the options page or chat: makes the macro once, then the player places it on a bar.

@@ -71,39 +71,39 @@ local function SendThanks()
 	waiting = nil
 	local token = not Quiet() and PickEmote()
 	if not token then
-		ns.Trace("thanks held: thanks off here now, or no emote ticked")
+		ns.toolkit:Trace(ns.module, "thanks held: thanks off here now, or no emote ticked")
 		return
 	end
 	local target = #names == 1 and names[1] or nil
-	ns.Trace(("thanks: %s at %s"):format(token, target or table.concat(names, ", ") .. " (no target)"))
+	ns.toolkit:Trace(ns.module, ("thanks: %s at %s"):format(token, target or table.concat(names, ", ") .. " (no target)"))
 	Emote(target, token)
 end
 
 local function Skip(aura, why)
-	ns.Trace(("aura %s: not thanked, %s"):format(tostring(ns.Readable(aura.spellId) and aura.spellId or "hidden"), why))
+	ns.toolkit:Trace(ns.module, ("aura %s: not thanked, %s"):format(tostring(ns.toolkit.Readable(aura.spellId) and aura.spellId or "hidden"), why))
 end
 
 local function Landed(aura)
-	if not (ns.Readable(aura.isHelpful) and aura.isHelpful) then
+	if not (ns.toolkit.Readable(aura.isHelpful) and aura.isHelpful) then
 		return
 	end
-	if not ns.Readable(aura.duration) or aura.duration < MIN_DURATION then
+	if not ns.toolkit.Readable(aura.duration) or aura.duration < MIN_DURATION then
 		return Skip(aura, "shorter than a minute or hidden")
 	end
 	local guid = C_UnitAuras.GetAuraCasterGUID("player", aura.auraInstanceID)
-	if not ns.Readable(guid) then
+	if not ns.toolkit.Readable(guid) then
 		return Skip(aura, "caster hidden")
 	end
 	if guid == UnitGUID("player") or guid:sub(1, #PLAYER_GUID_PREFIX) ~= PLAYER_GUID_PREFIX then
 		return Skip(aura, "not from another player")
 	end
 	local name = UnitNameFromGUID(guid)
-	if not ns.Readable(name) then
+	if not ns.toolkit.Readable(name) then
 		return Skip(aura, "caster not named yet")
 	end
 	local now = GetTime()
 	ns.buffedBy[guid] = { name = name, at = now }
-	ns.Trace(("buffed by %s: %s"):format(name, tostring(aura.spellId)))
+	ns.toolkit:Trace(ns.module, ("buffed by %s: %s"):format(name, tostring(aura.spellId)))
 	if Quiet() then
 		return Skip(aura, "thanks off here")
 	end
@@ -123,29 +123,26 @@ local function Landed(aura)
 	waiting.timer = C_Timer.NewTimer(math.max(wait, 0), SendThanks)
 end
 
+-- In a fight the client hides an update's fields; a hidden one cannot be read, so nothing is thanked.
+local function Hidden(value)
+	return value ~= nil and not ns.toolkit.Readable(value)
+end
+
 function ns.InitThanks()
-	local events = CreateFrame("Frame")
-	events:RegisterUnitEvent("UNIT_AURA", "player")
-	events:RegisterEvent("PLAYER_DEAD")
-	--@debug@
-	ns.toolkit:WatchEvents(ns.module, events)
-	--@end-debug@
-	events:SetScript("OnEvent", function(_, event, _, info)
+	ns.toolkit:EventFrame(ns.module, {
+		UNIT_AURA = function(_, info)
+			-- A full update is the client listing every aura again (login, zoning), not a buff landing.
+			if not info or Hidden(info.isFullUpdate) or Hidden(info.addedAuras) or info.isFullUpdate
+				or not info.addedAuras then
+				return
+			end
+			for _, aura in ipairs(info.addedAuras) do
+				Landed(aura)
+			end
+		end,
 		-- Dying takes every buff off: the players who buff you again are thanked again.
-		if event == "PLAYER_DEAD" then
+		PLAYER_DEAD = function()
 			thankedUntil = {}
-			return
-		end
-		-- A full update is the client listing every aura again (login, zoning), not a buff landing. In a fight
-		-- the client hides the update's fields: nothing can be read, so nothing is thanked.
-		if not info or ns.Hidden(info.isFullUpdate) or ns.Hidden(info.addedAuras) then
-			return
-		end
-		if info.isFullUpdate or not info.addedAuras then
-			return
-		end
-		for _, aura in ipairs(info.addedAuras) do
-			Landed(aura)
-		end
-	end)
+		end,
+	}, { unit = { UNIT_AURA = "player" } })
 end

@@ -1,6 +1,5 @@
 local addonName = ...
 local L = LibStub("AceLocale-3.0"):NewLocale(addonName, "enUS", true)
-L["Open the options"] = true
 L["Buffed you"] = true
 L["Buffs"] = true
 L["Show Who Needs a Buff"] = true
