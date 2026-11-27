@@ -122,7 +122,7 @@ local function load()
 		end
 	end
 	client.unset[ADDON .. "DB"] = nil
-	EventUtil = { ContinueOnAddOnLoaded = function() end }
+	EventUtil.ContinueOnAddOnLoaded = function() end
 	return ns
 end
 
