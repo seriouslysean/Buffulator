@@ -38,19 +38,19 @@ local function Quiet()
 	return IsInGroup() and not db.thankInParty
 end
 
--- One of the ticked emotes at random, never the same one twice in a row when there is a choice.
+-- One of the checked emotes at random, never the same one twice in a row when there is a choice.
 local function PickEmote()
-	local ticked = {}
+	local checked = {}
 	for _, emote in ipairs(ns.EMOTES) do
 		if ns.db["emote" .. emote.token] and emote.token ~= lastEmote then
-			ticked[#ticked + 1] = emote.token
+			checked[#checked + 1] = emote.token
 		end
 	end
-	if #ticked == 0 then
-		-- Only the last one is ticked, or none is.
+	if #checked == 0 then
+		-- Only the last one is checked, or none is.
 		return lastEmote and ns.db["emote" .. lastEmote] and lastEmote or nil
 	end
-	return ticked[math.random(#ticked)]
+	return checked[math.random(#checked)]
 end
 
 local function Emote(name, token)
@@ -71,7 +71,7 @@ local function SendThanks()
 	waiting = nil
 	local token = not Quiet() and PickEmote()
 	if not token then
-		ns.toolkit:Trace(ns.module, "thanks held: thanks off here now, or no emote ticked")
+		ns.toolkit:Trace(ns.module, "thanks held: thanks off here now, or no emote checked")
 		return
 	end
 	local target = #names == 1 and names[1] or nil

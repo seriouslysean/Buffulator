@@ -14,8 +14,8 @@ ns.DEFAULTS = DEFAULTS
 
 -- About how long a player takes to notice a buff and type a thanks, quick or unhurried (docs/emotes.md).
 local DELAY_CHOICES = {
-	{ value = "quick", label = L["Quick"], description = L["One to three seconds after the buff lands."] },
-	{ value = "relaxed", label = L["Relaxed"], description = L["Three to five seconds after the buff lands."] },
+	{ value = "quick", label = L["Quick"], description = L["One to three seconds after the buff lands, a little different each time."] },
+	{ value = "relaxed", label = L["Relaxed"], description = L["Three to five seconds after the buff lands, a little different each time."] },
 }
 
 -- One checkbox per emote, labeled with the game's own slash command in the player's language.
@@ -24,8 +24,26 @@ local function EmoteRows()
 	for _, emote in ipairs(ns.EMOTES) do
 		local key = "emote" .. emote.token
 		rows[#rows + 1] = { kind = "checkbox", key = key, label = _G["EMOTE" .. emote.number .. "_CMD1"],
-			default = DEFAULTS[key] or false, under = "thank" }
+			default = DEFAULTS[key] or false, under = "thank",
+			tooltip = L["Adds this emote to the ones a thanks picks from at random."] }
 	end
+	return rows
+end
+
+local function ThanksRows()
+	local rows = {
+		{ kind = "checkbox", key = "thank", label = L["Thank Players Who Buff You"], default = DEFAULTS.thank,
+			tooltip = L["Does an emote at a player when their buff lands on you."] },
+		{ kind = "checkbox", key = "thankInParty", label = L["Thank in a Party"], default = DEFAULTS.thankInParty,
+			under = "thank", tooltip = L["Thanks players while you are in a party."] },
+		{ kind = "checkbox", key = "thankInRaid", label = L["Thank in a Raid"], default = DEFAULTS.thankInRaid,
+			under = "thank", tooltip = L["Thanks players while you are in a raid."] },
+	}
+	for _, row in ipairs(EmoteRows()) do
+		rows[#rows + 1] = row
+	end
+	rows[#rows + 1] = { kind = "choice", key = "thankDelay", label = L["Thank Delay"], default = DEFAULTS.thankDelay,
+		tooltip = L["Choose how long to wait before the emote."], values = DELAY_CHOICES }
 	return rows
 end
 
@@ -38,18 +56,8 @@ function ns.InitSettings()
 			{ kind = "checkbox", key = "showNeed", label = L["Show Who Needs a Buff"], default = DEFAULTS.showNeed,
 				tooltip = L["Shows the next player to buff under your portrait."], onChange = ns.RequestRefresh },
 		} },
-		{ heading = L["Thanks"], place = "features", rows = {
-			{ kind = "checkbox", key = "thank", label = L["Thank Players Who Buff You"], default = DEFAULTS.thank,
-				tooltip = L["Does an emote at a player when their buff lands on you."] },
-			{ kind = "choice", key = "thankDelay", label = L["Thank Delay"], default = DEFAULTS.thankDelay,
-				tooltip = L["How long to wait before the emote, a little different each time."], values = DELAY_CHOICES },
-			{ kind = "checkbox", key = "thankInParty", label = L["Thank in a Party"], default = DEFAULTS.thankInParty, under = "thank",
-				tooltip = L["Thanks players while you are in a party."] },
-			{ kind = "checkbox", key = "thankInRaid", label = L["Thank in a Raid"], default = DEFAULTS.thankInRaid, under = "thank",
-				tooltip = L["Thanks players while you are in a raid."] },
-		} },
-		{ heading = L["Thank Emotes"], place = "features",
-			tooltip = L["Each thanks uses one of the emotes you tick, picked at random."], rows = EmoteRows() },
+		-- The switch, then its children, then its choice (kit docs/options.md, "Order and grouping").
+		{ heading = L["Thanks"], place = "features", rows = ThanksRows() },
 	})
 	toolkit:RegisterCommands(module, ns.commands)
 	toolkit:FinishModule(module)
