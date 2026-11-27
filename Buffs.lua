@@ -264,34 +264,13 @@ local function TraceNext(need, why)
 	end
 end
 
--- The first time Buff Next would flag you, the game's own Yes/No dialog asks once, before the press: Yes keeps
--- Buff PvP-Flagged Players on, No turns it off. A player who set it on the options page is never asked.
-local PVP_POPUP = "BUFFULATOR_BUFF_FLAGGED"
-StaticPopupDialogs[PVP_POPUP] = {
-	text = ns.L["Buffing %s would flag you for PvP. Buff PvP-flagged players?"],
-	button1 = YES,
-	button2 = NO,
-	-- By button index, so Escape closes it without answering No (Blizzard_StaticPopup/StaticPopup.lua).
-	selectCallbackByIndex = true,
-	OnButton1 = function()
-		ns.toolkit:Trace(ns.module, "pvp: asked, answered yes")
-	end,
-	OnButton2 = function()
-		ns.toolkit:Trace(ns.module, "pvp: asked, answered no")
-		ns.SetBuffFlagged(false)
-	end,
-	timeout = 0,
-	whileDead = true,
-	hideOnEscape = true,
-}
-
-local function AskAboutFlag(need)
-	if ns.db.pvpAsked or InCombatLockdown() then
-		return
+-- The first time Buff Next would flag you, one chat line says so before the press and names the setting. Not
+-- the game's Yes/No dialog: opened from addon code it sets the controller's bindings tainted, which can
+-- break Interact (Blizzard_StaticPopup/StaticPopupGamepad.lua). A player who set it on the options page is never told.
+local function WarnFlag(need)
+	if ns.toolkit:SayOnce(ns.module, ns.db, "pvpAsked", ns.voice.flagged, need.name) then
+		ns.toolkit:Trace(ns.module, "pvp: told before buffing %s", need.name)
 	end
-	ns.db.pvpAsked = true
-	ns.toolkit:Trace(ns.module, "pvp: asking before buffing %s", need.name)
-	StaticPopup_Show(PVP_POPUP, need.name)
 end
 
 -- One refresh per frame however many events arrive together.
@@ -314,7 +293,7 @@ local function Refresh()
 	end
 	current = need
 	if need and need.flagsYou then
-		AskAboutFlag(need)
+		WarnFlag(need)
 	end
 	TraceNext(need, why)
 	ns.ShowNeed(need)

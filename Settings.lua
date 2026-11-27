@@ -47,15 +47,11 @@ local function ThanksRows()
 	return rows
 end
 
--- Any change here is the player's answer, so the first-time dialog never asks (Buffs.lua).
+-- Any change here is the player's answer, so the first-time chat line is never said (Buffs.lua).
 local function FlaggedChanged()
 	ns.db.pvpAsked = true
 	ns.toolkit:Trace(ns.module, "pvp: Buff PvP-Flagged Players %s", tostring(ns.db.buffFlagged))
 	ns.RequestRefresh()
-end
-
-function ns.SetBuffFlagged(value)
-	ns.settings.buffFlagged:SetValue(value)
 end
 
 -- Called at login.
