@@ -17,9 +17,8 @@ ns.EMOTES = {
 }
 -- Seconds to wait, as a range, so the thanks does not land on the same beat every time.
 ns.DELAYS = {
-	now = { 0.5, 1.5 },
-	moment = { 2, 4 },
-	later = { 5, 8 },
+	quick = { 1, 3 },
+	relaxed = { 3, 5 },
 }
 
 local lastThanked = {}
@@ -59,7 +58,7 @@ local function Emote(name, token)
 end
 
 local function Delay()
-	local range = ns.DELAYS[ns.db.thankDelay] or ns.DELAYS.moment
+	local range = ns.DELAYS[ns.db.thankDelay] or ns.DELAYS.quick
 	return range[1] + math.random() * (range[2] - range[1])
 end
 

@@ -9,14 +9,14 @@ ns.commands = {
 
 -- Filled into saved data at load (Core.lua): a choice's slider leaves the saved value unset until changed.
 -- Thanks start off: it speaks for the player, so they turn it on.
-local DEFAULTS = { showNeed = true, thank = false, emoteTHANK = true, thankDelay = "moment", thankInParty = false,
+local DEFAULTS = { showNeed = true, thank = false, emoteTHANK = true, thankDelay = "quick", thankInParty = false,
 	thankInRaid = false }
 ns.DEFAULTS = DEFAULTS
 
+-- About how long a player takes to notice a buff and type a thanks, quick or unhurried (docs/emotes.md).
 local DELAY_CHOICES = {
-	{ value = "now", label = L["Right Away"], description = L["Half a second to a second and a half after the buff lands."] },
-	{ value = "moment", label = L["After a Moment"], description = L["Two to four seconds after the buff lands."] },
-	{ value = "later", label = L["A Little Later"], description = L["Five to eight seconds after the buff lands."] },
+	{ value = "quick", label = L["Quick"], description = L["One to three seconds after the buff lands."] },
+	{ value = "relaxed", label = L["Relaxed"], description = L["Three to five seconds after the buff lands."] },
 }
 
 -- One checkbox per emote, labeled with the game's own slash command in the player's language.
