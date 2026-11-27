@@ -30,11 +30,11 @@ What the client does, as read in Blizzard's source (Gethe/wow-ui-source `forever
 9. The slot's icon follows the buff the button will cast (the macro's icon, set by `EditMacro`).
 10. `/targetexact First Surname` finds a player outside your group (Forever names have a surname; how `TargetUnit` reads a name with a space is not in Blizzard's source).
 11. The need frame sits below a pet frame or a druid's combo points when they show, and in its old place when nothing shows under the portrait. Whether the gamepad interface shows `PlayerFrame` at all.
-12. Editing Buff Next by hand is undone on the next change around you, and the working log shows one `macro:` line per change, not a stream.
-13. A thanks held by the game (`PerformEmote` refusing) shows "refused by the game" in the working log, and the next buff from that player is thanked.
+12. Editing Buff Next by hand is undone on the next change around you, and the working log shows one `macro set` line per change, not a stream.
+13. A thanks held by the game (`PerformEmote` refusing) shows `thanks ... result=refused` in the working log, and the next buff from that player is thanked.
 14. A group member walking into range shows on the need frame without anything else happening (`UNIT_IN_RANGE_UPDATE`). A player outside the group has no such event, so they show only when something else changes.
 15. Whether `UnitNameFromGUID`'s second return on Forever is the surname or the realm. The thanks emote targets the first name only until this is known.
-16. A player outside your group buffs you the first time you see them: the working log shows "buffed by …", not "caster not named yet". If it is the second, the name was not cached yet and the thanks needs a retry.
+16. A player outside your group buffs you the first time you see them: the working log shows `buffed by`, not `aura skipped ... reason=caster_unnamed`. If it is the second, the name was not cached yet and the thanks needs a retry.
 17. The one-line `/click BuffulatorBuffNext` macro casts from a gamepad bar slot, with Action Button Use Key Down on and off (`useOnKeyDown` is set false, so `/click`'s release casts; `SecureActionButton_OnClick`, `Blizzard_FrameXML/SecureTemplates.lua`).
 18. Pressing Buff Next, by key binding or `/click`, leaves no blocked-action line and Interact still works after it.
 19. The Buff Next key binding row shows under Keybindings on the options page, a key set there casts, and the d-pad reaches the row.

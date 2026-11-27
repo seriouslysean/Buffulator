@@ -38,7 +38,7 @@ function ns.UpdateMacro(need)
 	if text ~= wantedText then
 		button:SetAttribute("macrotext", text)
 		wantedText = text
-		ns.toolkit:Trace(ns.module, "macro: %s", text and (text:gsub("\n", " | ")) or "none")
+		ns.toolkit:Trace(ns.module, "macro set text=%s", text and ns.toolkit.LogValue((text:gsub("\n", " | "))) or "none")
 	end
 	local index = Index()
 	if not index then

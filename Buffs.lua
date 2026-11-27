@@ -59,7 +59,7 @@ local function LearnRanks()
 			known[#known + 1] = { buff = buff, ranks = ranks }
 		end
 	end
-	ns.toolkit:Trace(ns.module, "ranks: %d of your buffs known", #known)
+	ns.toolkit:Trace(ns.module, "ranks known buffs=%d", #known)
 	return #known > 0
 end
 
@@ -256,11 +256,11 @@ local function TraceNext(need, why)
 			return
 		end
 		tracedUnit, tracedSpell, tracedGUID, tracedWhy = need.unit, need.spellID, need.guid, nil
-		ns.toolkit:Trace(ns.module, "next: %s %s spell %d on %s%s", need.name, need.buff.key, need.spellID, need.unit,
-			need.buffedYou and " (buffed you)" or "")
+		ns.toolkit:Trace(ns.module, "next buff name=%s buff=%s spell=%d unit=%s buffed_you=%s",
+			ns.toolkit.LogValue(need.name), need.buff.key, need.spellID, need.unit, tostring(need.buffedYou == true))
 	elseif why ~= tracedWhy then
 		tracedUnit, tracedSpell, tracedGUID, tracedWhy = nil, nil, nil, why
-		ns.toolkit:Trace(ns.module, "next: none (%s)", why)
+		ns.toolkit:Trace(ns.module, "next buff none reason=%s", why)
 	end
 end
 
@@ -269,7 +269,7 @@ end
 -- break Interact (Blizzard_StaticPopup/StaticPopupGamepad.lua). A player who set it on the options page is never told.
 local function WarnFlag(need)
 	if ns.toolkit:SayOnce(ns.module, ns.db, "pvpAsked", ns.voice.flagged, need.name) then
-		ns.toolkit:Trace(ns.module, "pvp: told before buffing %s", need.name)
+		ns.toolkit:Trace(ns.module, "pvp warned name=%s", ns.toolkit.LogValue(need.name))
 	end
 end
 
@@ -284,12 +284,12 @@ local function Refresh()
 	if InCombatLockdown() then
 		why = "combat"
 	elseif not anyKnown then
-		why = "you know no buff it casts"
+		why = "no_buff_known"
 	elseif C_Secrets.ShouldAurasBeSecret() then
-		why = "the game hides buffs here"
+		why = "auras_secret"
 	else
 		need = ns.NextNeed()
-		why = "nobody in range needs a buff of yours"
+		why = "nobody_needs"
 	end
 	current = need
 	if need and need.flagsYou then

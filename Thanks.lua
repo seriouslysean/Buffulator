@@ -81,15 +81,19 @@ end
 local function SendThanks()
 	local names, buffs = waiting.names, waiting.buffs
 	waiting = nil
-	local token = not Quiet() and PickEmote()
+	if Quiet() then
+		ns.toolkit:Trace(ns.module, "thanks held reason=quiet")
+		return
+	end
+	local token = PickEmote()
 	if not token then
-		ns.toolkit:Trace(ns.module, "thanks held: thanks off here now, away or stealthed, or no emote checked")
+		ns.toolkit:Trace(ns.module, "thanks held reason=no_emote")
 		return
 	end
 	local target = #names == 1 and names[1] or nil
 	local sent = Emote(target, token)
-	ns.toolkit:Trace(ns.module, "thanks: %s at %s, %s", token, target or table.concat(names, ", ") .. " (no target)",
-		sent and "sent" or "refused by the game")
+	ns.toolkit:Trace(ns.module, "thanks emote=%s target=%s players=%d result=%s", token,
+		ns.toolkit.LogValue(target or "none"), #names, sent and "sent" or "refused")
 	-- Counted as thanked only once the emote went out, so a held or refused one leaves the next buff to thank.
 	if sent then
 		for guid, ends in pairs(buffs) do
@@ -99,7 +103,8 @@ local function SendThanks()
 end
 
 local function Skip(aura, why)
-	ns.toolkit:Trace(ns.module, ("aura %s: not thanked, %s"):format(tostring(ns.toolkit.Readable(aura.spellId) and aura.spellId or "hidden"), why))
+	ns.toolkit:Trace(ns.module, "aura skipped spell=%s reason=%s",
+		tostring(ns.toolkit.Readable(aura.spellId) and aura.spellId or "hidden"), why)
 end
 
 local function Landed(aura)
@@ -107,27 +112,27 @@ local function Landed(aura)
 		return
 	end
 	if not ns.toolkit.Readable(aura.duration) or aura.duration < MIN_DURATION then
-		return Skip(aura, "shorter than a minute or hidden")
+		return Skip(aura, "short")
 	end
 	local guid = C_UnitAuras.GetAuraCasterGUID("player", aura.auraInstanceID)
 	if not ns.toolkit.Readable(guid) then
-		return Skip(aura, "caster hidden")
+		return Skip(aura, "caster_hidden")
 	end
 	if guid == UnitGUID("player") or guid:sub(1, #PLAYER_GUID_PREFIX) ~= PLAYER_GUID_PREFIX then
-		return Skip(aura, "not from another player")
+		return Skip(aura, "not_player")
 	end
 	local name = UnitNameFromGUID(guid)
 	if not ns.toolkit.Readable(name) then
-		return Skip(aura, "caster not named yet")
+		return Skip(aura, "caster_unnamed")
 	end
 	local now = GetTime()
 	ns.buffedBy[guid] = { name = name, at = now }
-	ns.toolkit:Trace(ns.module, ("buffed by %s: %s"):format(name, tostring(aura.spellId)))
+	ns.toolkit:Trace(ns.module, "buffed by name=%s spell=%s", ns.toolkit.LogValue(name), tostring(aura.spellId))
 	if Quiet() then
-		return Skip(aura, "thanks off here")
+		return Skip(aura, "quiet")
 	end
 	if thankedUntil[guid] and now < thankedUntil[guid] then
-		return Skip(aura, "already thanked for a buff still on you")
+		return Skip(aura, "thanked")
 	end
 	-- Buffs that keep landing restart the wait, so one emote covers them all: at the player when there is one,
 	-- at nobody when there are several. A second buff from the same player adds no second name.
