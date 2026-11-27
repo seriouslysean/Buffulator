@@ -123,6 +123,15 @@ local function Direct(unit)
 	return unit == "player" or unit == "target" or UnitInParty(unit) or UnitInRaid(unit)
 end
 
+-- Buffing a player whose PvP is on flags you when yours is off; group members are always buffed.
+local function FlagsYou(unit)
+	if unit == "player" or UnitInParty(unit) or UnitInRaid(unit) then
+		return false
+	end
+	local theirs, yours = UnitIsPVP(unit), UnitIsPVP("player")
+	return Readable(theirs) and Readable(yours) and theirs == true and not yours
+end
+
 -- The first buff this unit needs from you, as { unit, guid, name, buff, spellID }, or nil. The client can hide
 -- who a unit is even out of combat (RestrictedActionsConstantsDocumentation.lua), so a hidden one is passed over.
 local function NeedFor(unit, guid)
@@ -130,6 +139,10 @@ local function NeedFor(unit, guid)
 		return nil
 	end
 	if UnitIsDeadOrGhost(unit) or not UnitIsConnected(unit) then
+		return nil
+	end
+	local flagsYou = FlagsYou(unit)
+	if flagsYou and not ns.db.buffFlagged then
 		return nil
 	end
 	local wearing = ReadBuffs(unit)
@@ -149,7 +162,7 @@ local function NeedFor(unit, guid)
 				if not Readable(name) then
 					return nil
 				end
-				return { unit = unit, guid = guid, name = name, buff = buff, spellID = spellID }
+				return { unit = unit, guid = guid, name = name, buff = buff, spellID = spellID, flagsYou = flagsYou }
 			end
 		end
 	end
@@ -251,6 +264,36 @@ local function TraceNext(need, why)
 	end
 end
 
+-- The first time Buff Next would flag you, the game's own Yes/No dialog asks once, before the press: Yes keeps
+-- Buff PvP-Flagged Players on, No turns it off. A player who set it on the options page is never asked.
+local PVP_POPUP = "BUFFULATOR_BUFF_FLAGGED"
+StaticPopupDialogs[PVP_POPUP] = {
+	text = ns.L["Buffing %s would flag you for PvP. Buff PvP-flagged players?"],
+	button1 = YES,
+	button2 = NO,
+	-- By button index, so Escape closes it without answering No (Blizzard_StaticPopup/StaticPopup.lua).
+	selectCallbackByIndex = true,
+	OnButton1 = function()
+		ns.toolkit:Trace(ns.module, "pvp: asked, answered yes")
+	end,
+	OnButton2 = function()
+		ns.toolkit:Trace(ns.module, "pvp: asked, answered no")
+		ns.SetBuffFlagged(false)
+	end,
+	timeout = 0,
+	whileDead = true,
+	hideOnEscape = true,
+}
+
+local function AskAboutFlag(need)
+	if ns.db.pvpAsked or InCombatLockdown() then
+		return
+	end
+	ns.db.pvpAsked = true
+	ns.toolkit:Trace(ns.module, "pvp: asking before buffing %s", need.name)
+	StaticPopup_Show(PVP_POPUP, need.name)
+end
+
 -- One refresh per frame however many events arrive together.
 local pending = false
 local function Refresh()
@@ -270,6 +313,9 @@ local function Refresh()
 		why = "nobody in range needs a buff of yours"
 	end
 	current = need
+	if need and need.flagsYou then
+		AskAboutFlag(need)
+	end
 	TraceNext(need, why)
 	ns.ShowNeed(need)
 	ns.UpdateMacro(need)

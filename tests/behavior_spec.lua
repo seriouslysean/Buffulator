@@ -24,7 +24,7 @@ local function reset()
 	-- Each case loads the addon afresh; the last load's frames must not hear this one's events.
 	client.ClearFrames()
 	world = {
-		combat = false, raid = false, now = 100, timers = {}, emotes = {}, subtext = SUBTEXT, macros = {}, loading = {},
+		combat = false, raid = false, now = 100, timers = {}, popups = {}, emotes = {}, subtext = SUBTEXT, macros = {}, loading = {},
 		units = {
 			player = { guid = "Player-1-0001", name = "Tester", level = 29, auras = { MARK_3, 1075 } },
 		},
@@ -60,6 +60,23 @@ InCombatLockdown = function() return world.combat end
 UnitIsAFK = function() return world.afk == true end
 IsStealthed = function() return world.stealthed == true end
 GetTime = function() return world.now end
+UnitIsPVP = function(unit) return U(unit) ~= nil and U(unit).pvp == true end
+-- The game's Yes/No dialog: shown ones are kept so a case can press a button (Blizzard_StaticPopup/StaticPopup.lua).
+StaticPopupDialogs, YES, NO = {}, "Yes", "No"
+StaticPopup_Show = function(which, textArg)
+	table.insert(world.popups, { which = which, text = StaticPopupDialogs[which].text:format(textArg) })
+end
+-- Blizzard's addon setting writes the saved table and calls back on a change (Blizzard_Settings_Shared/Blizzard_Setting.lua).
+local baseRegister = _G.Settings.RegisterAddOnSetting
+_G.Settings.RegisterAddOnSetting = function(category, variable, key, db, ...)
+	local setting = baseRegister(category, variable, key, db, ...)
+	function setting:SetValueChangedCallback(callback) self.changed = callback end
+	function setting:SetValue(value)
+		db[key] = value
+		if self.changed then self.changed(self, value) end
+	end
+	return setting
+end
 -- No IsPlayerSpell: it is a deprecated shim, gone when loadDeprecationFallbacks is off (Deprecated_SpellBook.lua).
 IsPlayerSpell = nil
 Enum.SpellBookSpellBank = { Player = 0 }
@@ -263,6 +280,35 @@ describe("Buff Next macro", function()
 		world.macros[1].body = "/dance"
 		client.Fire("UPDATE_MACROS")
 		assert.are.equal(armed, world.macros[1].body)
+	end)
+end)
+
+describe("PvP-flagged strangers", function()
+	before_each(function()
+		reset()
+		world.units.nameplate1 = { guid = "Player-1-0005", name = "Flagged", level = 40, auras = {}, pvp = true }
+		start()
+	end)
+	local BUFF_FLAGGED = HEAD .. "/targetexact Flagged\n/cast [help,nodead] Mark of the Wild(Rank 3)\n/cleartarget"
+
+	-- Owner, 2026-11-27: buffing is allowed by default, and the first time it would flag you a dialog asks once.
+	it("buffs a flagged stranger by default and asks once before the press", function()
+		assert.are.equal(BUFF_FLAGGED, macro())
+		macro()
+		assert.are.equal(1, #world.popups)
+		assert.are.equal("Buffing Flagged would flag you for PvP. Buff PvP-flagged players?", world.popups[1].text)
+	end)
+
+	it("passes over flagged strangers once the dialog is answered No", function()
+		macro()
+		StaticPopupDialogs[world.popups[1].which].OnButton2()
+		assert.are.equal("#showtooltip", macro())
+	end)
+
+	it("never asks a player who chose on the options page", function()
+		ns.settings.buffFlagged:SetValue(true)
+		assert.are.equal(BUFF_FLAGGED, macro())
+		assert.are.equal(0, #world.popups)
 	end)
 end)
 

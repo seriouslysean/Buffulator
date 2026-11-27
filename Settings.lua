@@ -8,7 +8,7 @@ ns.commands = {
 
 -- Filled into saved data at load (Core.lua): a choice's slider leaves the saved value unset until changed.
 -- Thanks start off: it speaks for the player, so they turn it on.
-local DEFAULTS = { showNeed = true, thank = false, emoteTHANK = true, thankDelay = "quick", thankInParty = false,
+local DEFAULTS = { showNeed = true, buffFlagged = true, thank = false, emoteTHANK = true, thankDelay = "quick", thankInParty = false,
 	thankInRaid = false }
 ns.DEFAULTS = DEFAULTS
 
@@ -47,14 +47,28 @@ local function ThanksRows()
 	return rows
 end
 
+-- Any change here is the player's answer, so the first-time dialog never asks (Buffs.lua).
+local function FlaggedChanged()
+	ns.db.pvpAsked = true
+	ns.toolkit:Trace(ns.module, "pvp: Buff PvP-Flagged Players %s", tostring(ns.db.buffFlagged))
+	ns.RequestRefresh()
+end
+
+function ns.SetBuffFlagged(value)
+	ns.settings.buffFlagged:SetValue(value)
+end
+
 -- Called at login.
 function ns.InitSettings()
 	local toolkit = ns.toolkit
 	local module = toolkit:RegisterModule(addonName)
-	toolkit:BuildOptions(module, ns.db, {
+	ns.settings = toolkit:BuildOptions(module, ns.db, {
 		{ heading = L["Buffs"], place = "features", rows = {
 			{ kind = "checkbox", key = "showNeed", label = L["Show Who Needs a Buff"], default = DEFAULTS.showNeed,
 				tooltip = L["Shows the next player to buff under your portrait."], onChange = ns.RequestRefresh },
+			{ kind = "checkbox", key = "buffFlagged", label = L["Buff PvP-Flagged Players"], default = DEFAULTS.buffFlagged,
+				tooltip = L["Buffs players outside your group whose PvP is on, which turns yours on too."],
+				onChange = FlaggedChanged },
 		} },
 		-- The switch, then its children, then its choice (kit docs/options.md, "Order and grouping").
 		{ heading = L["Thanks"], place = "features", rows = ThanksRows() },

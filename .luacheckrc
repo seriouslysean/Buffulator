@@ -2,7 +2,7 @@
 -- `globals` lists the only globals the addon sets; add each game global it reads to `read_globals`.
 std = "lua51"
 exclude_files = { "Libs/JigBoltgripToolkit", "Libs/AceLocale-3.0", "Libs/LibStub" }
-globals = { "BuffulatorDB", "SlashCmdList", "SLASH_BOLTGRIP1", "BINDING_HEADER_JIGBOLTGRIPTOOLKIT" }
+globals = { "BuffulatorDB", "StaticPopupDialogs", "SlashCmdList", "SLASH_BOLTGRIP1", "BINDING_HEADER_JIGBOLTGRIPTOOLKIT" }
 max_line_length = false
 ignore = { "21./self", "212" }
 read_globals = {
@@ -11,6 +11,6 @@ read_globals = {
 	"InCombatLockdown", "IsStealthed", "UnitIsAFK", "IsInGroup", "IsInRaid", "issecretvalue", "LibStub", "PlayerFrame",
 	"RAID_CLASS_COLORS", "RunNextFrame", "SETTINGS_KEYBINDINGS_LABEL", "UIParent", "UnitCanAssist", "UnitClass",
 	"UnitExists", "UnitGroupRolesAssigned", "UnitGUID", "UnitInParty", "UnitInRaid", "UnitIsConnected",
-	"UnitIsDeadOrGhost", "UnitIsPlayer", "UnitIsUnit", "UnitLevel", "UnitNameFromGUID",
+	"UnitIsDeadOrGhost", "UnitIsPlayer", "UnitIsPVP", "StaticPopup_Show", "YES", "NO", "UnitIsUnit", "UnitLevel", "UnitNameFromGUID",
 }
 files["tests"] = { std = "+busted", ignore = { "111", "112", "121", "122", "211", "212", "213", "431", "542" } }
