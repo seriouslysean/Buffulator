@@ -3,7 +3,9 @@
 -- greyed, for a short while, which says why they come first. Out of combat only; it hides in a fight.
 local _, ns = ...
 
-local ICON_SIZE = 24
+-- The size Blizzard's target frame gives another player's buff (Blizzard_UnitFrame/Shared/TargetFrameAuraShared.lua),
+-- so the line's icons read as the same buffs.
+local ICON_SIZE = TargetFrameAuraContainerDefaults.SmallAuraSize
 local OFFSET_X, OFFSET_Y = 24, 4 -- below PlayerFrame, clear of the party frames that follow it
 local GAP = 4
 -- How long the incoming buff's icon shows; a guess to check in game (docs/client-notes.md).

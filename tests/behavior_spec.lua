@@ -64,6 +64,7 @@ GetTime = function() return world.now end
 GetCVarBool = function(name) return world.cvars[name] == true end
 -- The game runs state drivers; the line's hiding in a fight is checked in game (docs/client-notes.md).
 RegisterStateDriver = function() end
+TargetFrameAuraContainerDefaults = { SmallAuraSize = 17 } -- Blizzard_UnitFrame/Shared/TargetFrameAuraShared.lua
 UnitIsPVP = function(unit) return U(unit) ~= nil and U(unit).pvp == true end
 -- Blizzard's addon setting writes the saved table and calls back on a change (Blizzard_Settings_Shared/Blizzard_Setting.lua).
 local baseRegister = _G.Settings.RegisterAddOnSetting
