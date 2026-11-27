@@ -8,11 +8,11 @@ local MIN_DURATION = 60
 local MAX_WAIT = 10
 local PLAYER_GUID_PREFIX = "Player-"
 
--- The emotes offered, best fit for thanks first (docs/emotes.md), each with the number of its game strings
--- (EMOTEnn_CMD1 is its slash command in the player's language).
+-- The emotes offered, the default first, then in the order of the game's chat menu (docs/emotes.md), each with the
+-- number of its game strings (EMOTEnn_CMD1 is its slash command in the player's language).
 ns.EMOTES = {
-	{ token = "THANK", number = 98 }, { token = "BOW", number = 17 }, { token = "SALUTE", number = 79 },
-	{ token = "CHEER", number = 21 }, { token = "APPLAUD", number = 5 }, { token = "WAVE", number = 102 },
+	{ token = "THANK", number = 98 }, { token = "WAVE", number = 102 }, { token = "BOW", number = 17 },
+	{ token = "APPLAUD", number = 5 }, { token = "SALUTE", number = 79 }, { token = "CHEER", number = 21 },
 	{ token = "NOD", number = 68 }, { token = "CURTSEY", number = 34 },
 }
 -- Seconds to wait, as a range, so the thanks does not land on the same beat every time.
