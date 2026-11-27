@@ -6,7 +6,7 @@ globals = { "BuffulatorDB", "SlashCmdList", "SLASH_BOLTGRIP1", "BINDING_HEADER_J
 max_line_length = false
 ignore = { "21./self", "212" }
 read_globals = {
-	"C_AddOns", "CreateMacro", "EditMacro", "GetMacroIndexByName", "GetNumMacros", "Constants", "C_ChatInfo", "C_Spell", "C_Timer", "C_UnitAuras", "CreateFrame", "debugprofilestop", "DoEmote", "EventUtil",
+	"C_AddOns", "CreateMacro", "SendChatMessage", "EditMacro", "GetMacroIndexByName", "GetNumMacros", "Constants", "C_ChatInfo", "C_Spell", "C_Timer", "C_UnitAuras", "CreateFrame", "debugprofilestop", "DoEmote", "EventUtil",
 	"GetNumGroupMembers", "GetNumSubgroupMembers", "GetTime", "GetUnitName",
 	"InCombatLockdown", "IsInGroup", "IsInRaid", "IsPlayerSpell", "issecretvalue", "LibStub", "PlayerFrame",
 	"RAID_CLASS_COLORS", "RunNextFrame", "SETTINGS_KEYBINDINGS_LABEL", "UIParent", "UnitCanAssist", "UnitClass",
