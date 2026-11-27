@@ -23,7 +23,8 @@ A module of Jig Boltgrip's Toolkit. Every module follows the toolkit's shared [s
 
 | File | What it does |
 |---|---|
-| `Core.lua` | Libraries, saved data, the binding name |
+| `Build.lua` | The Deck copy's build stamp (`scripts/deploy-deck` writes it; nil in a checkout or release) |
+| `Core.lua` | Libraries, saved data |
 | `Buffs.lua` | Who needs which buff and rank; the macro text that casts it |
 | `Macro.lua` | Makes the Buff Next character macro and rewrites it out of combat |
 | `NeedFrame.lua` | The frame under your portrait naming the next player to buff |
