@@ -320,8 +320,6 @@ describe("Thanks", function()
 		reset()
 		world.units.nameplate1 = { guid = "Player-1-0005", name = "Kindly", level = 20, auras = {} }
 		start()
-		-- Thanks are off until the player turns them on.
-		ns.db.thank = true
 	end)
 
 	it("thanks a player once when their buff lands, after the delay", function()

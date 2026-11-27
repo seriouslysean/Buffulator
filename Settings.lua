@@ -7,8 +7,8 @@ ns.commands = {
 }
 
 -- Filled into saved data at load (Core.lua): a choice's slider leaves the saved value unset until changed.
--- Thanks start off: it speaks for the player, so they turn it on.
-local DEFAULTS = { showNeed = true, buffFlagged = true, thank = false, emoteTHANK = true, thankDelay = "quick", thankInParty = false,
+-- Thanks start on with /thank alone: the thanks most players would send (docs/emotes.md).
+local DEFAULTS = { showNeed = true, buffFlagged = true, thank = true, emoteTHANK = true, thankDelay = "quick", thankInParty = false,
 	thankInRaid = false }
 ns.DEFAULTS = DEFAULTS
 

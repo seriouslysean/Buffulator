@@ -10,7 +10,7 @@ ns.module = toolkit:NewModule(addonName, "WARLOCK")
 ns.module.short = "buff" -- the build line's name; the title's capitals alone would be "b"
 
 -- Saved data upgrades, one function per step, in order (toolkit docs/standards.md, "Data").
-local SCHEMA = 3
+local SCHEMA = 4
 local MIGRATIONS = {
 	-- Thanks became opt-in and the one emote became a set: earlier builds saved the old defaults.
 	function(db)
@@ -30,6 +30,10 @@ local MIGRATIONS = {
 	-- The three delay choices became two.
 	function(db)
 		db.thankDelay = nil
+	end,
+	-- Thanks became on by default: earlier builds saved the old default.
+	function(db)
+		db.thank = nil
 	end,
 }
 
