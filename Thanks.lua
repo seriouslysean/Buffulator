@@ -23,7 +23,8 @@ ns.DELAYS = {
 
 -- GUID -> the time their buff runs out: a player is thanked again only after that, so once per buff.
 local thankedUntil = {}
--- The thanks waiting out its delay: the names it is for, when it began, and its timer.
+-- The thanks waiting out its delay: the names it is for, each player's GUID with when their buff runs out,
+-- when it began, and its timer.
 local waiting
 local lastEmote
 
@@ -53,11 +54,12 @@ local function PickEmote()
 	return checked[math.random(#checked)]
 end
 
+-- The game's own emote, at the player by name, or at nobody when name is nil. PerformEmote says whether it went
+-- out (ChatInfoDocumentation.lua); a refusal, in a fight or a chat lockdown, is false.
 local function Emote(name, token)
 	lastEmote = token
-	-- The game's own emote, at the player by name, or at nobody when name is nil.
 	local perform = C_ChatInfo.PerformEmote or DoEmote
-	perform(token, name)
+	return perform(token, name) ~= false
 end
 
 local function Delay()
@@ -67,7 +69,7 @@ end
 
 -- Settings and the group can change during the wait, so they are checked again when it ends.
 local function SendThanks()
-	local names = waiting.names
+	local names, buffs = waiting.names, waiting.buffs
 	waiting = nil
 	local token = not Quiet() and PickEmote()
 	if not token then
@@ -75,8 +77,15 @@ local function SendThanks()
 		return
 	end
 	local target = #names == 1 and names[1] or nil
-	ns.toolkit:Trace(ns.module, ("thanks: %s at %s"):format(token, target or table.concat(names, ", ") .. " (no target)"))
-	Emote(target, token)
+	local sent = Emote(target, token)
+	ns.toolkit:Trace(ns.module, "thanks: %s at %s, %s", token, target or table.concat(names, ", ") .. " (no target)",
+		sent and "sent" or "refused by the game")
+	-- Counted as thanked only once the emote went out, so a held or refused one leaves the next buff to thank.
+	if sent then
+		for guid, ends in pairs(buffs) do
+			thankedUntil[guid] = ends
+		end
+	end
 end
 
 local function Skip(aura, why)
@@ -110,15 +119,18 @@ local function Landed(aura)
 	if thankedUntil[guid] and now < thankedUntil[guid] then
 		return Skip(aura, "already thanked for a buff still on you")
 	end
-	thankedUntil[guid] = now + aura.duration
 	-- Buffs that keep landing restart the wait, so one emote covers them all: at the player when there is one,
-	-- at nobody when there are several.
+	-- at nobody when there are several. A second buff from the same player adds no second name.
+	local ends = now + aura.duration
 	if waiting then
-		table.insert(waiting.names, name)
+		if not waiting.buffs[guid] then
+			table.insert(waiting.names, name)
+		end
 		waiting.timer:Cancel()
 	else
-		waiting = { names = { name }, began = now }
+		waiting = { names = { name }, buffs = {}, began = now }
 	end
+	waiting.buffs[guid] = math.max(waiting.buffs[guid] or 0, ends)
 	local wait = math.min(Delay(), waiting.began + MAX_WAIT - now)
 	waiting.timer = C_Timer.NewTimer(math.max(wait, 0), SendThanks)
 end

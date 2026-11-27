@@ -6,7 +6,7 @@ Buff players who need it and thank those who buff you. A module of [Jig Boltgrip
 
 - **Buff Next macro**: `/buffulator macro` makes it; put it on any action bar or controller bar. Each press buffs the next player who needs a buff of yours, at the best rank they can take. Someone who just buffed you comes first, then you and your group, then players around you.
 - **Who needs a buff**: a small line under your portrait names that player and the buff, out of combat only.
-- **Thanks**: an emote of your choice at a player when their buff lands on you, after a short delay, once a minute at most. It can be turned off in a party or a raid.
+- **Thanks**: an emote of your choice at a player when their buff lands on you, after a short delay, once for each buff a player gives you. It can be turned off in a party or a raid.
 
 Druid (Mark of the Wild, Thorns to your target or your group's tank), mage (Arcane Intellect) and priest (Fortitude, Divine Spirit, Shadow Protection).
 

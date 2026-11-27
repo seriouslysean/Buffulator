@@ -13,7 +13,6 @@ L["Thanks players while you are in a party."] = true
 L["Thank in a Raid"] = true
 L["Thanks players while you are in a raid."] = true
 L["Make the Buff Next macro"] = true
-L["Leave combat first."] = true
 L["Your character macros are full."] = true
 L["Buff Next is in your character macros. Put it on any action bar."] = true
 L["Quick"] = true

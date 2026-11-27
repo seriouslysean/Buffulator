@@ -6,13 +6,16 @@ local L = ns.L
 local ICON_SIZE = 24
 local OFFSET_X, OFFSET_Y = 24, 4 -- below PlayerFrame, clear of the party frames that follow it
 local GAP = 4
+-- Blizzard lays out the pet frame, class bars and totems under the portrait in this container
+-- (Blizzard_UnitFrame/Mainline/PlayerFrame.xml); empty, it is this tall (PlayerFrameTemplates.xml, minimumHeight).
+local CONTAINER = PlayerBottomManagedFrameContainer
+local EMPTY_HEIGHT = 1
 
 local frame
 
 function ns.InitNeedFrame()
 	frame = CreateFrame("Frame", nil, UIParent)
 	frame:SetSize(160, ICON_SIZE)
-	frame:SetPoint("TOPLEFT", PlayerFrame, "BOTTOMLEFT", OFFSET_X, OFFSET_Y)
 	frame:Hide()
 	frame.icon = frame:CreateTexture(nil, "ARTWORK")
 	frame.icon:SetSize(ICON_SIZE, ICON_SIZE)
@@ -30,8 +33,15 @@ function ns.ShowNeed(need)
 	end
 	frame.icon:SetTexture(C_Spell.GetSpellTexture(need.spellID))
 	local class = select(2, UnitClass(need.unit))
-	local color = class and RAID_CLASS_COLORS[class]
+	local color = ns.toolkit.Readable(class) and RAID_CLASS_COLORS[class]
 	frame.name:SetText(color and color:WrapTextInColorCode(need.name) or need.name)
 	frame.hint:SetText(need.buffedYou and L["Buffed you"] or C_Spell.GetSpellName(need.spellID))
+	-- Below whatever Blizzard shows under the portrait, read again each time, since a pet or form comes and goes.
+	frame:ClearAllPoints()
+	if CONTAINER and CONTAINER:IsShown() and CONTAINER:GetHeight() > EMPTY_HEIGHT then
+		frame:SetPoint("TOPLEFT", CONTAINER, "BOTTOMLEFT", 0, -GAP)
+	else
+		frame:SetPoint("TOPLEFT", PlayerFrame, "BOTTOMLEFT", OFFSET_X, OFFSET_Y)
+	end
 	frame:Show()
 end

@@ -1,19 +1,19 @@
 # Client notes
 
-What the client does, as read in Blizzard's source (Gethe/wow-ui-source `forever`, d9c22e3) or seen in game. Nothing here is seen in game yet.
+What the client does, as read in Blizzard's source (Gethe/wow-ui-source `forever`, d9c22e3) or seen in game.
 
 ## Read in source
 
 - The gamepad bar editor places macros on controller bar slots (`Blizzard_GamepadActionBars/ActionBarEditFrame.lua`, `BindMacro`), where the slot art shows the pad glyph.
 - `EditMacro` is not in Forever's generated API docs; Blizzard's own macro window calls it (`Blizzard_MacroUI.lua`).
-- The Buff Next macro casts with `[@unit]` on you, your target and your group, and uses `/target`, `/cast`, then `/targetlasttarget` (or `/cleartarget`) for anyone else.
+- The Buff Next macro casts with `[@unit]` on you, your target and your group, and uses `/targetexact` with the full name, `/cast [help,nodead]`, then `/targetlasttarget` (or `/cleartarget`) for anyone else.
 - `C_UnitAuras.GetAuraCasterGUID` names who put an aura on you; it is secret when unit auras are restricted (`UnitAuraDocumentation.lua`).
 - `UNIT_AURA` lists new auras in `addedAuras` and refreshed ones in `updatedAuraInstanceIDs` (`UnitConstantsDocumentation.lua`, `UnitAuraUpdateInfo`).
 - `C_ChatInfo.PerformEmote` has restrictions (`ChatInfoDocumentation.lua`); which ones apply to a built-in emote from a timer is test 4.
 
 ## Seen in game
 
-- In a fight, `UNIT_AURA`'s update info has secret fields (`isFullUpdate` a secret boolean, `removedAuraInstanceIDs` a secret table); testing one raised "attempt to perform boolean test on field 'isFullUpdate' (a secret boolean value)" (Steam Deck, 2026-11-26, build 1126.1655). Every field is checked with `issecretvalue` before use. Lua stand-ins cannot make a boolean test fail, so no offline spec guards it.
+- In a fight, `UNIT_AURA`'s update info has secret fields (`isFullUpdate` a secret boolean, `removedAuraInstanceIDs` a secret table); testing one raised "attempt to perform boolean test on field 'isFullUpdate' (a secret boolean value)" (Steam Deck, 2026-11-26, build 1126.1655). Every field goes through the kit's `Readable` before use. Lua stand-ins cannot make a boolean test fail, so no offline spec guards it.
 - Another player's buff landing on you was thanked by the emote after the delay, with no key press (Steam Deck, 2026-11-26, build 1126.1643). The timer path for a built-in emote works on Forever.
 - The client keeps an addon's file list from launch and loads `Bindings.xml` by name: after the file was removed with the game running, every `/reload` warned "Couldn't open Interface/AddOns/Buffulator/Bindings.xml" until a full restart (Steam Deck, 2026-11-26). Adding or removing addon files needs a full restart, not `/reload`.
 
@@ -22,9 +22,15 @@ What the client does, as read in Blizzard's source (Gethe/wow-ui-source `forever
 1. A player outside your group who buffs you is named (`GetAuraCasterGUID` on a stranger).
 2. The addon can rewrite the macro out of combat (`EditMacro`), and the macro works from a controller bar slot.
 3. A player buffing you again shows as a refresh, not a new aura, so no second thanks.
-4. The thanks emote goes out from the timer.
+4. Seen: the thanks emote goes out from the timer (above). Kept so the numbers others cite stay the same.
 5. Friendly nameplates show other players' buffs, and how far away they show (`/run print(GetCVar("nameplateMaxDistance"))`).
 6. `UnitGroupRolesAssigned` returns TANK in an ordinary party, or Thorns never goes to a tank.
-7. `/cast [@party1]` lands without changing your target; `[@nameplateN]` or `[@mouseover]` on a player outside your group, with no `/target`. If that lands, `/target` and back is not needed for them.
-8. A player outside your group at the edge of reach: if `/target` misses them, `/cast` lands on whoever you already have targeted. Check how often that happens before guarding against it.
+7. `/cast [@party1]` lands without changing your target; `[@nameplateN]` or `[@mouseover]` on a player outside your group, with no `/targetexact`. If that lands, `/targetexact` and back is not needed for them.
+8. A player outside your group at the edge of reach: if `/targetexact` misses them, `/cast [help,nodead]` lands on a friendly player you already had targeted, and casts nothing when you had no target or a hostile one. Check how often the first happens before guarding against it.
 9. The slot's icon follows the buff the macro will cast (`#showtooltip`).
+10. `/targetexact First Surname` finds a player outside your group (Forever names have a surname; how `TargetUnit` reads a name with a space is not in Blizzard's source).
+11. The need frame sits below a pet frame or a druid's combo points when they show, and in its old place when nothing shows under the portrait. Whether the gamepad interface shows `PlayerFrame` at all.
+12. Editing Buff Next by hand is undone on the next change around you, and the working log shows one `macro:` line per change, not a stream.
+13. A thanks held by the game (`PerformEmote` refusing) shows "refused by the game" in the working log, and the next buff from that player is thanked.
+14. A group member walking into range shows on the need frame without anything else happening (`UNIT_IN_RANGE_UPDATE`). A player outside the group has no such event, so they show only when something else changes.
+15. Whether `UnitNameFromGUID`'s second return on Forever is the surname or the realm. The thanks emote targets the first name only until this is known.

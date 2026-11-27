@@ -24,7 +24,7 @@ local function reset()
 	-- Each case loads the addon afresh; the last load's frames must not hear this one's events.
 	client.ClearFrames()
 	world = {
-		combat = false, raid = false, now = 100, timers = {}, emotes = {}, subtext = SUBTEXT, macros = {},
+		combat = false, raid = false, now = 100, timers = {}, emotes = {}, subtext = SUBTEXT, macros = {}, loading = {},
 		units = {
 			player = { guid = "Player-1-0001", name = "Tester", level = 29, auras = { MARK_3, 1075 } },
 		},
@@ -58,7 +58,21 @@ GetNumSubgroupMembers = function() return world.units.party1 and 1 or 0 end
 GetNumGroupMembers = function() return world.units.party1 and 2 or 0 end
 InCombatLockdown = function() return world.combat end
 GetTime = function() return world.now end
-IsPlayerSpell = function(id) return KNOWN[id] == true end
+-- No IsPlayerSpell: it is a deprecated shim, gone when loadDeprecationFallbacks is off (Deprecated_SpellBook.lua).
+IsPlayerSpell = nil
+Enum.SpellBookSpellBank = { Player = 0 }
+C_SpellBook = { IsSpellKnown = function(id) return KNOWN[id] == true end }
+C_Secrets = {
+	ShouldAurasBeSecret = function() return world.aurasHidden == true end,
+	ShouldUnitIdentityBeSecret = function() return false end,
+}
+NameUtil = { GetUnmodifiedUnitFullName = function(unit) return U(unit) and U(unit).name end }
+-- Spell text loads when the world says so; a waiting callback runs then.
+Spell = { CreateFromSpellID = function(_, id)
+	return { ContinueOnSpellLoad = function(_, callback)
+		if world.subtext[id] then callback() else table.insert(world.loading, callback) end
+	end }
+end }
 UnitNameFromGUID = function(guid)
 	for _, unit in pairs(world.units) do
 		if unit.guid == guid then return unit.name end
@@ -89,7 +103,11 @@ C_Timer = {
 		return timer
 	end,
 }
-C_ChatInfo = { PerformEmote = function(emote, name) table.insert(world.emotes, emote .. " " .. tostring(name)) end }
+C_ChatInfo = { PerformEmote = function(emote, name)
+	if world.emoteRefused then return false end
+	table.insert(world.emotes, emote .. " " .. tostring(name))
+	return true
+end }
 
 -- Character macros, by index: the one the addon makes and rewrites.
 Constants = { MacroConsts = { MAX_ACCOUNT_MACROS = 120, MAX_CHARACTER_MACROS = 30 } } -- MacroConstantsDocumentation.lua
@@ -102,7 +120,10 @@ GetMacroIndexByName = function(name)
 end
 CreateMacro = function(name, icon, body) table.insert(world.macros, { name = name, icon = icon, body = body }) end
 EditMacro = function(index, name, icon, body) world.macros[index] = { name = name, icon = icon, body = body } end
+GetMacroBody = function(index) return world.macros[index] and world.macros[index].body end
 
+-- Nothing shows under the portrait.
+PlayerBottomManagedFrameContainer = { IsShown = function() return false end }
 -- Frames keep what they show, for the line under the portrait.
 local baseCreateFrame = CreateFrame
 CreateFrame = function(_, name)
@@ -148,6 +169,9 @@ end
 
 -- The macro's text once the world has changed, as the player's next press would cast it.
 local function macro()
+	for unit in pairs(world.units) do
+		if unit:find("^nameplate") then client.Fire("NAME_PLATE_UNIT_ADDED", unit) end
+	end
 	ns.RequestRefresh()
 	return world.macros[1].body
 end
@@ -179,21 +203,21 @@ describe("Buff Next macro", function()
 	-- Owner's report: max-rank Mark of the Wild fails on players under level 10.
 	it("buffs a level 9 player outside the group at the rank they can take", function()
 		world.units.nameplate1 = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }
-		assert.are.equal(HEAD .. "/target Lowbie\n/cast Mark of the Wild(Rank 2)\n/cleartarget", macro())
+		assert.are.equal(HEAD .. "/targetexact Lowbie\n/cast [help,nodead] Mark of the Wild(Rank 2)\n/cleartarget", macro())
 	end)
 
 	-- A group buff blocks the single one; counted as missing, the macro stuck on that player.
 	it("leaves a player wearing the group buff alone", function()
 		world.units.party1 = { guid = "Player-1-0002", name = "Gifted", level = 40, party = true, auras = { GIFT } }
 		world.units.nameplate1 = { guid = "Player-1-0003", name = "Bare", level = 40, auras = {} }
-		assert.are.equal(HEAD .. "/target Bare\n/cast Mark of the Wild(Rank 3)\n/cleartarget", macro())
+		assert.are.equal(HEAD .. "/targetexact Bare\n/cast [help,nodead] Mark of the Wild(Rank 3)\n/cleartarget", macro())
 	end)
 
 	-- The line named an out-of-range player while the macro buffed someone else.
 	it("names on the line the player the macro buffs", function()
 		world.units.party1 = { guid = "Player-1-0002", name = "Faraway", level = 40, party = true, auras = {}, far = true }
 		world.units.nameplate1 = { guid = "Player-1-0003", name = "Near", level = 40, auras = {} }
-		assert.are.equal(HEAD .. "/target Near\n/cast Mark of the Wild(Rank 3)\n/cleartarget", macro())
+		assert.are.equal(HEAD .. "/targetexact Near\n/cast [help,nodead] Mark of the Wild(Rank 3)\n/cleartarget", macro())
 		assert.is_truthy(world.lineFrame.name.text:find("Near", 1, true))
 	end)
 
@@ -209,6 +233,28 @@ describe("Buff Next macro", function()
 		world.subtext = {}
 		world.units.nameplate1 = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }
 		assert.are.equal("#showtooltip", macro())
+	end)
+
+	-- The frame named a player while the macro stayed idle until some unrelated event, after login.
+	it("arms the macro when the rank text finishes loading", function()
+		reset()
+		world.subtext = {}
+		world.units.nameplate1 = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }
+		start()
+		assert.are.equal("#showtooltip", macro())
+		world.subtext = SUBTEXT
+		for _, callback in ipairs(world.loading) do callback() end
+		assert.are.equal(HEAD .. "/targetexact Lowbie\n/cast [help,nodead] Mark of the Wild(Rank 2)\n/cleartarget",
+			world.macros[1].body)
+	end)
+
+	-- Edited by hand, the macro kept the player's text until the next player needed a buff.
+	it("writes the macro again after the player edits it", function()
+		world.units.nameplate1 = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }
+		local armed = macro()
+		world.macros[1].body = "/dance"
+		client.Fire("UPDATE_MACROS")
+		assert.are.equal(armed, world.macros[1].body)
 	end)
 end)
 
@@ -235,5 +281,16 @@ describe("Thanks", function()
 		world.raid = true
 		later(10)
 		assert.are.same({}, world.emotes)
+	end)
+
+	-- A thanks the game refused still counted the player as thanked, so their next buff was not thanked.
+	it("thanks a player's next buff when the game refused the last thanks", function()
+		world.emoteRefused = true
+		aura(1, 1243, "Player-1-0005")
+		later(11)
+		world.emoteRefused = false
+		aura(2, 1244, "Player-1-0005")
+		later(11)
+		assert.are.same({ "THANK Kindly" }, world.emotes)
 	end)
 end)
