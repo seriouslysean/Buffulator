@@ -17,7 +17,7 @@ ns.EMOTES = {
 }
 -- Seconds to wait, as a range, so the thanks does not land on the same beat every time.
 ns.DELAYS = {
-	now = { 0, 0.5 },
+	now = { 0.5, 1.5 },
 	moment = { 2, 4 },
 	later = { 5, 8 },
 }

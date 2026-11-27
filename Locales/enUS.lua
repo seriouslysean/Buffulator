@@ -23,3 +23,6 @@ L["A Little Later"] = true
 L["How long to wait before the emote, a little different each time."] = true
 L["Thank Emotes"] = true
 L["Each thanks uses one of the emotes you tick, picked at random."] = true
+L["Half a second to a second and a half after the buff lands."] = true
+L["Two to four seconds after the buff lands."] = true
+L["Five to eight seconds after the buff lands."] = true

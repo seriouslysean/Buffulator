@@ -17,4 +17,4 @@ Left out for strangers: `/hug`, `/kiss`, `/love` and `/proud` read as personal; 
 
 Labels are the game's own slash commands (`EMOTEnn_CMD1`), so they follow the player's language. Every official emote can be listed from `EMOTEnn_TOKEN` and `EMOTEnn_CMD1` up to `MAXEMOTEINDEX` (`Blizzard_ChatFrameBase/Mainline/ChatEmoteConstants.lua`); no API lists them.
 
-Each thanks picks one ticked emote at random, never the same one twice in a row, after a delay drawn from a range so it does not land on the same beat.
+Each thanks picks one ticked emote at random, never the same one twice in a row. The delay is the player's choice of three ranges (Right Away 0.5 to 1.5 seconds, After a Moment 2 to 4, A Little Later 5 to 8); each thanks draws its own time inside the range, so replies vary the way a person's would.

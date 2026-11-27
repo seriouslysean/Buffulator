@@ -27,7 +27,7 @@ function ns.Trace(line)
 end
 
 -- Saved data upgrades, one function per step, in order (toolkit docs/standards.md, "Data").
-local SCHEMA = 1
+local SCHEMA = 2
 local MIGRATIONS = {
 	-- Thanks became opt-in and the one emote became a set: earlier builds saved the old defaults.
 	function(db)
@@ -39,6 +39,10 @@ local MIGRATIONS = {
 		if type(db.thankDelay) ~= "string" then
 			db.thankDelay = nil
 		end
+	end,
+	-- Thanks in a party became opt-in: earlier builds saved the old default.
+	function(db)
+		db.thankInParty = nil
 	end,
 }
 
