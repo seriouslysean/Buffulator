@@ -35,7 +35,6 @@ function ns.InitSettings()
 	local toolkit = ns.toolkit
 	local module = toolkit:RegisterModule(addonName, ns.device.class)
 	ns.module = module
-	module.build = ns.build
 	module.short = "buff" -- the build line's name; the title's capitals alone would be "b"
 	toolkit:BuildOptions(module, ns.db, {
 		{ heading = L["Buffs"], place = "features", rows = {

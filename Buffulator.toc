@@ -12,7 +12,6 @@ Libs\AceLocale-3.0\AceLocale-3.0.lua
 Libs\JigBoltgripToolkit\JigBoltgripToolkit.lua
 
 Locales\enUS.lua
-Build.lua
 Data\Seed.lua
 Core.lua
 Settings.lua
