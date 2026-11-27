@@ -10,7 +10,7 @@ end
 -- Test of an open question (docs/client-notes.md): whether custom emote text may go out from a timer, with
 -- no key press. Labeled as a test, since players nearby see it.
 local TEST_EMOTE_DELAY = 3
-table.insert(ns.commands, { action = "emotetest", troubleshooting = true,
+table.insert(ns.commands, { action = "emotetest", troubleshooting = true, label = "Test Custom Emote", button = "Send",
 	description = "Send a test custom emote in 3 seconds",
 	run = function()
 		C_Timer.After(TEST_EMOTE_DELAY, function()

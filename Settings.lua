@@ -3,7 +3,7 @@ local L = ns.L
 
 -- One table drives the chat help and the Commands rows.
 ns.commands = {
-	{ action = "macro", description = L["Make the Buff Next macro"], run = function() ns.MakeMacro() end },
+	{ action = "macro", label = L["Buff Next Macro"], button = L["Make"], description = L["Make the Buff Next macro"], run = function() ns.MakeMacro() end },
 }
 
 -- Filled into saved data at load (Core.lua): a choice's slider leaves the saved value unset until changed.
