@@ -12,6 +12,9 @@ ns.device = { addon = addonName, title = ns.title, class = "WARLOCK" } -- the bu
 local issecret = issecretvalue or function()
 	return false
 end
+function ns.Hidden(value)
+	return issecret(value)
+end
 function ns.Readable(value)
 	return value ~= nil and not issecret(value)
 end

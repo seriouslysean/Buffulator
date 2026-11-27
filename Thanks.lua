@@ -114,8 +114,12 @@ function ns.InitThanks()
 	ns.toolkit:WatchEvents(ns.module, events)
 	--@end-debug@
 	events:SetScript("OnEvent", function(_, _, _, info)
-		-- A full update is the client listing every aura again (login, zoning), not a buff landing.
-		if not info or info.isFullUpdate or not info.addedAuras then
+		-- A full update is the client listing every aura again (login, zoning), not a buff landing. In a fight
+		-- the client hides the update's fields: nothing can be read, so nothing is thanked.
+		if not info or ns.Hidden(info.isFullUpdate) or ns.Hidden(info.addedAuras) then
+			return
+		end
+		if info.isFullUpdate or not info.addedAuras then
 			return
 		end
 		for _, aura in ipairs(info.addedAuras) do

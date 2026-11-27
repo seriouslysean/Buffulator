@@ -13,6 +13,7 @@ What the client does, as read in Blizzard's source (Gethe/wow-ui-source `forever
 
 ## Seen in game
 
+- In a fight, `UNIT_AURA`'s update info has secret fields (`isFullUpdate` a secret boolean, `removedAuraInstanceIDs` a secret table); testing one raised "attempt to perform boolean test on field 'isFullUpdate' (a secret boolean value)" (Steam Deck, 2026-11-26, build 1126.1655). Every field is checked with `issecretvalue` before use. Lua stand-ins cannot make a boolean test fail, so no offline spec guards it.
 - Another player's buff landing on you was thanked by the emote after the delay, with no key press (Steam Deck, 2026-11-26, build 1126.1643). The timer path for a built-in emote works on Forever.
 - The client keeps an addon's file list from launch and loads `Bindings.xml` by name: after the file was removed with the game running, every `/reload` warned "Couldn't open Interface/AddOns/Buffulator/Bindings.xml" until a full restart (Steam Deck, 2026-11-26). Adding or removing addon files needs a full restart, not `/reload`.
 
