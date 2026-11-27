@@ -180,8 +180,13 @@ local function NeedFor(unit, guid)
 	return nil, "has_buffs"
 end
 
--- Friendly nameplates on screen, from the plate events; the scan reads only these.
-local plates = {}
+-- The nameplate tokens the game hands out (nameplate1 to nameplate40, UnitTokenRestrictedForAddOns in
+-- Blizzard_APIDocumentationGenerated).
+local MAX_PLATES = 40
+local PLATE_UNITS = {}
+for index = 1, MAX_PLATES do
+	PLATE_UNITS[index] = "nameplate" .. index
+end
 
 -- Units to look at, in the order they are offered: you and your group, then your target, mouseover and the
 -- friendly nameplates around you. Reused each scan.
@@ -198,8 +203,10 @@ local function Units()
 	end
 	units[#units + 1] = "target"
 	units[#units + 1] = "mouseover"
-	for unit in pairs(plates) do
-		units[#units + 1] = unit
+	-- Every nameplate token, read each scan: no plate event comes for a plate already up when the addon loads,
+	-- so a set kept from the events missed the players standing around you after a login or reload.
+	for index = 1, MAX_PLATES do
+		units[#units + 1] = PLATE_UNITS[index]
 	end
 	return units
 end
@@ -246,7 +253,7 @@ function ns.NextNeed()
 		guid = Readable(guid) and guid or nil
 		local ok, name = pcall(FullName, unit)
 		local key = guid or (ok and Readable(name) and name) or nil
-		local plate = plates[unit] ~= nil
+		local plate = unit:find("^nameplate") ~= nil
 		if plate and exists and not key then
 			skipped.secret_identity = (skipped.secret_identity or 0) + 1
 		end
@@ -391,7 +398,7 @@ end
 
 -- A unit the scan reads: the update of any other unit (a pet, a hostile plate) cannot change who is next.
 local function Scanned(unit)
-	return unit == "player" or unit == "target" or unit == "mouseover" or plates[unit] ~= nil
+	return unit == "player" or unit == "target" or unit == "mouseover" or unit:find("^nameplate%d") ~= nil
 		or unit:find("^party%d") ~= nil or unit:find("^raid%d") ~= nil
 end
 
@@ -406,19 +413,13 @@ function ns.InitBuffs()
 			ns.RequestRefresh()
 		end
 	end
-	-- Plates are kept in a fight too, so the set is right when the fight ends.
-	handlers.NAME_PLATE_UNIT_ADDED = function(unit)
-		plates[unit] = true
+	-- A plate coming or going can change who is next.
+	handlers.NAME_PLATE_UNIT_ADDED = function()
 		if listening then
 			ns.RequestRefresh()
 		end
 	end
-	handlers.NAME_PLATE_UNIT_REMOVED = function(unit)
-		plates[unit] = nil
-		if listening then
-			ns.RequestRefresh()
-		end
-	end
+	handlers.NAME_PLATE_UNIT_REMOVED = handlers.NAME_PLATE_UNIT_ADDED
 	handlers.SPELLS_CHANGED = function()
 		anyKnown = LearnRanks()
 		Listen(InCombatLockdown())

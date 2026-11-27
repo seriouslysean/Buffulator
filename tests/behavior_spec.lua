@@ -195,11 +195,9 @@ local function start()
 	ns.MakeMacro()
 end
 
--- The macro's text once the world has changed, as the player's next press would cast it.
+-- The macro's text once the world has changed, as the player's next press would cast it. No plate event is
+-- fired: a plate already up at login sends none, and the scan missed everyone around you (owner, 2026-11-27).
 local function macro()
-	for unit in pairs(world.units) do
-		if unit:find("^nameplate") then client.Fire("NAME_PLATE_UNIT_ADDED", unit) end
-	end
 	ns.RequestRefresh()
 	return _G.BuffulatorBuffNext:GetAttribute("macrotext") or "none"
 end
@@ -320,8 +318,8 @@ end)
 describe("PvP-flagged strangers", function()
 	before_each(function()
 		reset()
-		world.units.nameplate1 = { guid = "Player-1-0005", name = "Flagged", level = 40, auras = {}, pvp = true }
 		start()
+		world.units.nameplate1 = { guid = "Player-1-0005", name = "Flagged", level = 40, auras = {}, pvp = true }
 	end)
 	local BUFF_FLAGGED = HEAD .. "/targetexact Flagged\n/cast [help,nodead] Mark of the Wild(Rank 3)\n/cleartarget"
 
