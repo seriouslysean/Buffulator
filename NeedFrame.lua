@@ -28,8 +28,10 @@ function ns.InitNeedFrame()
 		"SecureActionButtonTemplate, SecureHandlerStateTemplate")
 	frame:SetSize(160, ICON_SIZE)
 	frame:Hide()
-	-- Casts on release, once per tap, whatever Action Button Use Key Down says; the text is Buff Next's own.
+	-- Casts on release, once per tap, whatever Action Button Use Key Down says; the text is Buff Next's own. The
+	-- template's click passes no mouse flag, so without useOnKeyDown false it waits for a down it never gets.
 	frame:RegisterForClicks("AnyUp")
+	frame:SetAttribute("useOnKeyDown", false)
 	frame:SetAttribute("type", "click")
 	frame:SetAttribute("clickbutton", _G[ns.BUTTON_NAME])
 	frame:SetAttribute("_onstate-combat", [[ if newstate == "on" then self:Hide() end ]])
