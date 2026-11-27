@@ -22,6 +22,8 @@ ns.DELAYS = {
 }
 
 local lastThanked = {}
+-- Names of the players a thanks waiting out its delay is for.
+local waiting
 local lastEmote
 
 local function Quiet()
@@ -52,7 +54,7 @@ end
 
 local function Emote(name, token)
 	lastEmote = token
-	-- The game's own emote, at the player by name.
+	-- The game's own emote, at the player by name, or at nobody when name is nil.
 	local perform = C_ChatInfo.PerformEmote or DoEmote
 	perform(token, name)
 end
@@ -94,15 +96,24 @@ local function Landed(aura)
 		return Skip(aura, "thanked them under a minute ago")
 	end
 	lastThanked[guid] = now
+	-- Players whose buffs land while a thanks waits share it: one emote, at nobody when there are several.
+	if waiting then
+		table.insert(waiting, name)
+		return
+	end
+	waiting = { name }
 	-- Settings and the group can change during the delay.
 	C_Timer.After(Delay(), function()
+		local names = waiting
+		waiting = nil
 		local token = not Quiet() and PickEmote()
 		if not token then
 			ns.Trace("thanks held: thanks off here now, or no emote ticked")
 			return
 		end
-		ns.Trace(("thanks: %s at %s"):format(token, name))
-		Emote(name, token)
+		local target = #names == 1 and names[1] or nil
+		ns.Trace(("thanks: %s at %s"):format(token, target or table.concat(names, ", ") .. " (no target)"))
+		Emote(target, token)
 	end)
 end
 
