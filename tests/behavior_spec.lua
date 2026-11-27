@@ -209,12 +209,15 @@ describe("Thanks", function()
 		reset()
 		world.units.nameplate1 = { guid = "Player-1-0005", name = "Kindly", level = 20, auras = {} }
 		start()
+		-- Thanks are off until the player turns them on.
+		ns.db.thank = true
 	end)
 
 	it("thanks a player once when their buff lands, after the delay", function()
 		aura(1, 1243, "Player-1-0005")
+		later(1)
 		assert.are.same({}, world.emotes)
-		later(2)
+		later(10)
 		assert.are.same({ "THANK Kindly" }, world.emotes)
 	end)
 
@@ -222,7 +225,7 @@ describe("Thanks", function()
 	it("holds a waiting thanks when you join a raid", function()
 		aura(1, 1243, "Player-1-0005")
 		world.raid = true
-		later(2)
+		later(10)
 		assert.are.same({}, world.emotes)
 	end)
 end)

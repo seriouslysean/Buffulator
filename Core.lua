@@ -24,8 +24,20 @@ function ns.Trace(line)
 end
 
 -- Saved data upgrades, one function per step, in order (toolkit docs/standards.md, "Data").
-local SCHEMA = 0
-local MIGRATIONS = {}
+local SCHEMA = 1
+local MIGRATIONS = {
+	-- Thanks became opt-in and the one emote became a set: earlier builds saved the old defaults.
+	function(db)
+		db.thank = nil
+		if type(db.emote) == "string" then
+			db["emote" .. db.emote] = true
+		end
+		db.emote = nil
+		if type(db.thankDelay) ~= "string" then
+			db.thankDelay = nil
+		end
+	end,
+}
 
 -- Saved data is read here only, once the game has loaded it; option defaults live with the options.
 EventUtil.ContinueOnAddOnLoaded(addonName, function()

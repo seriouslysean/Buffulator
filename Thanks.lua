@@ -8,10 +8,22 @@ local MIN_DURATION = 60
 local COOLDOWN = 60
 local PLAYER_GUID_PREFIX = "Player-"
 
-ns.EMOTES = { "THANK", "BOW", "SALUTE", "CHEER", "WAVE" }
-ns.DELAYS = { 0, 2, 5, 10 }
+-- The emotes offered, best fit for thanks first (docs/emotes.md), each with the number of its game strings
+-- (EMOTEnn_CMD1 is its slash command in the player's language).
+ns.EMOTES = {
+	{ token = "THANK", number = 98 }, { token = "BOW", number = 17 }, { token = "SALUTE", number = 79 },
+	{ token = "CHEER", number = 21 }, { token = "APPLAUD", number = 5 }, { token = "WAVE", number = 102 },
+	{ token = "NOD", number = 68 }, { token = "CURTSEY", number = 34 },
+}
+-- Seconds to wait, as a range, so the thanks does not land on the same beat every time.
+ns.DELAYS = {
+	now = { 0, 0.5 },
+	moment = { 2, 4 },
+	later = { 5, 8 },
+}
 
 local lastThanked = {}
+local lastEmote
 
 local function Quiet()
 	local db = ns.db
@@ -24,10 +36,31 @@ local function Quiet()
 	return IsInGroup() and not db.thankInParty
 end
 
-local function Emote(name)
-	-- The game's own emote, at the player by name; Forever restricts custom emote text, not these.
+-- One of the ticked emotes at random, never the same one twice in a row when there is a choice.
+local function PickEmote()
+	local ticked = {}
+	for _, emote in ipairs(ns.EMOTES) do
+		if ns.db["emote" .. emote.token] and emote.token ~= lastEmote then
+			ticked[#ticked + 1] = emote.token
+		end
+	end
+	if #ticked == 0 then
+		-- Only the last one is ticked, or none is.
+		return lastEmote and ns.db["emote" .. lastEmote] and lastEmote or nil
+	end
+	return ticked[math.random(#ticked)]
+end
+
+local function Emote(name, token)
+	lastEmote = token
+	-- The game's own emote, at the player by name.
 	local perform = C_ChatInfo.PerformEmote or DoEmote
-	perform(ns.db.emote, name)
+	perform(token, name)
+end
+
+local function Delay()
+	local range = ns.DELAYS[ns.db.thankDelay] or ns.DELAYS.moment
+	return range[1] + math.random() * (range[2] - range[1])
 end
 
 local function Skip(aura, why)
@@ -63,13 +96,14 @@ local function Landed(aura)
 	end
 	lastThanked[guid] = now
 	-- Settings and the group can change during the delay.
-	C_Timer.After(ns.db.thankDelay, function()
-		if Quiet() then
-			ns.Trace("thanks held: thanks off here now")
+	C_Timer.After(Delay(), function()
+		local token = not Quiet() and PickEmote()
+		if not token then
+			ns.Trace("thanks held: thanks off here now, or no emote ticked")
 			return
 		end
-		ns.Trace(("thanks: %s at %s"):format(ns.db.emote, name))
-		Emote(name)
+		ns.Trace(("thanks: %s at %s"):format(token, name))
+		Emote(name, token)
 	end)
 end
 
