@@ -36,7 +36,7 @@ for _, buff in ipairs(BUFFS) do
 	end
 end
 
--- Players who put a buff on you lately: GUID -> { name, at }. Thanks.lua fills it.
+-- Players who put a buff on you lately: GUID -> { name, at, spellID }. Thanks.lua fills it.
 ns.buffedBy = {}
 
 -- The ranks you know of each buff, lowest first, as { spellID, learned }; rebuilt on SPELLS_CHANGED, the event
@@ -211,8 +211,10 @@ function ns.NextNeed()
 			seen[guid] = true
 			local need = NeedFor(unit, guid)
 			if need then
-				if ns.buffedBy[guid] then
+				local buffer = ns.buffedBy[guid]
+				if buffer then
 					need.buffedYou = true
+					need.buffedWith, need.buffedAt = buffer.spellID, buffer.at
 					return need
 				end
 				if not lookForBuffer then

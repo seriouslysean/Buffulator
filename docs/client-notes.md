@@ -38,3 +38,4 @@ What the client does, as read in Blizzard's source (Gethe/wow-ui-source `forever
 17. The one-line `/click BuffulatorBuffNext` macro casts from a gamepad bar slot, with Action Button Use Key Down on and off (`useOnKeyDown` is set false, so `/click`'s release casts; `SecureActionButton_OnClick`, `Blizzard_FrameXML/SecureTemplates.lua`).
 18. Pressing Buff Next, by key binding or `/click`, leaves no blocked-action line and Interact still works after it.
 19. The Buff Next key binding row shows under Keybindings on the options page, a key set there casts, and the d-pad reaches the row.
+20. A player who buffs you and needs your buff shows with their buff's icon first, dimmed, for 30 seconds, then with yours alone; the dimmed icon reads apart from yours on the Deck's screen.

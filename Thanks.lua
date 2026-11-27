@@ -126,7 +126,8 @@ local function Landed(aura)
 		return Skip(aura, "caster_unnamed")
 	end
 	local now = GetTime()
-	ns.buffedBy[guid] = { name = name, at = now }
+	ns.buffedBy[guid] = { name = name, at = now, spellID = ns.toolkit.Readable(aura.spellId) and aura.spellId or nil }
+	ns.IncomingLanded()
 	ns.toolkit:Trace(ns.module, "buffed by name=%s spell=%s", ns.toolkit.LogValue(name), tostring(aura.spellId))
 	if Quiet() then
 		return Skip(aura, "quiet")

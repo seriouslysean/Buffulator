@@ -152,6 +152,12 @@ CreateFrame = function(_, name)
 		function text.SetText(fontString, value) fontString.text = value end
 		return setmetatable(text, { __index = function() return function() end end })
 	end
+	function frame:CreateTexture()
+		local texture = {}
+		function texture.SetTexture(icon, value) icon.texture = value end
+		function texture.SetShown(icon, shown) icon.shown = shown end
+		return setmetatable(texture, { __index = function() return function() end end })
+	end
 	frame.attributes = {}
 	function frame:SetAttribute(key, value) self.attributes[key] = value end
 	function frame:GetAttribute(key) return self.attributes[key] end
@@ -331,6 +337,16 @@ describe("Thanks", function()
 		assert.are.same({}, world.emotes)
 		later(10)
 		assert.are.same({ "THANK Kindly" }, world.emotes)
+	end)
+
+	-- The frame showed only the buff to give, not the one the player just gave you; then it must go again.
+	it("shows the buff a player gave you beside them for 30 seconds", function()
+		aura(1, 1243, "Player-1-0005")
+		macro()
+		local incoming = world.lineFrame.incoming
+		assert.are.same({ true, 1243 }, { incoming.shown, incoming.texture })
+		later(31)
+		assert.is_false(incoming.shown)
 	end)
 
 	-- A thanks waiting out its delay still went out after joining a raid with raid thanks off.

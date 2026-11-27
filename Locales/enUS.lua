@@ -1,6 +1,5 @@
 local addonName = ...
 local L = LibStub("AceLocale-3.0"):NewLocale(addonName, "enUS", true)
-L["Buffed you"] = true
 L["Buffs"] = true
 L["Show Who Needs a Buff"] = true
 L["Shows the next player to buff under your portrait."] = true

@@ -5,7 +5,7 @@ Buff players who need it and thank those who buff you. A module of [Jig Boltgrip
 ## What it does
 
 - **Buff Next**: set a key under Keybindings on the options page, or press Make on the Buff Next Macro row and put the macro on any action bar or controller bar. Each press buffs the next player who needs a buff of yours, at the best rank they can take. Someone who just buffed you comes first, then you and your group, then players around you. Buffing a stranger whose PvP is on turns yours on too: it is allowed by default, a chat line says so once the first time, and Buff PvP-Flagged Players in the options turns it off.
-- **Who needs a buff**: a small line under your portrait names that player and the buff, out of combat only.
+- **Who needs a buff**: one line under your portrait, out of combat only: your buff's icon and that player's name. If they just buffed you, their buff's icon shows first, dimmed, for 30 seconds.
 - **Thanks**: on by default with `/thank`, an emote of your choice at a player when their buff lands on you, after a short delay, once for each buff a player gives you. It can be turned off in a party or a raid, and is skipped while you are away or stealthed.
 
 Druid (Mark of the Wild, Thorns to your target or your group's tank), mage (Arcane Intellect) and priest (Fortitude, Divine Spirit, Shadow Protection).
