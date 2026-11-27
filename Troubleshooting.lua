@@ -15,7 +15,7 @@ table.insert(ns.commands, { action = "emotetest", troubleshooting = true, label 
 	run = function()
 		C_Timer.After(TEST_EMOTE_DELAY, function()
 			local ok, problem = pcall(SendChatMessage, "Test emote from Buffulator, please ignore.", "EMOTE")
-			ns.toolkit:Trace(ns.module, "emote test ok=%s error=%s", tostring(ok), ns.toolkit.LogValue(tostring(problem)))
+			ns.toolkit:Trace(ns.module, "emote test", "ok", ok, "error", problem)
 		end)
 	end })
 --@end-debug@

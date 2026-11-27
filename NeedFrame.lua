@@ -14,12 +14,24 @@ local INCOMING_ALPHA = 0.6
 local CONTAINER = PlayerBottomManagedFrameContainer
 local EMPTY_HEIGHT = 1
 
+-- Blizzard's own choice for friendly player names (Options, Nameplates, Use Class Color for Names).
+local CLASS_COLOR_CVAR = "nameplateUseClassColorForFriendlyPlayerUnitNames"
+
 local frame
 
 function ns.InitNeedFrame()
-	frame = CreateFrame("Frame", nil, UIParent)
+	-- A tap or click is a press of Buff Next, so the line is a secure button; the game hides it as a fight
+	-- starts (a state driver), since addon code cannot show, hide or move it during one.
+	frame = CreateFrame("Button", ns.BUTTON_NAME .. "Line", UIParent,
+		"SecureActionButtonTemplate, SecureHandlerStateTemplate")
 	frame:SetSize(160, ICON_SIZE)
 	frame:Hide()
+	-- Casts on release, once per tap, whatever Action Button Use Key Down says; the text is Buff Next's own.
+	frame:RegisterForClicks("AnyUp")
+	frame:SetAttribute("type", "click")
+	frame:SetAttribute("clickbutton", _G[ns.BUTTON_NAME])
+	frame:SetAttribute("_onstate-combat", [[ if newstate == "on" then self:Hide() end ]])
+	RegisterStateDriver(frame, "combat", "[combat] on; off")
 	frame.incoming = frame:CreateTexture(nil, "ARTWORK")
 	frame.incoming:SetSize(ICON_SIZE, ICON_SIZE)
 	frame.incoming:SetPoint("LEFT")
@@ -41,6 +53,9 @@ function ns.IncomingLanded()
 end
 
 function ns.ShowNeed(need)
+	if InCombatLockdown() then
+		return
+	end
 	if not (need and ns.db.showNeed) then
 		frame:Hide()
 		return
@@ -56,7 +71,7 @@ function ns.ShowNeed(need)
 	end
 	frame.icon:SetTexture(C_Spell.GetSpellTexture(need.spellID))
 	local class = select(2, UnitClass(need.unit))
-	local color = ns.toolkit.Readable(class) and RAID_CLASS_COLORS[class]
+	local color = GetCVarBool(CLASS_COLOR_CVAR) and ns.toolkit.Readable(class) and RAID_CLASS_COLORS[class]
 	frame.name:SetText(color and color:WrapTextInColorCode(need.name) or need.name)
 	-- Below whatever Blizzard shows under the portrait, read again each time, since a pet or form comes and goes.
 	frame:ClearAllPoints()

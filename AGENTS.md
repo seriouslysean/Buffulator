@@ -16,7 +16,7 @@ A module of Jig Boltgrip's Toolkit. Every module follows the toolkit's shared [s
 
 - One job: buffs between you and the players around you. See who needs yours, give it, thank the players who buff you. Anything beyond that goes to the owner as a question first (kit standards, rule 4, "Do one job").
 - Purely additive: no CVar or setting changes, no key set for the player (the Keybindings row lets them choose one), no minimap icon. The one frame shows only while someone needs a buff, out of combat.
-- One cast per press of Buff Next: its key binding, or its one-line `/click` macro, which the player places on any bar. Nothing casts on its own; only the thanks emote is sent without a press.
+- One cast per press of Buff Next: its key binding, its one-line `/click` macro, which the player places on any bar, or a tap or click on the line under the portrait. Nothing casts on its own; only the thanks emote is sent without a press.
 - Group members, you and your target are cast on directly; anyone else through `/targetexact` and back (docs/client-notes.md).
 
 ## Layout

@@ -82,18 +82,18 @@ local function SendThanks()
 	local names, buffs = waiting.names, waiting.buffs
 	waiting = nil
 	if Quiet() then
-		ns.toolkit:Trace(ns.module, "thanks held reason=quiet")
+		ns.toolkit:Trace(ns.module, "thanks held", "reason", "quiet")
 		return
 	end
 	local token = PickEmote()
 	if not token then
-		ns.toolkit:Trace(ns.module, "thanks held reason=no_emote")
+		ns.toolkit:Trace(ns.module, "thanks held", "reason", "no_emote")
 		return
 	end
 	local target = #names == 1 and names[1] or nil
 	local sent = Emote(target, token)
-	ns.toolkit:Trace(ns.module, "thanks emote=%s target=%s players=%d result=%s", token,
-		ns.toolkit.LogValue(target or "none"), #names, sent and "sent" or "refused")
+	ns.toolkit:Trace(ns.module, "thanks", "emote", token, "target", target, "players", #names,
+		"result", sent and "sent" or "refused")
 	-- Counted as thanked only once the emote went out, so a held or refused one leaves the next buff to thank.
 	if sent then
 		for guid, ends in pairs(buffs) do
@@ -103,8 +103,8 @@ local function SendThanks()
 end
 
 local function Skip(aura, why)
-	ns.toolkit:Trace(ns.module, "aura skipped spell=%s reason=%s",
-		tostring(ns.toolkit.Readable(aura.spellId) and aura.spellId or "hidden"), why)
+	ns.toolkit:Trace(ns.module, "aura skipped", "spell",
+		ns.toolkit.Readable(aura.spellId) and aura.spellId or "hidden", "reason", why)
 end
 
 local function Landed(aura)
@@ -128,7 +128,7 @@ local function Landed(aura)
 	local now = GetTime()
 	ns.buffedBy[guid] = { name = name, at = now, spellID = ns.toolkit.Readable(aura.spellId) and aura.spellId or nil }
 	ns.IncomingLanded()
-	ns.toolkit:Trace(ns.module, "buffed by name=%s spell=%s", ns.toolkit.LogValue(name), tostring(aura.spellId))
+	ns.toolkit:Trace(ns.module, "buffed by", "name", name, "spell", aura.spellId)
 	if Quiet() then
 		return Skip(aura, "quiet")
 	end

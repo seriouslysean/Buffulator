@@ -39,3 +39,5 @@ What the client does, as read in Blizzard's source (Gethe/wow-ui-source `forever
 18. Pressing Buff Next, by key binding or `/click`, leaves no blocked-action line and Interact still works after it.
 19. The Buff Next key binding row shows under Keybindings on the options page, a key set there casts, and the d-pad reaches the row.
 20. A player who buffs you and needs your buff shows with their buff's icon first, dimmed, for 30 seconds, then with yours alone; the dimmed icon reads apart from yours on the Deck's screen.
+21. A tap on the Deck's touchscreen, a mouse click and the gamepad cursor on the line under the portrait each cast Buff Next once, with Action Button Use Key Down on and off; the line hides as a fight starts with no blocked-action line, comes back after it, and Interact still works.
+22. The name on the line is in class color only while Options, Nameplates, Use Class Color for Names is on (`nameplateUseClassColorForFriendlyPlayerUnitNames`).

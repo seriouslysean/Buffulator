@@ -25,7 +25,7 @@ local function reset()
 	client.ClearFrames()
 	for i = #client.chat, 1, -1 do client.chat[i] = nil end
 	world = {
-		combat = false, raid = false, now = 100, timers = {}, emotes = {}, subtext = SUBTEXT, macros = {}, loading = {},
+		combat = false, raid = false, now = 100, cvars = {}, timers = {}, emotes = {}, subtext = SUBTEXT, macros = {}, loading = {},
 		units = {
 			player = { guid = "Player-1-0001", name = "Tester", level = 29, auras = { MARK_3, 1075 } },
 		},
@@ -61,6 +61,9 @@ InCombatLockdown = function() return world.combat end
 UnitIsAFK = function() return world.afk == true end
 IsStealthed = function() return world.stealthed == true end
 GetTime = function() return world.now end
+GetCVarBool = function(name) return world.cvars[name] == true end
+-- The game runs state drivers; the line's hiding in a fight is checked in game (docs/client-notes.md).
+RegisterStateDriver = function() end
 UnitIsPVP = function(unit) return U(unit) ~= nil and U(unit).pvp == true end
 -- Blizzard's addon setting writes the saved table and calls back on a change (Blizzard_Settings_Shared/Blizzard_Setting.lua).
 local baseRegister = _G.Settings.RegisterAddOnSetting
@@ -244,6 +247,19 @@ describe("Buff Next macro", function()
 		assert.are.equal(HEAD .. "/targetexact Near\n/cast [help,nodead] Mark of the Wild(Rank 3)\n/cleartarget", macro())
 		assert.is_truthy(world.lineFrame.name.text:find("Near", 1, true))
 	end)
+
+	-- The line used class colors even with Blizzard's Use Class Color for Names off.
+	for _, case in ipairs({ { on = true, text = "|cffff7c0aNear|r" }, { on = false, text = "Near" } }) do
+		it("colors the name by class only when Blizzard's setting is " .. (case.on and "on" or "off"), function()
+			world.cvars.nameplateUseClassColorForFriendlyPlayerUnitNames = case.on
+			local stubColors = RAID_CLASS_COLORS
+			RAID_CLASS_COLORS = { DRUID = { WrapTextInColorCode = function(_, text) return "|cffff7c0a" .. text .. "|r" end } }
+			world.units.nameplate1 = { guid = "Player-1-0003", name = "Near", level = 40, auras = {} }
+			macro()
+			RAID_CLASS_COLORS = stubColors
+			assert.are.equal(case.text, world.lineFrame.name.text)
+		end)
+	end
 
 	-- In a group with no roles set, Thorns went to nobody, not even the player you targeted.
 	it("gives Thorns to a group member you target", function()

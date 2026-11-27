@@ -50,7 +50,7 @@ end
 -- Any change here is the player's answer, so the first-time chat line is never said (Buffs.lua).
 local function FlaggedChanged()
 	ns.db.pvpAsked = true
-	ns.toolkit:Trace(ns.module, "setting changed name=buffFlagged value=%s", tostring(ns.db.buffFlagged))
+	ns.toolkit:Trace(ns.module, "setting changed", "name", "buffFlagged", "value", ns.db.buffFlagged)
 	ns.RequestRefresh()
 end
 

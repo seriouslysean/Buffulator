@@ -8,7 +8,7 @@ ignore = { "21./self", "212" }
 read_globals = {
 	"C_AddOns", "C_Secrets", "C_SpellBook", "Enum", "ERR_NOT_IN_COMBAT", "GetMacroBody", "NameUtil", "PlayerBottomManagedFrameContainer", "Spell", "wipe", "CreateMacro", "SendChatMessage", "EditMacro", "GetMacroIndexByName", "GetNumMacros", "Constants", "C_ChatInfo", "C_Spell", "C_Timer", "C_UnitAuras", "CreateFrame", "debugprofilestop", "DoEmote", "EventUtil",
 	"GetNumGroupMembers", "GetNumSubgroupMembers", "GetTime", "GetUnitName",
-	"InCombatLockdown", "IsStealthed", "UnitIsAFK", "IsInGroup", "IsInRaid", "issecretvalue", "LibStub", "PlayerFrame",
+	"InCombatLockdown", "RegisterStateDriver", "GetCVarBool", "IsStealthed", "UnitIsAFK", "IsInGroup", "IsInRaid", "issecretvalue", "LibStub", "PlayerFrame",
 	"RAID_CLASS_COLORS", "RunNextFrame", "SETTINGS_KEYBINDINGS_LABEL", "UIParent", "UnitCanAssist", "UnitClass",
 	"UnitExists", "UnitGroupRolesAssigned", "UnitGUID", "UnitInParty", "UnitInRaid", "UnitIsConnected",
 	"UnitIsDeadOrGhost", "UnitIsPlayer", "UnitIsPVP", "UnitIsUnit", "UnitLevel", "UnitNameFromGUID",
