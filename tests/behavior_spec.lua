@@ -133,16 +133,19 @@ C_ChatInfo = { PerformEmote = function(emote, name)
 	return not world.emoteRefusedButSent
 end }
 
--- Character macros, by index: the one the addon makes and rewrites.
+-- Macros by the game's index: account macros first, then the character's, where the addon makes and rewrites its own.
 Constants = { MacroConsts = { MAX_ACCOUNT_MACROS = 120, MAX_CHARACTER_MACROS = 30 } } -- MacroConstantsDocumentation.lua
-GetNumMacros = function() return 0, #world.macros end
-GetMacroIndexByName = function(name)
-	for index, macro in ipairs(world.macros) do
-		if macro.name == name then return index end
-	end
-	return 0
+local function characterCount()
+	local count = 0
+	for index in pairs(world.macros) do count = math.max(count, index - 120) end
+	return count
 end
-CreateMacro = function(name, icon, body) table.insert(world.macros, { name = name, icon = icon, body = body }) end
+GetNumMacros = function() return world.macros[1] and 1 or 0, characterCount() end
+GetMacroInfo = function(index)
+	local macro = world.macros[index]
+	if macro then return macro.name, macro.icon, macro.body end
+end
+CreateMacro = function(name, icon, body) world.macros[121 + characterCount()] = { name = name, icon = icon, body = body } end
 EditMacro = function(index, name, icon, body) world.macros[index] = { name = name, icon = icon, body = body } end
 GetMacroBody = function(index) return world.macros[index] and world.macros[index].body end
 
@@ -341,13 +344,25 @@ describe("Buff Next macro", function()
 		assert.are.equal("none", macro())
 	end)
 
-	-- Edited by hand, the macro kept the player's text until the next player needed a buff.
+	-- Edited by hand with its /click line kept, the macro held the player's text until the next player needed a buff.
 	it("writes the macro again after the player edits it", function()
 		world.units.nameplate1 = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }
 		macro()
-		world.macros[1].body = "/dance"
+		world.macros[121].body = "/dance\n/click BuffulatorBuffNext"
 		client.Fire("UPDATE_MACROS")
-		assert.are.equal("/click BuffulatorBuffNext", world.macros[1].body)
+		assert.are.equal("/click BuffulatorBuffNext", world.macros[121].body)
+	end)
+
+	-- A routine refresh replaced an account macro named Buff Next holding /wave with the /click line.
+	it("leaves an account macro and the player's own character macro of the same name alone", function()
+		world.macros[1] = { name = "Buff Next", body = "/wave" }
+		world.macros[121] = { name = "Buff Next", body = "/dance" }
+		start()
+		macro()
+		client.Fire("UPDATE_MACROS")
+		assert.are.equal("/wave", world.macros[1].body)
+		assert.are.equal("/dance", world.macros[121].body)
+		assert.are.equal("/click BuffulatorBuffNext", world.macros[122].body)
 	end)
 end)
 

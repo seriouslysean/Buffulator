@@ -6,7 +6,7 @@
 local addonName, ns = ...
 local L = ns.L
 
--- The macro is found by this name, so it is a fixed string rather than translated text.
+-- The macro is found by this name and its /click line, so the name is a fixed string rather than translated text.
 local MACRO_NAME = "Buff Next"
 ns.BUTTON_NAME = addonName .. "BuffNext"
 ns.BINDING = "CLICK " .. ns.BUTTON_NAME .. ":LeftButton"
@@ -26,9 +26,14 @@ button:SetAttribute("useOnKeyDown", false)
 -- later means the player changed the macro, and it is written again.
 local wantedText, wantedIcon, held
 
+-- Ours is the character macro that presses the button; an account macro or the player's own of this name is never edited.
 local function Index()
-	local index = GetMacroIndexByName(MACRO_NAME)
-	return index and index > 0 and index or nil
+	local first = Constants.MacroConsts.MAX_ACCOUNT_MACROS
+	local _, characterCount = GetNumMacros()
+	for index = first + 1, first + characterCount do
+		local name, _, body = GetMacroInfo(index)
+		if name == MACRO_NAME and body and body:find(MACRO_BODY, 1, true) then return index end
+	end
 end
 
 -- Sets the button's text, and the macro's icon to the spell it casts; nothing in combat, when the game refuses.
