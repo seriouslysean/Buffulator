@@ -97,7 +97,6 @@ UnitNameFromGUID = function(guid)
 		if unit.guid == guid then return unit.name end
 	end
 end
-RunNextFrame = function(callback) callback() end
 C_Spell = {
 	GetSpellLevelLearned = function(id) return LEARNED[id] or 0 end,
 	IsSpellInRange = function(_, unit)
@@ -205,8 +204,10 @@ end
 
 -- The macro's text once the world has changed, as the player's next press would cast it. No plate event is
 -- fired: a plate already up at login sends none, and the scan missed everyone around you.
+local later
 local function macro()
 	ns.RequestRefresh()
+	later(0)
 	return _G.BuffulatorBuffNext:GetAttribute("macrotext") or "none"
 end
 local HEAD = "#showtooltip\n/stopmacro [combat]\n"
@@ -218,7 +219,7 @@ local function aura(instance, spellId, caster)
 		isHelpful = true, duration = 1800 } } })
 end
 
-local function later(seconds)
+function later(seconds)
 	world.now = world.now + seconds
 	for _, timer in ipairs(world.timers) do
 		if not timer.done and timer.at <= world.now then
@@ -342,6 +343,7 @@ describe("Buff Next macro", function()
 		assert.are.equal("none", macro())
 		world.subtext = SUBTEXT
 		for _, callback in ipairs(world.loading) do callback() end
+		later(0)
 		assert.are.equal(HEAD .. "/targetexact Lowbie\n/cast [help,nodead] Mark of the Wild(Rank 2)\n/cleartarget",
 			_G.BuffulatorBuffNext:GetAttribute("macrotext"))
 	end)

@@ -494,12 +494,7 @@ local function PlatesShown()
 end
 
 -- One refresh per frame however many events arrive together.
-local pending = false
 local function Refresh()
-	pending = false
-	--@debug@
-	local started = debugprofilestop()
-	--@end-debug@
 	local need, why
 	if InCombatLockdown() then
 		why = "combat"
@@ -527,16 +522,9 @@ local function Refresh()
 	TraceNext(need, why)
 	ns.ShowNeed(need)
 	ns.UpdateMacro(need)
-	--@debug@
-	ns.toolkit:Time(ns.module, "refresh", started)
-	--@end-debug@
 end
-function ns.RequestRefresh()
-	if not pending then
-		pending = true
-		RunNextFrame(Refresh)
-	end
-end
+-- A burst of events (a crowd's auras, a roster change) shares one scan on the next frame.
+ns.RequestRefresh = ns.toolkit:Coalesce(ns.module, Refresh, 0, "refresh")
 
 -- A press is checked against what the game did with it: its own cast (matched by the cast's GUID, from
 -- UNIT_SPELLCAST_SENT) landing clears it; a failure, or nothing at all (a /targetexact miss casts nothing and
