@@ -94,11 +94,10 @@ local function SendThanks()
 	local sent = Emote(target, token)
 	ns.toolkit:Trace(ns.module, "thanks", "emote", token, "target", target, "players", #names,
 		"result", sent and "sent" or "refused")
-	-- Counted as thanked only once the emote went out, so a held or refused one leaves the next buff to thank.
-	if sent then
-		for guid, ends in pairs(buffs) do
-			thankedUntil[guid] = ends
-		end
+	-- Counted as thanked whatever PerformEmote returns: it returns false for an emote that went out
+	-- (docs/client-notes.md), and trusting it thanked the same player again for their next buff.
+	for guid, ends in pairs(buffs) do
+		thankedUntil[guid] = ends
 	end
 end
 

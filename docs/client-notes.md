@@ -17,6 +17,8 @@ What the client does, as read in Blizzard's source (Gethe/wow-ui-source `forever
 - Another player's buff landing on you was thanked by the emote after the delay, with no key press (Steam Deck, 2026-11-26, build 1126.1643). The timer path for a built-in emote works on Forever.
 - The client keeps an addon's file list from launch and loads `Bindings.xml` by name: after the file was removed with the game running, every `/reload` warned "Couldn't open Interface/AddOns/Buffulator/Bindings.xml" until a full restart (Steam Deck, 2026-11-26). Adding or removing addon files needs a full restart, not `/reload`.
 
+- `C_ChatInfo.PerformEmote` returned false for a nod that went out: one player's two buffs each got "You nod at" in chat while the working log showed `result=refused` for thanks (Mac, 2026-11-27). Its return is logged, never trusted; a thanks counts once attempted.
+
 ## To check in game
 
 1. A player outside your group who buffs you is named (`GetAuraCasterGUID` on a stranger).
@@ -31,7 +33,7 @@ What the client does, as read in Blizzard's source (Gethe/wow-ui-source `forever
 10. `/targetexact First Surname` finds a player outside your group (Forever names have a surname; how `TargetUnit` reads a name with a space is not in Blizzard's source).
 11. The need frame sits below a pet frame or a druid's combo points when they show, and in its old place when nothing shows under the portrait. Whether the gamepad interface shows `PlayerFrame` at all.
 12. Editing Buff Next by hand is undone on the next change around you, and the working log shows one `macro set` line per change, not a stream.
-13. A thanks held by the game (`PerformEmote` refusing) shows `thanks ... result=refused` in the working log, and the next buff from that player is thanked.
+13. Seen: `PerformEmote` returns false for an emote that went out (below). Kept so the numbers others cite stay the same.
 14. A group member walking into range shows on the need frame without anything else happening (`UNIT_IN_RANGE_UPDATE`). A player outside the group has no such event, so they show only when something else changes.
 15. Whether `UnitNameFromGUID`'s second return on Forever is the surname or the realm. The thanks emote targets the first name only until this is known.
 16. A player outside your group buffs you the first time you see them: the working log shows `buffed by`, not `aura skipped ... reason=caster_unnamed`. If it is the second, the name was not cached yet and the thanks needs a retry.

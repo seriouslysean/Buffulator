@@ -123,9 +123,8 @@ C_Timer = {
 	end,
 }
 C_ChatInfo = { PerformEmote = function(emote, name)
-	if world.emoteRefused then return false end
 	table.insert(world.emotes, emote .. " " .. tostring(name))
-	return true
+	return not world.emoteRefusedButSent
 end }
 
 -- Character macros, by index: the one the addon makes and rewrites.
@@ -441,12 +440,11 @@ describe("Thanks", function()
 		assert.are.same({ "THANK Kindly" }, world.emotes)
 	end)
 
-	-- A thanks the game refused still counted the player as thanked, so their next buff was not thanked.
-	it("thanks a player's next buff when the game refused the last thanks", function()
-		world.emoteRefused = true
+	-- PerformEmote returned false for a nod that went out, so a second buff from the same player was nodded at again.
+	it("thanks a player once for two buffs even when the game reports the emote refused", function()
+		world.emoteRefusedButSent = true
 		aura(1, 1243, "Player-1-0005")
 		later(11)
-		world.emoteRefused = false
 		aura(2, 1244, "Player-1-0005")
 		later(11)
 		assert.are.same({ "THANK Kindly" }, world.emotes)
