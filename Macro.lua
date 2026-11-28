@@ -1,39 +1,35 @@
 -- GPL-3.0 with additional terms under section 7: README.md, "License".
 
--- Buff Next is a secure button (key binding, a tap on the line) and a general macro for any bar slot, both holding
--- the cast for the next player, set out of combat. The macro holds the cast itself: a macro cannot /click a button
--- that runs macro text (docs/client-notes.md).
+-- Buff Next is one secure button: a key binding, a tap on the line and a one-line /click general macro all press it.
+-- It casts by spell and unit, set out of combat for the next player; it cannot run macro text, since a macro cannot
+-- /click a button that does (docs/client-notes.md).
 local addonName, ns = ...
 local L = ns.L
 
--- The macro is found by this name and its mark line, so the name is a fixed string rather than translated text.
+-- The macro is found by this name and its body, so the name is a fixed string rather than translated text.
 local MACRO_NAME = "Buff Next"
 ns.BUTTON_NAME = addonName .. "BuffNext"
 ns.BINDING = "CLICK " .. ns.BUTTON_NAME .. ":LeftButton"
 _G["BINDING_NAME_" .. ns.BINDING] = L["Buff Next"]
--- Every text the macro holds has this line (ns.MacroBody), which also keeps it from casting in a fight; the old
--- /click body is still found, so a macro made by an earlier build is taken over.
-local MARK = "/stopmacro [combat]"
-local OLD_BODY = "/click " .. ns.BUTTON_NAME
--- No #showtooltip while idle, which would show the question mark over the icon set here.
-local IDLE_BODY = MARK
+local MACRO_BODY = "/click " .. ns.BUTTON_NAME
+-- In the text an earlier build wrote into the macro, which is taken over.
+local OLD_MARK = "/stopmacro [combat]"
 local EMPTY_ICON = 134400 -- the question mark the game gives a macro with no spell
--- A general macro, so one Buff Next serves every character; each one rewrites it for its own buffs at login.
+-- A general macro, so one Buff Next serves every character.
 local PER_CHARACTER = false
 
 local button = CreateFrame("Button", ns.BUTTON_NAME, UIParent, "SecureActionButtonTemplate")
 button:RegisterForClicks("AnyDown", "AnyUp")
-button:SetAttribute("type", "macro")
 -- /click presses with down false; acting on the release whatever ActionButtonUseKeyDown says lets /click and the
 -- key binding both cast (SecureActionButton_OnClick, Blizzard_FrameXML/SecureTemplates.lua).
 button:SetAttribute("useOnKeyDown", false)
 
--- The macro text and icon last asked for, and per macro the text the game held right after. A different held text
--- later means the player changed the macro, and it is written again.
-local wantedText, wantedIcon, wantedBody
+-- What the button casts and the macro's icon, as last set, and per macro the text the game held right after. A
+-- different held text later means the player changed the macro, and it is written again.
+local armedSpell, armedUnit, wantedIcon
 local held = {}
 
--- Ours are the macros of this name holding the mark, general or this character's (an earlier build made one per
+-- Ours are the macros of this name with our body, general or this character's (an earlier build made one per
 -- character), each kept current since either may sit on a bar; the player's own macro of this name is never edited.
 local ours = {}
 local function Ours()
@@ -42,7 +38,7 @@ local function Ours()
 	local first = Constants.MacroConsts.MAX_ACCOUNT_MACROS
 	local function Look(index)
 		local name, _, body = GetMacroInfo(index)
-		if name == MACRO_NAME and body and (body:find(MARK, 1, true) or body:find(OLD_BODY, 1, true)) then
+		if name == MACRO_NAME and body and (body:find(MACRO_BODY, 1, true) or body:find(OLD_MARK, 1, true)) then
 			ours[#ours + 1] = index
 		end
 	end
@@ -51,38 +47,53 @@ local function Ours()
 	return ours
 end
 
--- Sets the button's text, and the macro's icon to the spell it casts; nothing in combat, when the game refuses.
+-- Sets what a press casts, nothing when need is nil. A unit that is gone by the press casts nothing
+-- (SecureTemplates.lua, GetConvertedButtonUnitAndActionType).
+local function Arm(need)
+	local spell, unit = need and need.spellID or nil, need and need.unit or nil
+	if spell == armedSpell and unit == armedUnit then
+		return
+	end
+	armedSpell, armedUnit = spell, unit
+	button:SetAttribute("type", need and "spell" or nil)
+	button:SetAttribute("spell", spell)
+	button:SetAttribute("unit", unit)
+	ns.toolkit:Trace(ns.module, "button set", "spell", spell, "unit", unit, "name", need and need.name)
+end
+
+-- As a fight starts, before the game locks the button, so a press in it casts nothing.
+function ns.DisarmButton()
+	if not InCombatLockdown() then
+		Arm(nil)
+	end
+end
+
+-- Sets the button, and the macro's icon to the spell it casts; nothing in combat, when the game refuses.
 function ns.UpdateMacro(need)
 	if InCombatLockdown() then
 		return
 	end
-	local text = ns.MacroBody(need)
-	if text ~= wantedText then
-		button:SetAttribute("macrotext", text)
-		wantedText = text
-		ns.toolkit:Trace(ns.module, "macro set", "text", text and (text:gsub("\n", " | ")))
-	end
-	local icon = text and C_Spell.GetSpellTexture(need.spellID) or ns.IdleIcon() or EMPTY_ICON
-	local body = text or IDLE_BODY
-	local same = icon == wantedIcon and body == wantedBody
-	wantedIcon, wantedBody = icon, body
+	Arm(need)
+	local icon = need and C_Spell.GetSpellTexture(need.spellID) or ns.IdleIcon() or EMPTY_ICON
+	local same = icon == wantedIcon
+	wantedIcon = icon
 	for _, index in ipairs(Ours()) do
 		if not (same and GetMacroBody(index) == held[index]) then
 			-- EditMacro fires UPDATE_MACROS inside the call, whose handler comes back here; set first, that call
 			-- matches and stops.
-			held[index] = body
-			EditMacro(index, MACRO_NAME, icon, body)
+			held[index] = MACRO_BODY
+			EditMacro(index, MACRO_NAME, icon, MACRO_BODY)
 			held[index] = GetMacroBody(index)
 		end
 	end
 end
 
 local function Make()
-	CreateMacro(MACRO_NAME, EMPTY_ICON, IDLE_BODY, PER_CHARACTER)
+	CreateMacro(MACRO_NAME, EMPTY_ICON, MACRO_BODY, PER_CHARACTER)
 	-- Said so once made: a macro the player deletes stays deleted (ns.AutoMakeMacro).
 	ns.account.macroMade = true
 	ns.account.macroFullTold = nil
-	wantedIcon, wantedBody = nil, nil
+	wantedIcon = nil
 	wipe(held)
 	ns.RequestRefresh()
 	ns.toolkit:Print(L["Buff Next macro created in General Macros. Drag it to an action bar."])
