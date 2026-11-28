@@ -204,8 +204,16 @@ local function InGroup(unit)
 	return (Readable(party) and party) or (Readable(raid) and raid ~= nil) or false
 end
 
+local function NoMana(unit)
+	local class = select(2, UnitClass(unit))
+	return Readable(class) and NO_MANA[class] or false
+end
+
 local function Allowed(buff, unit)
 	if ns.db["buff" .. buff.key] == false then
+		return false
+	end
+	if buff.castersFirst and not ns.db.buffNoMana and NoMana(unit) then
 		return false
 	end
 	if buff.who ~= "tanks" or unit == "player" then
@@ -237,11 +245,7 @@ end
 -- Whether others of this need's group, or of the strangers, come before it: a warrior or rogue for a buff that goes to
 -- casters first. Your target is your pick, so it waits for nobody.
 local function CanWait(need)
-	if not need.buff.castersFirst or need.unit == "target" then
-		return false
-	end
-	local class = select(2, UnitClass(need.unit))
-	return Readable(class) and NO_MANA[class] or false
+	return need.buff.castersFirst and need.unit ~= "target" and NoMana(need.unit)
 end
 
 -- The first buff this unit needs from you, as { unit, guid, name, buff, spellID }, or nil. The client can hide

@@ -11,7 +11,7 @@ ns.commands = {
 -- Filled into saved data at load (Core.lua): a choice's slider leaves the saved value unset until changed.
 -- Thanks start on with /thank alone: the thanks most players would send (docs/emotes.md).
 local DEFAULTS = { showNeed = true, buffFlagged = true, thank = true, emoteTHANK = true, thankDelay = "quick", thankInParty = false,
-	thankInRaid = false }
+	thankInRaid = false, buffNoMana = true }
 ns.DEFAULTS = DEFAULTS
 
 -- About how long a player takes to notice a buff and type a thanks, quick or unhurried (docs/emotes.md).
@@ -60,6 +60,12 @@ local function BuffRows()
 			rows[#rows + 1] = { kind = "checkbox", key = "buff" .. buff.key, label = name, default = true,
 				tooltip = buff.who == "tanks" and L["Offers this buff to you, your group's tanks and your target."]
 					or L["Offers this buff to players who need it."], onChange = function() ns.RequestRefresh() end }
+			if buff.castersFirst then
+				rows[#rows + 1] = { kind = "checkbox", key = "buffNoMana", label = L["Buff Warriors and Rogues"],
+					default = DEFAULTS.buffNoMana, under = "buff" .. buff.key,
+					tooltip = L["Offers this buff to warriors and rogues, after players with mana."],
+					onChange = function() ns.RequestRefresh() end }
+			end
 		end
 	end
 	return rows
