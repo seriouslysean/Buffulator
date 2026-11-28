@@ -363,6 +363,21 @@ describe("Buff Next macro", function()
 		assert.are.equal("/click BuffulatorBuffNext", world.macros[121].body)
 	end)
 
+	-- EditMacro fires UPDATE_MACROS inside the call; its handler edited again before the guard was set, until a C stack overflow.
+	it("edits the macro once when the game reports the edit inside the call", function()
+		local edit, edits = EditMacro, 0
+		EditMacro = function(...)
+			edits = edits + 1
+			assert(edits < 5, "EditMacro recursed")
+			edit(...)
+			client.Fire("UPDATE_MACROS")
+		end
+		world.units.nameplate1 = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }
+		macro()
+		EditMacro = edit
+		assert.are.equal(1, edits)
+	end)
+
 	-- A routine refresh replaced an account macro named Buff Next holding /wave with the /click line.
 	it("leaves an account macro and the player's own character macro of the same name alone", function()
 		world.macros[1] = { name = "Buff Next", body = "/wave" }

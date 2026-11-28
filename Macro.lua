@@ -55,8 +55,10 @@ function ns.UpdateMacro(need)
 	if icon == wantedIcon and GetMacroBody(index) == held then
 		return
 	end
+	-- EditMacro fires UPDATE_MACROS inside the call, whose handler comes back here; set first, that call matches and stops.
+	wantedIcon, held = icon, MACRO_BODY
 	EditMacro(index, MACRO_NAME, icon, MACRO_BODY)
-	wantedIcon, held = icon, GetMacroBody(index)
+	held = GetMacroBody(index)
 end
 
 -- Run from the options page or chat: makes the macro once, then the player places it on a bar.
