@@ -120,9 +120,12 @@ C_UnitAuras = {
 		if aura == nil then return nil end
 		-- A plain spell ID is a buff with no time shown; { id, expires = time, duration = seconds } runs out.
 		if type(aura) ~= "table" then return { spellId = aura } end
-		return { spellId = aura[1], duration = aura.duration, expirationTime = aura.expires }
+		return { spellId = aura[1], duration = aura.duration, expirationTime = aura.expires, auraInstanceID = aura }
 	end,
-	GetAuraCasterGUID = function(_, auraInstanceID) return world.casters[auraInstanceID] end,
+	GetAuraCasterGUID = function(_, auraInstanceID)
+		if type(auraInstanceID) == "table" then return auraInstanceID.caster end
+		return world.casters[auraInstanceID]
+	end,
 }
 C_Timer = {
 	After = function(seconds, callback) table.insert(world.timers, { at = world.now + seconds, run = callback }) end,
@@ -879,6 +882,82 @@ describe("Casters first", function()
 		world.units.nameplate1 = { guid = "Player-1-0201", name = "Fighter", level = 40, class = "WARRIOR", auras = { AI } }
 		world.units.nameplate2 = { guid = "Player-1-0202", name = "Mage", level = 40, class = "MAGE", auras = { AI } }
 		assert.is_truthy(macro():find("/targetexact Fighter", 1, true))
+	end)
+end)
+
+-- A paladin's three blessings were counted as three buffs, each cast wiping the last.
+describe("Paladin blessings", function()
+	local KINGS, MIGHT, MIGHT_2, WISDOM, GREATER_MIGHT = 20217, 19740, 19834, 19742, 25782
+	local ME, OTHER, SECRET = "Player-1-0001", "Player-1-0077", {}
+	local spells = {
+		[KINGS] = { 20, "", "Blessing of Kings" }, [MIGHT] = { 4, "Rank 1", "Blessing of Might" },
+		[MIGHT_2] = { 12, "Rank 2", "Blessing of Might" }, [WISDOM] = { 14, "Rank 1", "Blessing of Wisdom" },
+	}
+	local function know(...)
+		for id in pairs(KNOWN) do KNOWN[id] = nil end
+		for _, id in ipairs({ ... }) do KNOWN[id] = true end
+		client.Fire("SPELLS_CHANGED")
+	end
+	before_each(function()
+		reset()
+		for id, spell in pairs(spells) do LEARNED[id], SUBTEXT[id], NAMES[id] = spell[1], spell[2], spell[3] end
+		world.units.player = { guid = ME, name = "Me", level = 30, class = "PALADIN",
+			auras = { { KINGS, caster = ME, duration = 0 } } }
+		start()
+		know(KINGS, MIGHT, MIGHT_2, WISDOM)
+	end)
+	-- What a press casts on a player of this class wearing these buffs: the spell as the macro names it.
+	local function cast(class, ...)
+		world.units.nameplate1 = { guid = "Player-1-0005", name = "Near", level = 30, class = class, auras = { ... } }
+		return macro():match("%] (Blessing[^\n]+)") or "none"
+	end
+
+	for class, picks in pairs({
+		WARRIOR = { "Might", "Kings", "none" }, ROGUE = { "Might", "Kings", "none" },
+		MAGE = { "Wisdom", "Kings", "none" }, PRIEST = { "Wisdom", "Kings", "none" }, WARLOCK = { "Wisdom", "Kings", "none" },
+		HUNTER = { "Kings", "Wisdom", "none" }, DRUID = { "Kings", "Wisdom", "Might" },
+		PALADIN = { "Kings", "Wisdom", "Might" }, SHAMAN = { "Kings", "Wisdom", "Might" },
+	}) do
+		it("gives a " .. class:lower() .. " " .. table.concat(picks, ", then "), function()
+			local ids = { Might = MIGHT_2, Kings = KINGS, Wisdom = WISDOM }
+			local names = { Might = "Blessing of Might(Rank 2)", Kings = "Blessing of Kings",
+				Wisdom = "Blessing of Wisdom(Rank 1)", none = "none" }
+			local worn = {}
+			for _, pick in ipairs(picks) do
+				assert.are.equal(names[pick], cast(class, unpack(worn)))
+				worn[#worn + 1] = { ids[pick], caster = OTHER }
+			end
+		end)
+	end
+
+	for _, case in ipairs({
+		{ what = "leaves a blessing of yours of another kind alone", class = "WARRIOR", worn = { WISDOM, caster = ME }, cast = "none" },
+		{ what = "raises the rank of yours", class = "MAGE", worn = { MIGHT, caster = ME }, cast = "Blessing of Might(Rank 2)" },
+		{ what = "counts a Greater Blessing as that blessing", class = "WARRIOR", worn = { GREATER_MIGHT, caster = OTHER }, cast = "Blessing of Kings" },
+		{ what = "passes over a blessing whose caster is hidden", class = "WARRIOR", worn = { KINGS, caster = SECRET }, cast = "none" },
+	}) do
+		it(case.what, function()
+			local baseSecret = issecretvalue
+			issecretvalue = function(value) return value == SECRET end
+			local text = cast(case.class, case.worn)
+			issecretvalue = baseSecret
+			assert.are.equal(case.cast, text)
+		end)
+	end
+
+	it("takes a blessing turned off out of the choice", function()
+		ns.db.buffBLESSING_OF_MIGHT = false
+		assert.are.equal("Blessing of Kings", cast("WARRIOR"))
+	end)
+
+	-- A level 6 paladin knows Might alone, which does nothing for a caster.
+	it("gives Might alone only to those it suits", function()
+		know(MIGHT)
+		world.units.player.auras = { { MIGHT, caster = ME } }
+		for class, spell in pairs({ WARRIOR = "Blessing of Might(Rank 1)", SHAMAN = "Blessing of Might(Rank 1)",
+			MAGE = "none", HUNTER = "none" }) do
+			assert.are.equal(spell, cast(class))
+		end
 	end)
 end)
 

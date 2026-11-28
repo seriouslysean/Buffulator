@@ -15,10 +15,23 @@ local BUFFS = {
 	{ key = "POWER_WORD_FORTITUDE", class = "PRIEST" },
 	{ key = "DIVINE_SPIRIT", class = "PRIEST", castersFirst = true },
 	{ key = "SHADOW_PROTECTION", class = "PRIEST" },
+	{ key = "BLESSING_OF_KINGS", class = "PALADIN", blessing = true },
+	{ key = "BLESSING_OF_MIGHT", class = "PALADIN", blessing = true },
+	{ key = "BLESSING_OF_WISDOM", class = "PALADIN", blessing = true },
 }
 ns.BUFFS = BUFFS
 -- Classes without mana; a druid in bear or cat form still has it.
 local NO_MANA = { WARRIOR = true, ROGUE = true }
+-- A player keeps one blessing from each paladin, so one is picked for them, the first that can be given (kit decision
+-- 0095): what their class plays with, and Kings for a class whose spec cannot be seen.
+local KINGS, MIGHT, WISDOM = "BLESSING_OF_KINGS", "BLESSING_OF_MIGHT", "BLESSING_OF_WISDOM"
+local BLESSINGS = {
+	WARRIOR = { MIGHT, KINGS }, ROGUE = { MIGHT, KINGS },
+	MAGE = { WISDOM, KINGS }, PRIEST = { WISDOM, KINGS }, WARLOCK = { WISDOM, KINGS },
+	HUNTER = { KINGS, WISDOM },
+	DRUID = { KINGS, WISDOM, MIGHT }, PALADIN = { KINGS, WISDOM, MIGHT }, SHAMAN = { KINGS, WISDOM, MIGHT },
+}
+local BLESSINGS_CLASS_HIDDEN = { KINGS }
 -- A cast lands on a player at most this many levels below the level its rank is learned at.
 local RANK_REACH = 10
 -- A bound on the walk over a unit's buffs; it stops at the first empty index long before this.
@@ -109,6 +122,18 @@ local function RankFor(ranks, level)
 	return best
 end
 
+-- Whether you cast this aura; nil when the client hides who did.
+local function Mine(unit, aura)
+	if not Readable(aura.auraInstanceID) then
+		return nil
+	end
+	local caster = C_UnitAuras.GetAuraCasterGUID(unit, aura.auraInstanceID)
+	if not Readable(caster) then
+		return nil
+	end
+	return caster == UnitGUID("player")
+end
+
 -- One pass over a unit's buffs: which of ours it wears, each as its strongest rank (GROUP for a group version)
 -- and when it runs out (nil when it never does or the time is hidden, which counts as plenty left), or nil when
 -- the client hides any of them, since a hidden one may be yours. The tables are reused each scan.
@@ -134,10 +159,15 @@ local function ReadBuffs(unit)
 			local worn = has[buff]
 			if not worn then
 				worn = table.remove(pool) or {}
-				worn.rank, worn.expires, worn.duration = 0, nil, nil
+				worn.rank, worn.expires, worn.duration, worn.mine, worn.casterHidden = 0, nil, nil, nil, nil
 				has[buff] = worn
 			end
 			worn.rank = math.max(worn.rank, rankOf[aura.spellId])
+			if buff.blessing then
+				local mine = Mine(unit, aura)
+				worn.mine = worn.mine or mine
+				worn.casterHidden = worn.casterHidden or mine == nil
+			end
 			local expires, duration = aura.expirationTime, aura.duration
 			if Readable(expires) and Readable(duration) and duration > 0 and expires > 0 then
 				-- The one that lasts longest decides, so a fresh buff over an old one is not offered again.
@@ -227,6 +257,33 @@ local function Allowed(buff, unit)
 	return Readable(role) and role == "TANK"
 end
 
+-- The blessing that is this player's from you: the one they already wear from you, whichever it is, since another would
+-- wipe it; none when a blessing's caster is hidden, as it may be yours; else the first of their class's they lack.
+local function BlessingFor(unit, level, wearing)
+	if not known[1].buff.blessing then
+		return nil
+	end
+	local mine, hidden
+	for buff, worn in pairs(wearing) do
+		if buff.blessing then
+			mine = worn.mine and buff or mine
+			hidden = hidden or worn.casterHidden
+		end
+	end
+	if mine or hidden then
+		return mine
+	end
+	local class = select(2, UnitClass(unit))
+	for _, key in ipairs(Readable(class) and BLESSINGS[class] or BLESSINGS_CLASS_HIDDEN) do
+		for _, entry in ipairs(known) do
+			local buff = entry.buff
+			if buff.key == key and not wearing[buff] and Allowed(buff, unit) and RankFor(entry.ranks, level) then
+				return buff
+			end
+		end
+	end
+end
+
 -- Units a macro can name in a cast. Anyone else is reached by /targetexact and back
 -- (docs/client-notes.md, test 7).
 local function Direct(unit)
@@ -276,9 +333,10 @@ local function NeedFor(unit, guid)
 	local close = unit == "player" or InGroup(unit)
 	-- A missing buff comes before a top-up on the same player.
 	local pick, pickSpell, pickWhy
+	local blessing = BlessingFor(unit, level, wearing)
 	for _, entry in ipairs(known) do
 		local buff = entry.buff
-		local spellID = Allowed(buff, unit) and RankFor(entry.ranks, level)
+		local spellID = (not buff.blessing or buff == blessing) and Allowed(buff, unit) and RankFor(entry.ranks, level)
 		local why = spellID and Wants(wearing[buff], rankOf[spellID], close)
 		if why and (not pick or (why == "missing" and pickWhy ~= "missing")) then
 			pick, pickSpell, pickWhy = buff, spellID, why
@@ -476,10 +534,12 @@ end
 function ns.MacroBody(need)
 	local spell = need and C_Spell.GetSpellName(need.spellID)
 	local rank = need and C_Spell.GetSpellSubtext(need.spellID)
-	if not (spell and rank and rank ~= "" and need.name) then
+	-- A spell with one rank has no rank text.
+	local ranked = need and #need.buff.ranks > 1
+	if not (spell and need.name and (not ranked or (rank and rank ~= ""))) then
 		return nil
 	end
-	local cast = ("%s(%s)"):format(spell, rank)
+	local cast = ranked and ("%s(%s)"):format(spell, rank) or spell
 	if Direct(need.unit) then
 		return ("#showtooltip\n/stopmacro [combat]\n/cast [@%s] %s"):format(need.unit, cast)
 	end

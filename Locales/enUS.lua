@@ -37,3 +37,4 @@ L["Offers this buff to you, your group's tanks and your target."] = true
 L["Offers this buff to players who need it."] = true
 L["%s for Warriors and Rogues"] = true
 L["Offers this buff to warriors and rogues, after players with mana."] = true
+L["Offers this blessing to players whose class it suits."] = true

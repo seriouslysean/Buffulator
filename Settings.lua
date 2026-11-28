@@ -58,7 +58,8 @@ local function BuffRows()
 		local name = buff.class == class and C_Spell.GetSpellName(ns.RANKS[buff.key][1])
 		if name then
 			rows[#rows + 1] = { kind = "checkbox", key = "buff" .. buff.key, label = name, default = true,
-				tooltip = buff.who == "tanks" and L["Offers this buff to you, your group's tanks and your target."]
+				tooltip = buff.blessing and L["Offers this blessing to players whose class it suits."]
+					or buff.who == "tanks" and L["Offers this buff to you, your group's tanks and your target."]
 					or L["Offers this buff to players who need it."], onChange = function() ns.RequestRefresh() end }
 			if buff.castersFirst then
 				-- The stat, not the buff's name: a child repeats its parent's noun, in five words at most.
