@@ -7,15 +7,18 @@ local Readable = ns.toolkit.Readable
 
 -- The order the key offers buffs in, each with the class that casts it (its options row shows for that class).
 -- "tanks" means you, your group's tanks and your target: Thorns adds threat, which other players do not want.
+-- castersFirst goes to everyone, players with mana first: it does less for a warrior or a rogue.
 local BUFFS = {
 	{ key = "MARK_OF_THE_WILD", class = "DRUID" },
 	{ key = "THORNS", class = "DRUID", who = "tanks" },
-	{ key = "ARCANE_INTELLECT", class = "MAGE" },
+	{ key = "ARCANE_INTELLECT", class = "MAGE", castersFirst = true },
 	{ key = "POWER_WORD_FORTITUDE", class = "PRIEST" },
-	{ key = "DIVINE_SPIRIT", class = "PRIEST" },
+	{ key = "DIVINE_SPIRIT", class = "PRIEST", castersFirst = true },
 	{ key = "SHADOW_PROTECTION", class = "PRIEST" },
 }
 ns.BUFFS = BUFFS
+-- Classes without mana; a druid in bear or cat form still has it.
+local NO_MANA = { WARRIOR = true, ROGUE = true }
 -- A cast lands on a player at most this many levels below the level its rank is learned at.
 local RANK_REACH = 10
 -- A bound on the walk over a unit's buffs; it stops at the first empty index long before this.
@@ -231,6 +234,16 @@ local function FlagsYou(unit)
 	return Readable(theirs) and Readable(yours) and theirs == true and not yours
 end
 
+-- Whether others of this need's group, or of the strangers, come before it: a warrior or rogue for a buff that goes to
+-- casters first. Your target is your pick, so it waits for nobody.
+local function CanWait(need)
+	if not need.buff.castersFirst or need.unit == "target" then
+		return false
+	end
+	local class = select(2, UnitClass(need.unit))
+	return Readable(class) and NO_MANA[class] or false
+end
+
 -- The first buff this unit needs from you, as { unit, guid, name, buff, spellID }, or nil. The client can hide
 -- who a unit is even out of combat (RestrictedActionsConstantsDocumentation.lua), so a hidden one is passed over.
 local function NeedFor(unit, guid)
@@ -376,7 +389,8 @@ function ns.NextNeed()
 	end
 	-- A buff someone has none of comes before a top-up, across players too; a player whose cast failed comes last.
 	-- You come first, whatever anyone else needs.
-	local mine, first, buffered, topUp, retry, retryAt
+	-- Those who can wait come after the others of your group, or of the strangers, never after both.
+	local mine, first, groupWaits, strangerWaits, buffered, topUp, retry, retryAt
 	arming = true
 	for _, unit in ipairs(Units()) do
 		-- A nameplate player's GUID can be hidden from addons while their name, buffs and range are not, so a
@@ -430,8 +444,12 @@ function ns.NextNeed()
 					mine = need
 				elseif need.why == "expiring" then
 					topUp = topUp or need
+				elseif not CanWait(need) then
+					first = first or (not InGroup(unit) and groupWaits) or need
+				elseif InGroup(unit) then
+					groupWaits = groupWaits or need
 				else
-					first = first or need
+					strangerWaits = strangerWaits or need
 				end
 				if mine or buffered or (first and not lookForBuffer) then
 					if not counts then
@@ -445,7 +463,7 @@ function ns.NextNeed()
 	if counts then
 		TraceScan(counts)
 	end
-	return mine or buffered or first or topUp or retry
+	return mine or buffered or first or groupWaits or strangerWaits or topUp or retry
 end
 
 -- The macro's lines for this need, or nil until the spell's name and rank text have loaded: /cast without

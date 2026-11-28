@@ -19,10 +19,16 @@ local NAMES = { [1126] = "Mark of the Wild", [5232] = "Mark of the Wild", [6756]
 -- A level 29 druid.
 local KNOWN = { [1126] = true, [5232] = true, [6756] = true, [467] = true, [782] = true, [1075] = true }
 
+local BASE_KNOWN = {}
+for id in pairs(KNOWN) do BASE_KNOWN[id] = true end
+
 local world
 local function reset()
 	-- Each case loads the addon afresh; the last load's frames must not hear this one's events.
 	client.ClearFrames()
+	-- Put back here: the stand-ins for unknown globals shadow busted's after_each, which never runs.
+	for id in pairs(KNOWN) do KNOWN[id] = nil end
+	for id in pairs(BASE_KNOWN) do KNOWN[id] = true end
 	for i = #client.chat, 1, -1 do client.chat[i] = nil end
 	world = {
 		combat = false, raid = false, now = 100, cvars = {}, timers = {}, emotes = {}, subtext = SUBTEXT, macros = {}, loading = {},
@@ -48,7 +54,7 @@ UnitIsConnected = function() return true end
 UnitLevel = function(unit) return U(unit) and U(unit).level or 0 end
 UnitGUID = function(unit) return U(unit) and U(unit).guid end
 GetUnitName = function(unit) return U(unit) and U(unit).name end
-UnitClass = function() return "Druid", "DRUID" end
+UnitClass = function(unit) local class = U(unit) and U(unit).class or "DRUID" return class, class end
 UnitIsUnit = function(a, b) return same(a, b) end
 UnitInParty = function(unit) return U(unit) and U(unit).party or false end
 UnitInRaid = function() return nil end
@@ -545,7 +551,7 @@ end)
 
 -- With no room for the macro nothing said so, and the player never learned why they had none.
 describe("Full general macros", function()
-	local errors, shown
+	local errors
 	local FULL = "Your general macros are full."
 	local function told()
 		local count = 0
@@ -556,12 +562,11 @@ describe("Full general macros", function()
 	end
 	before_each(function()
 		reset()
-		errors, shown = {}, UIErrorsFrame
+		errors = {}
 		UIErrorsFrame = { AddExternalErrorMessage = function(_, text) errors[#errors + 1] = text end }
 		for index = 1, 120 do world.macros[index] = { name = "Mine", body = "/dance" } end
 		startWithoutMacro()
 	end)
-	after_each(function() UIErrorsFrame = shown end)
 
 	it("says so once, in the error area and in chat, when Buff Next cannot make itself", function()
 		later(10)
@@ -798,6 +803,54 @@ describe("A press that does not cast", function()
 		local text = macro()
 		issecretvalue = baseSecret
 		assert.are.equal(SECOND, text)
+	end)
+end)
+
+-- Arcane Intellect went to a warrior who came first on the list while a mage beside them went without.
+describe("Casters first", function()
+	local AI = 1459
+	local function who(...)
+		world.units.player.auras = { MARK_3, 1075, AI }
+		for index, unit in ipairs({ ... }) do
+			local token, class = unit[1], unit[2]
+			world.units[token] = { guid = "Player-1-01" .. index, name = unit[3] or class, level = 40, class = class,
+				party = token:find("^party") and true or nil, auras = { MARK_3, 1075 } }
+		end
+		return (macro():match("/targetexact (%w+)") or macro():match("@(%w+)") or "none")
+	end
+	before_each(function()
+		reset()
+		start()
+		KNOWN[AI], LEARNED[AI], SUBTEXT[AI], NAMES[AI] = true, 1, "Rank 1", "Arcane Intellect"
+		client.Fire("SPELLS_CHANGED")
+	end)
+	for _, logging in ipairs({ false, true }) do
+		local with = logging and " while logging" or ""
+		for _, case in ipairs({
+			{ what = "a stranger mage before a warrior seen first", units = { { "nameplate1", "WARRIOR" }, { "nameplate2", "MAGE" } }, who = "MAGE" },
+			{ what = "a warrior when nobody else needs it", units = { { "nameplate1", "ROGUE" } }, who = "ROGUE" },
+			{ what = "a group warrior when nobody else needs it", units = { { "party1", "WARRIOR" } }, who = "party1" },
+			{ what = "a group mage before a group warrior", units = { { "party1", "WARRIOR" }, { "party2", "MAGE" } }, who = "party2" },
+			{ what = "a group warrior before a stranger mage", units = { { "party1", "WARRIOR" }, { "nameplate1", "MAGE" } }, who = "party1" },
+			{ what = "a group warrior before a stranger rogue", units = { { "party1", "WARRIOR" }, { "nameplate1", "ROGUE" } }, who = "party1" },
+			{ what = "your warrior target before a stranger mage", units = { { "target", "WARRIOR" }, { "nameplate1", "MAGE" } }, who = "target" },
+		}) do
+			it("buffs " .. case.what .. with, function()
+				local isLogging = ns.toolkit.IsLogging
+				ns.toolkit.IsLogging = function() return logging end
+				local got = who(unpack(case.units))
+				ns.toolkit.IsLogging = isLogging
+				assert.are.equal(case.who, got)
+			end)
+		end
+	end
+
+	-- Only the caster buffs wait; everyone wants Mark of the Wild.
+	it("does not make a warrior wait for Mark of the Wild", function()
+		world.units.player.auras = { MARK_3, 1075, AI }
+		world.units.nameplate1 = { guid = "Player-1-0201", name = "Fighter", level = 40, class = "WARRIOR", auras = { AI } }
+		world.units.nameplate2 = { guid = "Player-1-0202", name = "Mage", level = 40, class = "MAGE", auras = { AI } }
+		assert.is_truthy(macro():find("/targetexact Fighter", 1, true))
 	end)
 end)
 
