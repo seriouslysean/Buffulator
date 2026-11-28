@@ -330,10 +330,16 @@ end
 -- The next player in range to buff. Someone who buffed you comes first while they are in sight; with nobody
 -- waiting on that, the first need found is the answer. A player seen under two tokens is read once.
 local seen = {}
--- Players whose cast just failed (out of sight, a stronger buff, a /targetexact miss), by GUID or name, to the
--- time they are offered again. Without it one such player stayed first and every press failed on them.
-local HOLD_SECONDS = 15
-local held = {}
+-- Players whose cast failed (out of sight, a stronger buff, a /targetexact miss), by GUID, name and key: they go
+-- behind everyone who can take a buff, and when only they are left, are tried again after a wait that doubles with
+-- each failure in a row. Without it one such player stayed first and every press failed on them.
+local RETRY_FIRST, RETRY_MOST = 5, 60
+-- With no failure for this long, a player is taken as gone from the scan and starts over.
+local FORGET_SECONDS = 120
+local failures = {}
+local function Failure(guid, name)
+	return (guid and failures[guid]) or (name and failures[name])
+end
 -- The last scan for the working log, one line when it changes: how many units and friendly players it read, how many
 -- nameplates the game gave, how many players need a buff, and why the others were passed over.
 local skipped, lastScan = {}, nil
@@ -370,13 +376,13 @@ function ns.NextNeed()
 	wipe(seen)
 	wipe(skipped)
 	timeHidden = 0
-	for key, untilTime in pairs(held) do
-		if untilTime <= now then
-			held[key] = nil
+	for key, entry in pairs(failures) do
+		if now - entry.at > FORGET_SECONDS then
+			failures[key] = nil
 		end
 	end
-	-- A buff someone has none of comes before a top-up, across players too.
-	local first, buffered, topUp
+	-- A buff someone has none of comes before a top-up, across players too; a player whose cast failed comes last.
+	local first, buffered, topUp, retry, retryAt
 	arming = true
 	for _, unit in ipairs(Units()) do
 		-- A nameplate player's GUID can be hidden from addons while their name, buffs and range are not, so a
@@ -395,9 +401,16 @@ function ns.NextNeed()
 				skipped.secret_identity = (skipped.secret_identity or 0) + 1
 			end
 		end
-		if key and ((guid and held[guid]) or (ok and Readable(name) and held[name])) then
+		local failure = key and Failure(guid, ok and Readable(name) and name or nil)
+		if failure and not seen[key] then
+			seen[key] = true
+			local need = NeedFor(unit, guid)
+			if need and failure.retryAt <= now and (not retry or failure.at < retryAt) then
+				need.key, need.scanName = key, ok and Readable(name) and name or nil
+				retry, retryAt = need, failure.at
+			end
 			if counts then
-				skipped.held = (skipped.held or 0) + 1
+				skipped.failed_before = (skipped.failed_before or 0) + 1
 			end
 		elseif key and not seen[key] then
 			seen[key] = true
@@ -436,7 +449,7 @@ function ns.NextNeed()
 	if counts then
 		TraceScan(counts)
 	end
-	return buffered or first or topUp
+	return buffered or first or topUp or retry
 end
 
 -- The macro's lines for this need, or nil until the spell's name and rank text have loaded: /cast without
@@ -540,7 +553,7 @@ ns.RequestRefresh = ns.toolkit:Coalesce(ns.module, Refresh, 0, "refresh")
 
 -- A press is checked against what the game did with it: its own cast (matched by the cast's GUID, from
 -- UNIT_SPELLCAST_SENT) landing clears it; a failure, or nothing at all (a /targetexact miss casts nothing and
--- says nothing), holds that player back. Each press is checked on its own, so quick repeats cannot hide a miss.
+-- says nothing), sends that player to the back. Each press is checked on its own, so quick repeats cannot hide a miss.
 local CAST_WAIT = 1.5
 local presses = {}
 
@@ -553,20 +566,28 @@ local function Settle(press)
 	end
 end
 
+-- Any of the three may be missing; a list with a hole would stop at it.
+local function PressKeys(press)
+	return pairs({ guid = press.guid, name = press.scanName, key = press.key })
+end
+
 local function Hold(press, why)
 	if press.done then
 		return
 	end
 	Settle(press)
-	local untilTime = GetTime() + HOLD_SECONDS
-	-- Any of the three may be missing; a list with a hole would stop at it.
-	for _, key in pairs({ guid = press.guid, name = press.scanName, key = press.key }) do
-		held[key] = untilTime
+	local now = GetTime()
+	local before = Failure(press.guid, press.scanName) or Failure(press.key)
+	local count = (before and before.count or 0) + 1
+	local wait = math.min(RETRY_FIRST * 2 ^ (count - 1), RETRY_MOST)
+	local entry = { count = count, at = now, retryAt = now + wait }
+	for _, key in PressKeys(press) do
+		failures[key] = entry
 	end
-	ns.toolkit:Trace(ns.module, "held back", "name", press.name, "reason", why, "seconds", HOLD_SECONDS)
+	ns.toolkit:Trace(ns.module, "held back", "name", press.name, "reason", why, "failures", count, "retry_s", wait)
 	ns.RequestRefresh()
-	-- Nothing else may change when the hold ends, so the line is asked to look again then.
-	C_Timer.After(HOLD_SECONDS, ns.RequestRefresh)
+	-- Nothing else may change when the wait ends, so the line is asked to look again then.
+	C_Timer.After(wait, ns.RequestRefresh)
 end
 
 -- After the secure click, on the release only: a key press sends a down and an up.
@@ -629,6 +650,9 @@ local function CastEnded(failed)
 					Hold(press, "failed")
 				else
 					Settle(press)
+					for _, key in PressKeys(press) do
+						failures[key] = nil
+					end
 					lastCastAt = GetTime()
 					-- The run's wider window opens now, and closes RUN_SECONDS later with nothing else changing.
 					ns.RequestRefresh()

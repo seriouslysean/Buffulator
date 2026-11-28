@@ -553,13 +553,48 @@ describe("A press that does not cast", function()
 		assert.are.equal(SECOND, macro())
 	end)
 
-	-- The hold ended with nothing asking the line to look again, so it stayed on the next player.
-	it("offers the held player again after 15 seconds on its own", function()
+	-- A failed player left alone was held 15 s with an empty line; now they are tried again after a wait that
+	-- doubles with each failure in a row, and the line looks again by itself when it ends.
+	it("tries a lone failed player again after 5, then 10 seconds", function()
+		world.units.nameplate2 = nil
 		press()
 		cast("UNIT_SPELLCAST_FAILED")
+		later(0)
+		assert.are.equal("none", line())
+		later(4)
+		assert.are.equal("none", line())
+		later(2)
+		assert.are.equal(FIRST, line())
+		press()
+		cast("UNIT_SPELLCAST_FAILED")
+		later(6)
+		assert.are.equal("none", line())
+		later(5)
+		assert.are.equal(FIRST, line())
+	end)
+
+	-- A party member who failed stayed first, ahead of a stranger who could take the buff.
+	it("puts a failed party member behind a stranger who can take the buff", function()
+		world.units.nameplate1 = nil
+		world.units.party1 = { guid = "Player-1-0003", name = "First", level = 40, party = true, auras = {} }
+		assert.are.equal(HEAD .. "/cast [@party1] Mark of the Wild(Rank 3)", macro())
+		press()
+		cast("UNIT_SPELLCAST_FAILED", "First")
 		assert.are.equal(SECOND, macro())
+	end)
+
+	-- A player buffed at last started their next failure at the long wait their old failures had built.
+	it("starts a player's wait over once a cast on them lands", function()
 		world.units.nameplate2 = nil
-		later(16)
+		press()
+		cast("UNIT_SPELLCAST_FAILED")
+		later(6)
+		press()
+		cast("UNIT_SPELLCAST_SUCCEEDED")
+		world.units.nameplate1.auras = {}
+		press()
+		cast("UNIT_SPELLCAST_FAILED")
+		later(6)
 		assert.are.equal(FIRST, line())
 	end)
 
