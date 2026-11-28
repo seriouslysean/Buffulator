@@ -363,7 +363,8 @@ describe("Buff Next macro", function()
 		assert.are.equal(text, world.macros[121].body)
 		world.units.nameplate1 = nil
 		macro()
-		assert.are.equal(HEAD:gsub("\n$", ""), world.macros[121].body)
+		assert.are.equal("/stopmacro [combat]", world.macros[121].body)
+		assert.are.equal(MARK, world.macros[121].icon)
 	end)
 
 	-- The same buff for the next player keeps the icon, and only a changed icon rewrote the macro.
@@ -417,7 +418,7 @@ describe("Buff Next macro", function()
 		client.Fire("UPDATE_MACROS")
 		assert.are.equal("/wave", world.macros[1].body)
 		assert.are.equal("/dance", world.macros[121].body)
-		assert.are.equal(HEAD:gsub("\n$", ""), world.macros[122].body)
+		assert.are.equal("/stopmacro [combat]", world.macros[122].body)
 	end)
 end)
 

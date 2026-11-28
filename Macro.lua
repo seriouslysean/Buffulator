@@ -15,7 +15,8 @@ _G["BINDING_NAME_" .. ns.BINDING] = L["Buff Next"]
 -- /click body is still found, so a macro made by an earlier build is taken over.
 local MARK = "/stopmacro [combat]"
 local OLD_BODY = "/click " .. ns.BUTTON_NAME
-local IDLE_BODY = "#showtooltip\n" .. MARK
+-- No #showtooltip while idle, which would show the question mark over the icon set here.
+local IDLE_BODY = MARK
 local EMPTY_ICON = 134400 -- the question mark the game gives a macro with no spell
 local PER_CHARACTER = true -- the buffs and ranks belong to this character
 
@@ -57,7 +58,7 @@ function ns.UpdateMacro(need)
 	if not index then
 		return
 	end
-	local icon = text and C_Spell.GetSpellTexture(need.spellID) or EMPTY_ICON
+	local icon = text and C_Spell.GetSpellTexture(need.spellID) or ns.IdleIcon() or EMPTY_ICON
 	local body = text or IDLE_BODY
 	if icon == wantedIcon and body == wantedBody and GetMacroBody(index) == held then
 		return
