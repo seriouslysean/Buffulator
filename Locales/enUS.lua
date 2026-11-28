@@ -35,5 +35,5 @@ L["Adds this emote to the ones a thanks picks from at random."] = true
 L["Choose how long to wait before the emote."] = true
 L["Offers this buff to you, your group's tanks and your target."] = true
 L["Offers this buff to players who need it."] = true
-L["Buff Warriors and Rogues"] = true
+L["%s for Warriors and Rogues"] = true
 L["Offers this buff to warriors and rogues, after players with mana."] = true

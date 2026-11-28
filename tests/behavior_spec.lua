@@ -845,17 +845,17 @@ describe("Casters first", function()
 		end
 	end
 
-	it("skips warriors and rogues with Buff Warriors and Rogues off, even your target", function()
+	it("skips warriors and rogues with Intellect for Warriors and Rogues off, even your target", function()
 		ns.db.buffNoMana = false
 		assert.are.equal("none", who({ "party1", "WARRIOR" }, { "target", "ROGUE" }, { "nameplate1", "WARRIOR" }))
 	end)
 
-	it("still buffs a mage with Buff Warriors and Rogues off", function()
+	it("still buffs a mage with Intellect for Warriors and Rogues off", function()
 		ns.db.buffNoMana = false
 		assert.are.equal("MAGE", who({ "party1", "WARRIOR" }, { "nameplate1", "MAGE" }))
 	end)
 
-	it("still gives a warrior Mark of the Wild with Buff Warriors and Rogues off", function()
+	it("still gives a warrior Mark of the Wild with Intellect for Warriors and Rogues off", function()
 		ns.db.buffNoMana = false
 		world.units.player.auras = { MARK_3, 1075, AI }
 		world.units.nameplate1 = { guid = "Player-1-0201", name = "Fighter", level = 40, class = "WARRIOR", auras = {} }
@@ -866,6 +866,7 @@ describe("Casters first", function()
 		world.units.player.class = "MAGE"
 		ns.InitSettings()
 		assert.is_truthy(ns.settings.buffNoMana)
+		assert.are.equal("Intellect for Warriors and Rogues", ns.settings.buffNoMana.label)
 	end)
 
 	it("shows no such row to a druid", function()

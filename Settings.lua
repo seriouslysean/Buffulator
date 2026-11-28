@@ -61,7 +61,9 @@ local function BuffRows()
 				tooltip = buff.who == "tanks" and L["Offers this buff to you, your group's tanks and your target."]
 					or L["Offers this buff to players who need it."], onChange = function() ns.RequestRefresh() end }
 			if buff.castersFirst then
-				rows[#rows + 1] = { kind = "checkbox", key = "buffNoMana", label = L["Buff Warriors and Rogues"],
+				-- The stat, not the buff's name: a child repeats its parent's noun, in five words at most.
+				local stat = buff.key == "ARCANE_INTELLECT" and SPELL_STAT4_NAME or SPELL_STAT5_NAME
+				rows[#rows + 1] = { kind = "checkbox", key = "buffNoMana", label = L["%s for Warriors and Rogues"]:format(stat),
 					default = DEFAULTS.buffNoMana, under = "buff" .. buff.key,
 					tooltip = L["Offers this buff to warriors and rogues, after players with mana."],
 					onChange = function() ns.RequestRefresh() end }
