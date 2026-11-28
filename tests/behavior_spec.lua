@@ -685,6 +685,21 @@ describe("Rebuff", function()
 		end)
 	end
 
+	-- Your own top-up waited behind a stranger with nothing and a player who had just buffed you.
+	it("offers your own top-up before anyone else", function()
+		world.units.player.auras = { wearing(60), 1075 }
+		stranger(nil)
+		ns.buffedBy["Player-1-0003"] = { name = "Passer", at = world.now, spellID = 1243 }
+		assert.are.equal(HEAD .. "/cast [@player] Mark of the Wild(Rank 3)", macro())
+	end)
+
+	-- Ahead of the plates, the player under the cursor took the line, and the name changed as the cursor crossed a crowd.
+	it("offers a player on a nameplate before one only under the cursor", function()
+		stranger(nil)
+		world.units.mouseover = { guid = "Player-1-0009", name = "Hovered", level = 40, auras = {} }
+		assert.are.equal(PASSER, macro())
+	end)
+
 	-- A group member's top-up came before another member who had nothing.
 	it("offers a member with no buff before another member's top-up", function()
 		party(wearing(60))

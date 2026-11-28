@@ -304,8 +304,8 @@ for index = 1, MAX_PLATES do
 	PLATE_UNITS[index] = "nameplate" .. index
 end
 
--- Units to look at, in the order they are offered: you and your group, then your target, mouseover and the
--- friendly nameplates around you. Reused each scan.
+-- Units to look at, in the order they are offered: you and your group, your target, the friendly nameplates
+-- around you, then mouseover, last so the name holds still as the cursor crosses a crowd. Reused each scan.
 local units = {}
 local function Units()
 	wipe(units)
@@ -318,12 +318,12 @@ local function Units()
 		units[#units + 1] = prefix .. index
 	end
 	units[#units + 1] = "target"
-	units[#units + 1] = "mouseover"
 	-- Every nameplate token, read each scan: no plate event comes for a plate already up when the addon loads,
 	-- so a set kept from the events missed the players standing around you after a login or reload.
 	for index = 1, MAX_PLATES do
 		units[#units + 1] = PLATE_UNITS[index]
 	end
+	units[#units + 1] = "mouseover"
 	return units
 end
 
@@ -382,7 +382,8 @@ function ns.NextNeed()
 		end
 	end
 	-- A buff someone has none of comes before a top-up, across players too; a player whose cast failed comes last.
-	local first, buffered, topUp, retry, retryAt
+	-- You come first, whatever anyone else needs.
+	local mine, first, buffered, topUp, retry, retryAt
 	arming = true
 	for _, unit in ipairs(Units()) do
 		-- A nameplate player's GUID can be hidden from addons while their name, buffs and range are not, so a
@@ -432,12 +433,14 @@ function ns.NextNeed()
 					need.buffedWith, need.buffedAt = buffer.spellID, buffer.at
 					buffered = need
 				end
-				if need.why == "expiring" then
+				if unit == "player" then
+					mine = need
+				elseif need.why == "expiring" then
 					topUp = topUp or need
 				else
 					first = first or need
 				end
-				if buffered or (first and not lookForBuffer) then
+				if mine or buffered or (first and not lookForBuffer) then
 					if not counts then
 						break
 					end
@@ -449,7 +452,7 @@ function ns.NextNeed()
 	if counts then
 		TraceScan(counts)
 	end
-	return buffered or first or topUp or retry
+	return mine or buffered or first or topUp or retry
 end
 
 -- The macro's lines for this need, or nil until the spell's name and rank text have loaded: /cast without
