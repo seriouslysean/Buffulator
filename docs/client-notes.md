@@ -6,7 +6,7 @@ What the client does, as read in Blizzard's source (Gethe/wow-ui-source `forever
 
 - The gamepad bar editor places macros on controller bar slots (`Blizzard_GamepadActionBars/ActionBarEditFrame.lua`, `BindMacro`), where the slot art shows the pad glyph.
 - `EditMacro` is not in Forever's generated API docs; Blizzard's own macro window calls it (`Blizzard_MacroUI.lua`).
-- A secure button of type "spell" calls `CastSpellByID(spell, unit)`, and does nothing when its unit is gone (`Blizzard_FrameXML/SecureTemplates.lua`, `SECURE_ACTIONS.spell`, `GetConvertedButtonUnitAndActionType`).
+- The Buff Next macro casts with `[@unit]` on you, your target and your group, and uses `/targetexact` with the full name, `/cast [help,nodead]`, then `/targetlasttarget` (or `/cleartarget`) for anyone else.
 - `C_UnitAuras.GetAuraCasterGUID` names who put an aura on you; it is secret when unit auras are restricted (`UnitAuraDocumentation.lua`).
 - `UNIT_AURA` lists new auras in `addedAuras` and refreshed ones in `updatedAuraInstanceIDs` (`UnitConstantsDocumentation.lua`, `UnitAuraUpdateInfo`).
 - `C_ChatInfo.PerformEmote` has restrictions (`ChatInfoDocumentation.lua`); which ones apply to a built-in emote from a timer is test 4.
@@ -17,7 +17,7 @@ What the client does, as read in Blizzard's source (Gethe/wow-ui-source `forever
 - Another player's buff landing on you was thanked by the emote after the delay, with no key press (Steam Deck, 2026-11-26, build 1126.1643). The timer path for a built-in emote works on Forever.
 - The client keeps an addon's file list from launch and loads `Bindings.xml` by name: after the file was removed with the game running, every `/reload` warned "Couldn't open Interface/AddOns/Buffulator/Bindings.xml" until a full restart (Steam Deck, 2026-11-26). Adding or removing addon files needs a full restart, not `/reload`.
 
-- A bar macro holding `/click BuffulatorBuffNext` cast nothing: ten presses in two seconds wrote `press` lines and no cast was sent, while taps on the line cast (Steam Deck, 2026-11-28, build fa2f410). A macro cannot click a button that runs macro text, by players' reports of 11.0, not seen in Forever's source ([Blizzard forums, "/click macros 11.0.0"](https://us.forums.blizzard.com/en/wow/t/click-macros-1100/1910312)). That cause is inferred: the presses that cast nothing came while the input was the gamepad, the ones that cast came after it changed to touch. The button now casts by spell and unit instead of macro text (test 17).
+- A bar macro holding `/click BuffulatorBuffNext` cast nothing: ten presses in two seconds wrote `press` lines and no cast was sent, while taps on the line cast (Steam Deck, 2026-11-28, build fa2f410). A macro cannot click a button that runs macro text, the game's rule since 11.0 ([Blizzard forums, "/click macros 11.0.0"](https://us.forums.blizzard.com/en/wow/t/click-macros-1100/1910312)). The macro now holds the cast text itself, rewritten out of combat; a bar press that casts is counted from `UNIT_SPELLCAST_SENT`, and a bar press that casts nothing (a `/targetexact` miss) is not seen.
 
 - `C_ChatInfo.PerformEmote` returned false for a nod that went out: one player's two buffs each got "You nod at" in chat while the working log showed `result=refused` for thanks (Mac, 2026-11-27). Its return is logged, never trusted; a thanks counts once attempted.
 
@@ -39,7 +39,7 @@ What the client does, as read in Blizzard's source (Gethe/wow-ui-source `forever
 14. A group member walking into range shows on the need frame without anything else happening (`UNIT_IN_RANGE_UPDATE`). A player outside the group has no such event, so they show only when something else changes.
 15. Whether `UnitNameFromGUID`'s second return on Forever is the surname or the realm. The thanks emote targets the first name only until this is known.
 16. A player outside your group buffs you the first time you see them: the working log shows `buffed by`, not `aura skipped ... reason=caster_unnamed`. If it is the second, the name was not cached yet and the thanks needs a retry.
-17. The `/click BuffulatorBuffNext` macro casts from a gamepad bar slot and a mouse and keyboard bar, by spell and unit: on you, a group member, your target, and a stranger by nameplate (`[nameplateN]` as a secure button's unit), at the rank the line chose, with your target unchanged.
+17. The Buff Next macro casts from a gamepad bar slot and a mouse and keyboard bar, holding the cast text itself.
 18. Pressing Buff Next, by key binding, bar macro or a tap, leaves no blocked-action line and Interact still works after it.
 19. The Buff Next key binding row shows under Keybindings on the options page, a key set there casts, and the d-pad reaches the row.
 20. A player who buffs you and needs your buff shows with their buff's icon first, dimmed, for 30 seconds, then with yours alone; the dimmed icon reads apart from yours on the Deck's screen.

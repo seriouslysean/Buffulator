@@ -70,6 +70,9 @@ local function LearnRanks()
 		for _, spellID in ipairs(buff.ranks) do
 			if C_SpellBook.IsSpellKnown(spellID, PLAYER_BANK) then
 				ranks[#ranks + 1] = { spellID = spellID, learned = C_Spell.GetSpellLevelLearned(spellID) or 0 }
+				-- The rank text the macro names may not be loaded yet; the scan runs again once it is, as
+				-- Blizzard's spellbook does (Blizzard_UIPanels_Game/Vanilla/SpellBookFrame.lua).
+				Spell:CreateFromSpellID(spellID):ContinueOnSpellLoad(ns.RequestRefresh)
 			end
 		end
 		if #ranks > 0 then
@@ -452,6 +455,25 @@ function ns.NextNeed()
 	return mine or buffered or first or topUp or retry
 end
 
+-- The macro's lines for this need, or nil until the spell's name and rank text have loaded: /cast without
+-- the rank casts the top rank, which a low-level player cannot take. A fight stops the macro, since its
+-- text can only change out of combat and may name someone who has moved on.
+function ns.MacroBody(need)
+	local spell = need and C_Spell.GetSpellName(need.spellID)
+	local rank = need and C_Spell.GetSpellSubtext(need.spellID)
+	if not (spell and rank and rank ~= "" and need.name) then
+		return nil
+	end
+	local cast = ("%s(%s)"):format(spell, rank)
+	if Direct(need.unit) then
+		return ("#showtooltip\n/stopmacro [combat]\n/cast [@%s] %s"):format(need.unit, cast)
+	end
+	-- /targetexact takes only that full name; [help,nodead] casts nothing on a miss with no friendly target.
+	local back = UnitExists("target") and "/targetlasttarget" or "/cleartarget"
+	return ("#showtooltip\n/stopmacro [combat]\n/targetexact %s\n/cast [help,nodead] %s\n%s"):format(need.name, cast,
+		back)
+end
+
 -- Whether any buff of yours is known, and why there is no scan when there is none.
 local anyKnown = false
 local current
@@ -614,6 +636,11 @@ local function CastSent(unit, target, castGUID, spellID)
 			return
 		end
 	end
+	-- The Buff Next macro on a bar casts without a press of the button, so its cast on the named player is a press.
+	if current and current.key and spellID == current.spellID and targetName and targetName == Bare(current.name) then
+		presses[#presses + 1] = { key = current.key, guid = current.guid, scanName = current.scanName,
+			name = current.name, spellID = spellID, castGUID = castGUID }
+	end
 end
 
 local function CastEnded(failed)
@@ -695,7 +722,6 @@ function ns.InitBuffs()
 		ns.RequestRefresh()
 	end
 	handlers.PLAYER_REGEN_DISABLED = function()
-		ns.DisarmButton()
 		Listen(true)
 		ns.RequestRefresh()
 	end

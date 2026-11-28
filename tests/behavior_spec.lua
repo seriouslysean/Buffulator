@@ -216,18 +216,13 @@ end
 
 -- The macro's text once the world has changed, as the player's next press would cast it. No plate event is
 -- fired: a plate already up at login sends none, and the scan missed everyone around you.
-local function pressCasts()
-	local button = _G.BuffulatorBuffNext
-	local spell, unit = button:GetAttribute("spell"), button:GetAttribute("unit")
-	if button:GetAttribute("type") ~= "spell" or not (spell and U(unit)) then return "none" end
-	return ("%s(%s) on %s"):format(NAMES[spell], SUBTEXT[spell], U(unit).name)
-end
 local later
 local function macro()
 	ns.RequestRefresh()
 	later(0)
-	return pressCasts()
+	return _G.BuffulatorBuffNext:GetAttribute("macrotext") or "none"
 end
+local HEAD = "#showtooltip\n/stopmacro [combat]\n"
 
 local function aura(instance, spellId, caster)
 	world.casters = world.casters or {}
@@ -255,21 +250,21 @@ describe("Buff Next macro", function()
 	-- Max-rank Mark of the Wild fails on players under level 10.
 	it("buffs a level 9 player outside the group at the rank they can take", function()
 		world.units.nameplate1 = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }
-		assert.are.equal("Mark of the Wild(Rank 2) on Lowbie", macro())
+		assert.are.equal(HEAD .. "/targetexact Lowbie\n/cast [help,nodead] Mark of the Wild(Rank 2)\n/cleartarget", macro())
 	end)
 
 	-- A group buff blocks the single one; counted as missing, the macro stuck on that player.
 	it("leaves a player wearing the group buff alone", function()
 		world.units.party1 = { guid = "Player-1-0002", name = "Gifted", level = 40, party = true, auras = { GIFT } }
 		world.units.nameplate1 = { guid = "Player-1-0003", name = "Bare", level = 40, auras = {} }
-		assert.are.equal("Mark of the Wild(Rank 3) on Bare", macro())
+		assert.are.equal(HEAD .. "/targetexact Bare\n/cast [help,nodead] Mark of the Wild(Rank 3)\n/cleartarget", macro())
 	end)
 
 	-- The line named an out-of-range player while the macro buffed someone else.
 	it("names on the line the player the macro buffs", function()
 		world.units.party1 = { guid = "Player-1-0002", name = "Faraway", level = 40, party = true, auras = {}, far = true }
 		world.units.nameplate1 = { guid = "Player-1-0003", name = "Near", level = 40, auras = {} }
-		assert.are.equal("Mark of the Wild(Rank 3) on Near", macro())
+		assert.are.equal(HEAD .. "/targetexact Near\n/cast [help,nodead] Mark of the Wild(Rank 3)\n/cleartarget", macro())
 		assert.is_truthy(world.lineFrame.name.text:find("Near", 1, true))
 	end)
 
@@ -277,7 +272,7 @@ describe("Buff Next macro", function()
 	it("passes over a group member whose range the game could not check", function()
 		world.units.party1 = { guid = "Player-1-0002", name = "Faraway", level = 40, party = true, auras = {}, unchecked = true }
 		world.units.nameplate1 = { guid = "Player-1-0003", name = "Near", level = 40, auras = {} }
-		assert.are.equal("Mark of the Wild(Rank 3) on Near", macro())
+		assert.are.equal(HEAD .. "/targetexact Near\n/cast [help,nodead] Mark of the Wild(Rank 3)\n/cleartarget", macro())
 	end)
 
 	-- You need no range answer: a nil for yourself must not hide your own missing buff.
@@ -325,7 +320,7 @@ describe("Buff Next macro", function()
 		world.units.nameplate1 = { guid = SECRET, name = "Hidden", level = 40, auras = {} }
 		local text = macro()
 		issecretvalue = baseSecret
-		assert.are.equal("Mark of the Wild(Rank 3) on Hidden", text)
+		assert.are.equal(HEAD .. "/targetexact Hidden\n/cast [help,nodead] Mark of the Wild(Rank 3)\n/cleartarget", text)
 	end)
 
 	-- A hidden raid answer was tested as true (the game raises an error there instead).
@@ -337,7 +332,7 @@ describe("Buff Next macro", function()
 		world.units.nameplate1 = { guid = "Player-1-0003", name = "Unsure", level = 40, auras = {} }
 		local text = macro()
 		issecretvalue, UnitInRaid = baseSecret, baseInRaid
-		assert.are.equal("Mark of the Wild(Rank 3) on Unsure", text)
+		assert.are.equal(HEAD .. "/targetexact Unsure\n/cast [help,nodead] Mark of the Wild(Rank 3)\n/cleartarget", text)
 	end)
 
 	-- A druid in cat form still buffs themself with Thorns.
@@ -357,7 +352,28 @@ describe("Buff Next macro", function()
 	it("gives Thorns to a group member you target", function()
 		world.units.party1 = { guid = "Player-1-0002", name = "Friend", level = 40, party = true, auras = { MARK_3 } }
 		world.units.target = world.units.party1
-		assert.are.equal("Thorns(Rank 3) on Friend", macro())
+		assert.are.equal(HEAD .. "/cast [@party1] Thorns(Rank 3)", macro())
+	end)
+
+	-- Without the rank text, /cast named no rank and cast the top one, which a low-level player cannot take.
+	it("arms nothing while the rank text is not loaded", function()
+		world.subtext = {}
+		world.units.nameplate1 = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }
+		assert.are.equal("none", macro())
+	end)
+
+	-- The frame named a player while the macro stayed idle until some unrelated event, after login.
+	it("arms the macro when the rank text finishes loading", function()
+		reset()
+		world.subtext = {}
+		world.units.nameplate1 = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }
+		start()
+		assert.are.equal("none", macro())
+		world.subtext = SUBTEXT
+		for _, callback in ipairs(world.loading) do callback() end
+		later(0)
+		assert.are.equal(HEAD .. "/targetexact Lowbie\n/cast [help,nodead] Mark of the Wild(Rank 2)\n/cleartarget",
+			_G.BuffulatorBuffNext:GetAttribute("macrotext"))
 	end)
 
 	-- A player whose level had not arrived was offered the top rank, which a low-level player cannot take.
@@ -366,53 +382,43 @@ describe("Buff Next macro", function()
 		assert.are.equal("none", macro())
 	end)
 
-	-- The macro held the next player's cast, rewritten for each, and read as a one-off for one spell and one player.
-	it("keeps one fixed line in the macro, with the next buff's icon or your own buff's", function()
+	-- The bar macro held "/click BuffulatorBuffNext", and a macro cannot click a button that runs macro text, so a
+	-- press from a bar cast nothing.
+	it("puts the cast itself in the bar macro, and an idle text when nobody needs a buff", function()
 		world.units.nameplate1 = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }
-		macro()
-		assert.are.same({ "/click BuffulatorBuffNext", MARK_2 }, { world.macros[1].body, world.macros[1].icon })
+		local text = macro()
+		assert.are.equal(text, world.macros[1].body)
 		world.units.nameplate1 = nil
-		assert.are.equal("none", macro())
-		assert.are.same({ "/click BuffulatorBuffNext", MARK }, { world.macros[1].body, world.macros[1].icon })
+		macro()
+		assert.are.equal("/stopmacro [combat]", world.macros[1].body)
+		assert.are.equal(MARK, world.macros[1].icon)
 	end)
 
-	-- A macro cannot /click a button that runs macro text, so a bar press cast nothing.
-	it("casts by spell and unit, never by macro text", function()
+	-- The same buff for the next player keeps the icon, and only a changed icon rewrote the macro.
+	it("rewrites the bar macro for the next player who needs the same buff", function()
 		world.units.nameplate1 = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }
 		macro()
-		local button = _G.BuffulatorBuffNext
-		assert.are.same({ "spell", MARK_2, "nameplate1" },
-			{ button:GetAttribute("type"), button:GetAttribute("spell"), button:GetAttribute("unit") })
-		assert.is_nil(button:GetAttribute("macrotext"))
+		world.units.nameplate1 = { guid = "Player-1-0010", name = "Other", level = 9, auras = {} }
+		local text = macro()
+		assert.are.equal(text, world.macros[1].body)
 	end)
 
-	-- The button cannot be changed once a fight locks it, so a press in the fight would cast the last buff.
-	it("casts nothing once a fight starts", function()
+	-- A macro made by an earlier build held the /click line; it is taken over, not left casting nothing.
+	it("keeps a character macro made by an earlier build current beside the general one", function()
+		world.macros[121] = { name = "Buff Next", body = "/click BuffulatorBuffNext" }
 		world.units.nameplate1 = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }
-		macro()
-		client.Fire("PLAYER_REGEN_DISABLED")
-		world.combat = true
-		assert.is_nil(_G.BuffulatorBuffNext:GetAttribute("type"))
-		world.combat = false
-		client.Fire("PLAYER_REGEN_ENABLED")
-		assert.are.equal("Mark of the Wild(Rank 2) on Lowbie", macro())
+		local text = macro()
+		assert.are.same({ text, text }, { world.macros[121].body, world.macros[1].body })
 	end)
 
-	-- An earlier build's macros, per character or holding one player's cast, are put right without the player.
-	it("puts the fixed line in macros made by an earlier build", function()
-		world.macros[1].body = "#showtooltip\n/stopmacro [combat]\n/cast [@player] Mark of the Wild(Rank 3)"
-		world.macros[121] = { name = "Buff Next", body = "/stopmacro [combat]" }
-		macro()
-		assert.are.same({ "/click BuffulatorBuffNext", "/click BuffulatorBuffNext" },
-			{ world.macros[1].body, world.macros[121].body })
-	end)
-
-	-- Edited by hand with its line kept, the macro held the player's text until the next icon.
+	-- Edited by hand with its mark line kept, the macro held the player's text until the next player needed a buff.
 	it("writes the macro again after the player edits it", function()
-		macro()
-		world.macros[1].body = "/dance\n/click BuffulatorBuffNext"
+		world.units.nameplate1 = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }
+		local text = macro()
+		world.macros[1].body = "/dance\n/stopmacro [combat]"
 		client.Fire("UPDATE_MACROS")
-		assert.are.equal("/click BuffulatorBuffNext", world.macros[1].body)
+		later(0)
+		assert.are.equal(text, world.macros[1].body)
 	end)
 
 	-- EditMacro fires UPDATE_MACROS inside the call; its handler edited again before the guard was set, until a C stack overflow.
@@ -439,7 +445,7 @@ describe("Buff Next macro", function()
 		client.Fire("UPDATE_MACROS")
 		assert.are.equal("/wave", world.macros[1].body)
 		assert.are.equal("/dance", world.macros[121].body)
-		assert.are.equal("/click BuffulatorBuffNext", world.macros[2].body)
+		assert.are.equal("/stopmacro [combat]", world.macros[2].body)
 	end)
 end)
 
@@ -592,7 +598,7 @@ describe("Scan with the working log on", function()
 			aura(1, 1243, "Player-1-0005")
 			local text = macro()
 			ns.toolkit.IsLogging = isLogging
-			assert.are.equal("Mark of the Wild(Rank 3) on Kindly", text)
+			assert.are.equal(HEAD .. "/targetexact Kindly\n/cast [help,nodead] Mark of the Wild(Rank 3)\n/cleartarget", text)
 		end)
 	end
 end)
@@ -600,8 +606,8 @@ end)
 -- After one buff the line never switched: a press that cast nothing left the same
 -- player first, so every later press failed on them and nobody behind them was offered.
 describe("A press that does not cast", function()
-	local FIRST = "Mark of the Wild(Rank 3) on First"
-	local SECOND = "Mark of the Wild(Rank 3) on Second"
+	local FIRST = HEAD .. "/targetexact First\n/cast [help,nodead] Mark of the Wild(Rank 3)\n/cleartarget"
+	local SECOND = HEAD .. "/targetexact Second\n/cast [help,nodead] Mark of the Wild(Rank 3)\n/cleartarget"
 	local function press()
 		local button = _G.BuffulatorBuffNext
 		button.scripts.OnClick(button, "LeftButton", true)
@@ -616,7 +622,7 @@ describe("A press that does not cast", function()
 		client.Fire(event, "player", castGUID, need.spellID)
 	end
 	local function line()
-		return pressCasts()
+		return _G.BuffulatorBuffNext:GetAttribute("macrotext") or "none"
 	end
 	before_each(function()
 		reset()
@@ -639,6 +645,12 @@ describe("A press that does not cast", function()
 			assert.are.equal(case.after, macro())
 		end)
 	end
+
+	-- The bar macro casts without pressing the button, so a cast it sent that failed held no one back.
+	it("holds a player back when the bar macro's cast on them fails", function()
+		cast("UNIT_SPELLCAST_FAILED")
+		assert.are.equal(SECOND, macro())
+	end)
 
 	-- A failed player left alone was held 15 s with an empty line; now they are tried again after a wait that
 	-- doubles with each failure in a row, and the line looks again by itself when it ends.
@@ -664,7 +676,7 @@ describe("A press that does not cast", function()
 	it("puts a failed party member behind a stranger who can take the buff", function()
 		world.units.nameplate1 = nil
 		world.units.party1 = { guid = "Player-1-0003", name = "First", level = 40, party = true, auras = {} }
-		assert.are.equal(FIRST, macro())
+		assert.are.equal(HEAD .. "/cast [@party1] Mark of the Wild(Rank 3)", macro())
 		press()
 		cast("UNIT_SPELLCAST_FAILED", "First")
 		assert.are.equal(SECOND, macro())
@@ -747,8 +759,8 @@ describe("Rebuff", function()
 	local function stranger(aura)
 		world.units.nameplate1 = { guid = "Player-1-0003", name = "Passer", level = 40, auras = { aura } }
 	end
-	local PAL = "Mark of the Wild(Rank 3) on Pal"
-	local PASSER = "Mark of the Wild(Rank 3) on Passer"
+	local PAL = HEAD .. "/cast [@party1] Mark of the Wild(Rank 3)"
+	local PASSER = HEAD .. "/targetexact Passer\n/cast [help,nodead] Mark of the Wild(Rank 3)\n/cleartarget"
 	before_each(function()
 		reset()
 		world.units.player = { guid = "Player-1-0001", name = "Me", level = 40, auras = { MARK_3, 1075 } }
@@ -777,7 +789,7 @@ describe("Rebuff", function()
 		world.units.player.auras = { wearing(60), 1075 }
 		stranger(nil)
 		ns.buffedBy["Player-1-0003"] = { name = "Passer", at = world.now, spellID = 1243 }
-		assert.are.equal("Mark of the Wild(Rank 3) on Me", macro())
+		assert.are.equal(HEAD .. "/cast [@player] Mark of the Wild(Rank 3)", macro())
 	end)
 
 	-- Ahead of the plates, the player under the cursor took the line, and the name changed as the cursor crossed a crowd.
@@ -791,7 +803,7 @@ describe("Rebuff", function()
 	it("offers a member with no buff before another member's top-up", function()
 		party(wearing(60))
 		world.units.party2 = { guid = "Player-1-0004", name = "Bare", level = 40, party = true, auras = {} }
-		assert.are.equal("Mark of the Wild(Rank 3) on Bare", macro())
+		assert.are.equal(HEAD .. "/cast [@party2] Mark of the Wild(Rank 3)", macro())
 	end)
 
 	-- Nothing else changes as a buff ages, so the line must come on by itself when the window opens.
@@ -800,13 +812,13 @@ describe("Rebuff", function()
 		assert.are.equal("none", macro())
 		later(6)
 		-- Read without asking for a refresh: only the window's own timer can have set it.
-		assert.are.equal(PAL, pressCasts())
+		assert.are.equal(PAL, _G.BuffulatorBuffNext:GetAttribute("macrotext"))
 	end)
 
 	it("offers buffs ending within 5 minutes right after a Buff Next cast", function()
 		world.units.party2 = { guid = "Player-1-0004", name = "Bare", level = 40, party = true, auras = {} }
 		party(wearing(240))
-		assert.are.equal("Mark of the Wild(Rank 3) on Bare", macro())
+		assert.are.equal(HEAD .. "/cast [@party2] Mark of the Wild(Rank 3)", macro())
 		local button = _G.BuffulatorBuffNext
 		button.scripts.OnClick(button, "LeftButton", false)
 		client.Fire("UNIT_SPELLCAST_SENT", "player", "Bare", "Cast-1", MARK_3)
@@ -824,7 +836,7 @@ describe("PvP-flagged strangers", function()
 		start()
 		world.units.nameplate1 = { guid = "Player-1-0005", name = "Flagged", level = 40, auras = {}, pvp = true }
 	end)
-	local BUFF_FLAGGED = "Mark of the Wild(Rank 3) on Flagged"
+	local BUFF_FLAGGED = HEAD .. "/targetexact Flagged\n/cast [help,nodead] Mark of the Wild(Rank 3)\n/cleartarget"
 
 	-- Buffing is allowed by default, and the first time it would flag you a chat line says so once.
 	local WARNING = "Caution! Buffing Flagged will flag you for PvP!"
