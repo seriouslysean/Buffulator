@@ -106,6 +106,14 @@ local function ReadBuffs(unit)
 	return has
 end
 
+-- Whether the unit is in your party or raid. The raid answer is hidden when the game restricts who a unit is
+-- (UnitInRaid, SecretWhenUnitIdentityRestricted, UnitDocumentation.lua); a hidden answer counts as not in your
+-- group, since testing it raises an error, and a stranger's /targetexact still reaches a group member.
+local function InGroup(unit)
+	local party, raid = UnitInParty(unit), UnitInRaid(unit)
+	return (Readable(party) and party) or (Readable(raid) and raid ~= nil) or false
+end
+
 local function Allowed(buff, unit)
 	if ns.db["buff" .. buff.key] == false then
 		return false
@@ -117,19 +125,19 @@ local function Allowed(buff, unit)
 	if Readable(isTarget) and isTarget then
 		return true
 	end
-	local role = (UnitInParty(unit) or UnitInRaid(unit)) and UnitGroupRolesAssigned(unit)
+	local role = InGroup(unit) and UnitGroupRolesAssigned(unit)
 	return Readable(role) and role == "TANK"
 end
 
 -- Units a macro can name in a cast. Anyone else is reached by /targetexact and back
 -- (docs/client-notes.md, test 7).
 local function Direct(unit)
-	return unit == "player" or unit == "target" or UnitInParty(unit) or UnitInRaid(unit)
+	return unit == "player" or unit == "target" or InGroup(unit)
 end
 
 -- Buffing a player whose PvP is on flags you when yours is off; group members are always buffed.
 local function FlagsYou(unit)
-	if unit == "player" or UnitInParty(unit) or UnitInRaid(unit) then
+	if unit == "player" or InGroup(unit) then
 		return false
 	end
 	local theirs, yours = UnitIsPVP(unit), UnitIsPVP("player")
@@ -218,6 +226,10 @@ end
 -- The next player in range to buff. Someone who buffed you comes first while they are in sight; with nobody
 -- waiting on that, the first need found is the answer. A player seen under two tokens is read once.
 local seen = {}
+-- Players whose cast just failed (out of sight, a stronger buff, a /targetexact miss), by GUID or name, to the
+-- time they are offered again. Without it one such player stayed first and every press failed on them.
+local HOLD_SECONDS = 15
+local held = {}
 -- The last scan for the working log, one line when it changes: how many units and friendly players it read, how many
 -- nameplates the game gave, how many players need a buff, and why the others were passed over.
 local skipped, lastScan = {}, nil
@@ -252,6 +264,11 @@ function ns.NextNeed()
 	local counts = logging and { units = 0, friendly = 0, plates = 0, needs = 0 }
 	wipe(seen)
 	wipe(skipped)
+	for key, untilTime in pairs(held) do
+		if untilTime <= now then
+			held[key] = nil
+		end
+	end
 	local first, buffered
 	for _, unit in ipairs(Units()) do
 		-- A nameplate player's GUID can be hidden from addons while their name, buffs and range are not, so a
@@ -270,7 +287,11 @@ function ns.NextNeed()
 				skipped.secret_identity = (skipped.secret_identity or 0) + 1
 			end
 		end
-		if key and not seen[key] then
+		if key and held[key] then
+			if counts then
+				skipped.held = (skipped.held or 0) + 1
+			end
+		elseif key and not seen[key] then
 			seen[key] = true
 			local need, why = NeedFor(unit, guid)
 			if counts then
@@ -282,6 +303,7 @@ function ns.NextNeed()
 				end
 			end
 			if need then
+				need.key = key
 				local buffer = guid and ns.buffedBy[guid]
 				if buffer and not buffered then
 					need.buffedYou = true
@@ -406,6 +428,48 @@ function ns.RequestRefresh()
 	end
 end
 
+-- A press is checked against what the game did with it: a cast of the spell it named clears it; a failure, or
+-- nothing at all (a /targetexact miss casts nothing and says nothing), holds that player back.
+local CAST_WAIT = 1.5
+local pressed
+
+local function Hold(why)
+	if not pressed then
+		return
+	end
+	held[pressed.key] = GetTime() + HOLD_SECONDS
+	ns.toolkit:Trace(ns.module, "held back", "name", pressed.name, "reason", why, "seconds", HOLD_SECONDS)
+	pressed = nil
+	ns.RequestRefresh()
+end
+
+-- After the secure click, on the release only: a key press sends a down and an up.
+local function OnPress(_, _, down)
+	if down or not current or not current.key then
+		return
+	end
+	local press = { key = current.key, name = current.name, spellID = current.spellID }
+	pressed = press
+	C_Timer.After(CAST_WAIT, function()
+		if pressed == press then
+			Hold("no_cast")
+		end
+	end)
+end
+
+local function CastEnded(failed)
+	return function(unit, _, spellID)
+		if unit ~= "player" or not pressed or not Readable(spellID) or spellID ~= pressed.spellID then
+			return
+		end
+		if failed then
+			Hold("failed")
+		else
+			pressed = nil
+		end
+	end
+end
+
 -- Events that only matter to the scan. They are off in a fight and for a character who knows no buff of
 -- ours, as Blizzard keeps costly events off while they cannot matter (Blizzard_UnitFrame/Shared/CompactUnitFrame.lua).
 -- UNIT_IN_RANGE_UPDATE is a group member walking into or out of range; strangers have no such event.
@@ -475,6 +539,11 @@ function ns.InitBuffs()
 	for _, event in ipairs(SCAN_EVENTS) do
 		later[event] = true
 	end
-	frame = ns.toolkit:EventFrame(ns.module, handlers, { later = later })
+	handlers.UNIT_SPELLCAST_SUCCEEDED = CastEnded(false)
+	handlers.UNIT_SPELLCAST_FAILED = CastEnded(true)
+	handlers.UNIT_SPELLCAST_FAILED_QUIET = CastEnded(true)
+	frame = ns.toolkit:EventFrame(ns.module, handlers, { later = later, unit = {
+		UNIT_SPELLCAST_SUCCEEDED = "player", UNIT_SPELLCAST_FAILED = "player", UNIT_SPELLCAST_FAILED_QUIET = "player" } })
+	_G[ns.BUTTON_NAME]:HookScript("OnClick", OnPress)
 	handlers.SPELLS_CHANGED()
 end

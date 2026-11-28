@@ -271,6 +271,18 @@ describe("Buff Next macro", function()
 		assert.are.equal(HEAD .. "/targetexact Hidden\n/cast [help,nodead] Mark of the Wild(Rank 3)\n/cleartarget", text)
 	end)
 
+	-- Fable and Grok review: a hidden raid answer was tested as true (the game raises an error there instead).
+	it("treats a player whose raid membership the game hides as outside your group", function()
+		local SECRET = {}
+		local baseSecret, baseInRaid = issecretvalue, UnitInRaid
+		issecretvalue = function(value) return value == SECRET end
+		UnitInRaid = function() return SECRET end
+		world.units.nameplate1 = { guid = "Player-1-0003", name = "Unsure", level = 40, auras = {} }
+		local text = macro()
+		issecretvalue, UnitInRaid = baseSecret, baseInRaid
+		assert.are.equal(HEAD .. "/targetexact Unsure\n/cast [help,nodead] Mark of the Wild(Rank 3)\n/cleartarget", text)
+	end)
+
 	-- Owner, 2026-11-27: "As a cat I would self buff myself with thorns though".
 	it("offers Thorns to yourself", function()
 		world.units.player.auras = { MARK_3 }
@@ -345,6 +357,50 @@ describe("Scan with the working log on", function()
 			assert.are.equal(HEAD .. "/targetexact Kindly\n/cast [help,nodead] Mark of the Wild(Rank 3)\n/cleartarget", text)
 		end)
 	end
+end)
+
+-- Owner, 2026-11-27: "It let me buff one, and then never switched". A press that cast nothing left the same
+-- player first, so every later press failed on them and nobody behind them was offered.
+describe("A press that does not cast", function()
+	local FIRST = HEAD .. "/targetexact First\n/cast [help,nodead] Mark of the Wild(Rank 3)\n/cleartarget"
+	local SECOND = HEAD .. "/targetexact Second\n/cast [help,nodead] Mark of the Wild(Rank 3)\n/cleartarget"
+	local function press()
+		local button = _G.BuffulatorBuffNext
+		button.scripts.OnClick(button, "LeftButton", true)
+		button.scripts.OnClick(button, "LeftButton", false)
+	end
+	local function cast(event)
+		client.Fire(event, "player", "Cast-1", ns.CurrentNeed().spellID)
+	end
+	before_each(function()
+		reset()
+		start()
+		world.units.nameplate1 = { guid = "Player-1-0003", name = "First", level = 40, auras = {} }
+		world.units.nameplate2 = { guid = "Player-1-0004", name = "Second", level = 40, auras = {} }
+		assert.are.equal(FIRST, macro())
+	end)
+
+	for _, case in ipairs({
+		{ what = "fails", run = function() cast("UNIT_SPELLCAST_FAILED") end, after = SECOND },
+		{ what = "fails quietly", run = function() cast("UNIT_SPELLCAST_FAILED_QUIET") end, after = SECOND },
+		{ what = "casts nothing", run = function() later(2) end, after = SECOND },
+		{ what = "casts", run = function() cast("UNIT_SPELLCAST_SUCCEEDED"); later(2) end, after = FIRST },
+	}) do
+		it("offers " .. (case.after == SECOND and "the next player" or "the same player") .. " when the press "
+			.. case.what, function()
+			press()
+			case.run()
+			assert.are.equal(case.after, macro())
+		end)
+	end
+
+	it("offers the held player again after 15 seconds", function()
+		press()
+		cast("UNIT_SPELLCAST_FAILED")
+		assert.are.equal(SECOND, macro())
+		later(16)
+		assert.are.equal(FIRST, macro())
+	end)
 end)
 
 describe("PvP-flagged strangers", function()
