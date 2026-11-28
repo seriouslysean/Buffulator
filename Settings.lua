@@ -81,8 +81,23 @@ end
 -- Any change here is the player's answer, so the first-time chat line is never said (Buffs.lua).
 function ns.FlaggedChanged()
 	ns.db.pvpAsked = true
-	ns.toolkit:Trace(ns.module, "setting changed", "name", "buffFlagged", "value", ns.db.buffFlagged)
 	ns.RequestRefresh()
+end
+
+-- Each option changed on the page goes to the working log, after the row's own change handler.
+local function Logged(rows)
+	for _, row in ipairs(rows) do
+		local own, key = row.onChange, row.key
+		if key then
+			row.onChange = function(value)
+				if own then
+					own(value)
+				end
+				ns.toolkit:Trace(ns.module, "setting changed", "name", key, "value", value)
+			end
+		end
+	end
+	return rows
 end
 
 -- Called at login.
@@ -93,9 +108,9 @@ function ns.InitSettings()
 	toolkit:RememberOnce(ns.module, ns.db, "pvpAsked")
 	toolkit:RememberOnce(ns.module, ns.db, "plateSettingsTold")
 	ns.settings = toolkit:BuildOptions(module, ns.db, {
-		{ heading = L["Buffs"], place = "features", rows = BuffSectionRows() },
+		{ heading = L["Buffs"], place = "features", rows = Logged(BuffSectionRows()) },
 		-- The switch, then its children, then its choice (kit docs/options.md, "Order and grouping").
-		{ heading = L["Thanks"], place = "features", rows = ThanksRows() },
+		{ heading = L["Thanks"], place = "features", rows = Logged(ThanksRows()) },
 		{ heading = SETTINGS_KEYBINDINGS_LABEL, place = "blizzard", rows = {
 			{ kind = "keybinding", binding = ns.BINDING },
 		} },

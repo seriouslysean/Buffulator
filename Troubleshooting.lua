@@ -60,7 +60,10 @@ local function Pressed()
 	return pressedAt and GetTime() - pressedAt < PRESS_WINDOW
 end
 
-local function TracePress()
+local function TracePress(_, _, down)
+	if down then
+		return
+	end
 	pressedAt = GetTime()
 	local need = ns.CurrentNeed()
 	ns.toolkit:Trace(ns.module, "press", "name", need and need.name, "buff", need and need.buff.key,

@@ -371,8 +371,16 @@ describe("A press that does not cast", function()
 		button.scripts.OnClick(button, "LeftButton", true)
 		button.scripts.OnClick(button, "LeftButton", false)
 	end
-	local function cast(event)
-		client.Fire(event, "player", "Cast-1", ns.CurrentNeed().spellID)
+	local casts = 0
+	local function cast(event, target)
+		local need = ns.CurrentNeed()
+		casts = casts + 1
+		local castGUID = "Cast-" .. casts
+		client.Fire("UNIT_SPELLCAST_SENT", "player", target or need.name, castGUID, need.spellID)
+		client.Fire(event, "player", castGUID, need.spellID)
+	end
+	local function line()
+		return _G.BuffulatorBuffNext:GetAttribute("macrotext") or "none"
 	end
 	before_each(function()
 		reset()
@@ -396,12 +404,46 @@ describe("A press that does not cast", function()
 		end)
 	end
 
-	it("offers the held player again after 15 seconds", function()
+	-- Astra review: the hold ended with nothing asking the line to look again, so it stayed on the next player.
+	it("offers the held player again after 15 seconds on its own", function()
 		press()
 		cast("UNIT_SPELLCAST_FAILED")
 		assert.are.equal(SECOND, macro())
+		world.units.nameplate2 = nil
 		later(16)
+		assert.are.equal(FIRST, line())
+	end)
+
+	-- Astra review: each press replaced the last, so pressing faster than the wait never held anyone back.
+	it("holds a player back when presses come faster than the wait", function()
+		for _ = 1, 3 do
+			press()
+			later(0.5)
+		end
+		assert.are.equal(SECOND, line())
+	end)
+
+	-- Astra review: the same spell cast by hand on someone else settled the press that missed.
+	it("is not settled by the same spell cast on another player", function()
+		press()
+		cast("UNIT_SPELLCAST_SUCCEEDED", "Someone Else")
+		later(2)
+		assert.are.equal(SECOND, line())
+	end)
+
+	-- Astra review: a player held by name was offered again once their GUID could be read.
+	it("keeps holding a player whose GUID turns readable", function()
+		local SECRET = {}
+		local baseSecret = issecretvalue
+		issecretvalue = function(value) return value == SECRET end
+		world.units.nameplate1.guid = SECRET
 		assert.are.equal(FIRST, macro())
+		press()
+		cast("UNIT_SPELLCAST_FAILED")
+		world.units.nameplate1.guid = "Player-1-0003"
+		local text = macro()
+		issecretvalue = baseSecret
+		assert.are.equal(SECOND, text)
 	end)
 end)
 
@@ -443,6 +485,13 @@ describe("Rebuff", function()
 		end)
 	end
 
+	-- Astra review: a group member's top-up came before another member who had nothing.
+	it("offers a member with no buff before another member's top-up", function()
+		party(wearing(60))
+		world.units.party2 = { guid = "Player-1-0004", name = "Bare", level = 40, party = true, auras = {} }
+		assert.are.equal(HEAD .. "/cast [@party2] Mark of the Wild(Rank 3)", macro())
+	end)
+
 	-- Nothing else changes as a buff ages, so the line must come on by itself when the window opens.
 	it("offers a group member's buff when its last 2 minutes begin", function()
 		party(wearing(125))
@@ -458,6 +507,7 @@ describe("Rebuff", function()
 		assert.are.equal(HEAD .. "/cast [@party2] Mark of the Wild(Rank 3)", macro())
 		local button = _G.BuffulatorBuffNext
 		button.scripts.OnClick(button, "LeftButton", false)
+		client.Fire("UNIT_SPELLCAST_SENT", "player", "Bare", "Cast-1", MARK_3)
 		client.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-1", MARK_3)
 		world.units.party2.auras = { wearing(HOUR) }
 		assert.are.equal(PAL, macro())

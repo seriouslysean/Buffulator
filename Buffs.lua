@@ -20,6 +20,7 @@ local RANK_REACH = 10
 local MAX_BUFFS = 40
 -- How long someone who buffed you stays first in line.
 local BUFFED_BY_SECONDS = 120
+ns.BUFFED_BY_SECONDS = BUFFED_BY_SECONDS
 -- The ranks a player learns are their own spells (SpellBookDocumentation.lua, IsSpellKnown).
 local PLAYER_BANK = Enum.SpellBookSpellBank.Player
 -- Blizzard's own name join for a player outside the group, the name /targetexact matches
@@ -147,7 +148,12 @@ end
 -- The soonest a worn buff of you or your group enters its window: nothing else changes then, so a refresh is
 -- asked for at that time (one timer, the earliest).
 local windowTimer, windowAt
+-- Off once the scan has its answer: the working build reads on past it, and its timers must not change the line.
+local arming = true
 local function WatchWindow(at)
+	if not arming then
+		return
+	end
 	if windowAt and windowAt <= at and windowAt > GetTime() then
 		return
 	end
@@ -353,7 +359,9 @@ function ns.NextNeed()
 			held[key] = nil
 		end
 	end
-	local first, buffered
+	-- A buff someone has none of comes before a top-up, across players too.
+	local first, buffered, topUp
+	arming = true
 	for _, unit in ipairs(Units()) do
 		-- A nameplate player's GUID can be hidden from addons while their name, buffs and range are not, so a
 		-- player is told apart by GUID when it reads and by name when it does not.
@@ -371,7 +379,7 @@ function ns.NextNeed()
 				skipped.secret_identity = (skipped.secret_identity or 0) + 1
 			end
 		end
-		if key and held[key] then
+		if key and ((guid and held[guid]) or (ok and Readable(name) and held[name])) then
 			if counts then
 				skipped.held = (skipped.held or 0) + 1
 			end
@@ -387,16 +395,24 @@ function ns.NextNeed()
 				end
 			end
 			if need then
-				need.key = key
+				-- Held back by GUID and by name, so a GUID that turns readable or hidden meanwhile still finds it.
+				need.key, need.scanName = key, ok and Readable(name) and name or nil
 				local buffer = guid and ns.buffedBy[guid]
 				if buffer and not buffered then
 					need.buffedYou = true
 					need.buffedWith, need.buffedAt = buffer.spellID, buffer.at
 					buffered = need
 				end
-				first = first or need
-				if not counts and (buffered or not lookForBuffer) then
-					break
+				if need.why == "expiring" then
+					topUp = topUp or need
+				else
+					first = first or need
+				end
+				if buffered or (first and not lookForBuffer) then
+					if not counts then
+						break
+					end
+					arming = false
 				end
 			end
 		end
@@ -404,7 +420,7 @@ function ns.NextNeed()
 	if counts then
 		TraceScan(counts)
 	end
-	return buffered or first
+	return buffered or first or topUp
 end
 
 -- The macro's lines for this need, or nil until the spell's name and rank text have loaded: /cast without
@@ -496,10 +512,9 @@ local function Refresh()
 	end
 	-- When the line began to name this player and buff, so the working log can tell how long a prompt waited
 	-- for its press: the data for tuning the rebuff lead.
-	if need and current and need.key == current.key and need.spellID == current.spellID then
-		need.shownAt = current.shownAt
-	elseif need then
-		need.shownAt = GetTime()
+	if need and ns.db.showNeed then
+		local same = current and need.key == current.key and need.spellID == current.spellID
+		need.shownAt = same and current.shownAt or GetTime()
 	end
 	current = need
 	if need and need.flagsYou then
@@ -519,19 +534,35 @@ function ns.RequestRefresh()
 	end
 end
 
--- A press is checked against what the game did with it: a cast of the spell it named clears it; a failure, or
--- nothing at all (a /targetexact miss casts nothing and says nothing), holds that player back.
+-- A press is checked against what the game did with it: its own cast (matched by the cast's GUID, from
+-- UNIT_SPELLCAST_SENT) landing clears it; a failure, or nothing at all (a /targetexact miss casts nothing and
+-- says nothing), holds that player back. Each press is checked on its own, so quick repeats cannot hide a miss.
 local CAST_WAIT = 1.5
-local pressed
+local presses = {}
 
-local function Hold(why)
-	if not pressed then
+local function Settle(press)
+	press.done = true
+	for index = #presses, 1, -1 do
+		if presses[index].done then
+			table.remove(presses, index)
+		end
+	end
+end
+
+local function Hold(press, why)
+	if press.done then
 		return
 	end
-	held[pressed.key] = GetTime() + HOLD_SECONDS
-	ns.toolkit:Trace(ns.module, "held back", "name", pressed.name, "reason", why, "seconds", HOLD_SECONDS)
-	pressed = nil
+	Settle(press)
+	local untilTime = GetTime() + HOLD_SECONDS
+	-- Any of the three may be missing; a list with a hole would stop at it.
+	for _, key in pairs({ guid = press.guid, name = press.scanName, key = press.key }) do
+		held[key] = untilTime
+	end
+	ns.toolkit:Trace(ns.module, "held back", "name", press.name, "reason", why, "seconds", HOLD_SECONDS)
 	ns.RequestRefresh()
+	-- Nothing else may change when the hold ends, so the line is asked to look again then.
+	C_Timer.After(HOLD_SECONDS, ns.RequestRefresh)
 end
 
 -- After the secure click, on the release only: a key press sends a down and an up.
@@ -539,28 +570,53 @@ local function OnPress(_, _, down)
 	if down or not current or not current.key then
 		return
 	end
-	local press = { key = current.key, name = current.name, spellID = current.spellID }
-	pressed = press
+	local press = { key = current.key, guid = current.guid, scanName = current.scanName, name = current.name,
+		spellID = current.spellID }
+	presses[#presses + 1] = press
 	C_Timer.After(CAST_WAIT, function()
-		if pressed == press then
-			Hold("no_cast")
-		end
+		Hold(press, "no_cast")
 	end)
 end
 
-local function CastEnded(failed)
-	return function(unit, _, spellID)
-		if unit ~= "player" or not pressed or not Readable(spellID) or spellID ~= pressed.spellID then
+-- A name without its realm, as the cast's target may be written either way.
+local function Bare(name)
+	return name and name:match("^[^%-]+")
+end
+
+-- The game names the cast and its target as it is sent; the oldest press of that spell on that player still
+-- waiting takes it, so the same spell cast by hand on someone else cannot settle a press.
+local function CastSent(unit, target, castGUID, spellID)
+	if unit ~= "player" or not (Readable(castGUID) and Readable(spellID)) then
+		return
+	end
+	local targetName = Readable(target) and target ~= "" and Bare(target) or nil
+	for _, press in ipairs(presses) do
+		if not press.done and not press.castGUID and press.spellID == spellID
+			and (not targetName or targetName == Bare(press.name)) then
+			press.castGUID = castGUID
 			return
 		end
-		if failed then
-			Hold("failed")
-		else
-			pressed = nil
-			lastCastAt = GetTime()
-			-- The run's wider window opens now, and closes RUN_SECONDS later with nothing else changing.
-			ns.RequestRefresh()
-			C_Timer.After(RUN_SECONDS, ns.RequestRefresh)
+	end
+end
+
+local function CastEnded(failed)
+	return function(unit, castGUID)
+		if unit ~= "player" or not Readable(castGUID) then
+			return
+		end
+		for _, press in ipairs(presses) do
+			if press.castGUID == castGUID and not press.done then
+				if failed then
+					Hold(press, "failed")
+				else
+					Settle(press)
+					lastCastAt = GetTime()
+					-- The run's wider window opens now, and closes RUN_SECONDS later with nothing else changing.
+					ns.RequestRefresh()
+					C_Timer.After(RUN_SECONDS, ns.RequestRefresh)
+				end
+				return
+			end
 		end
 	end
 end
@@ -634,11 +690,12 @@ function ns.InitBuffs()
 	for _, event in ipairs(SCAN_EVENTS) do
 		later[event] = true
 	end
+	handlers.UNIT_SPELLCAST_SENT = CastSent
 	handlers.UNIT_SPELLCAST_SUCCEEDED = CastEnded(false)
 	handlers.UNIT_SPELLCAST_FAILED = CastEnded(true)
 	handlers.UNIT_SPELLCAST_FAILED_QUIET = CastEnded(true)
 	frame = ns.toolkit:EventFrame(ns.module, handlers, { later = later, unit = {
-		UNIT_SPELLCAST_SUCCEEDED = "player", UNIT_SPELLCAST_FAILED = "player", UNIT_SPELLCAST_FAILED_QUIET = "player" } })
+		UNIT_SPELLCAST_SENT = "player", UNIT_SPELLCAST_SUCCEEDED = "player", UNIT_SPELLCAST_FAILED = "player", UNIT_SPELLCAST_FAILED_QUIET = "player" } })
 	_G[ns.BUTTON_NAME]:HookScript("OnClick", OnPress)
 	handlers.SPELLS_CHANGED()
 end

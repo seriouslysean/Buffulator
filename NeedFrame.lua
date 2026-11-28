@@ -51,9 +51,11 @@ function ns.InitNeedFrame()
 	frame.name:SetWordWrap(false)
 end
 
--- The icon goes when its time is up, with nothing else changing around you, so a refresh is asked for then.
+-- The icon goes, and the player who buffed you stops coming first, with nothing else changing around you, so a
+-- refresh is asked for at each.
 function ns.IncomingLanded()
 	C_Timer.After(INCOMING_SECONDS, ns.RequestRefresh)
+	C_Timer.After(ns.BUFFED_BY_SECONDS + 1, ns.RequestRefresh)
 end
 
 function ns.ShowNeed(need)

@@ -96,6 +96,12 @@ local function SendThanks()
 		"result", sent and "sent" or "refused")
 	-- Counted as thanked whatever PerformEmote returns: it returns false for an emote that went out
 	-- (docs/client-notes.md), and trusting it thanked the same player again for their next buff.
+	local now = GetTime()
+	for guid, ends in pairs(thankedUntil) do
+		if ends <= now then
+			thankedUntil[guid] = nil
+		end
+	end
 	for guid, ends in pairs(buffs) do
 		thankedUntil[guid] = ends
 	end
