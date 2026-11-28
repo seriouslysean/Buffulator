@@ -11,11 +11,14 @@ local MAX_WAIT = 10
 local PLAYER_GUID_PREFIX = "Player-"
 
 -- The emotes offered, the default first, then in the order of the game's chat menu (docs/emotes.md), each with the
--- number of its game strings (EMOTEnn_CMD1 is its slash command in the player's language).
+-- number of its game strings (EMOTEnn_CMD1 is its slash command in the player's language). aimedOnly: its line at
+-- nobody is not thanks (/praise: "praises the Light."), so it is left out when several players are thanked at once.
 ns.EMOTES = {
 	{ token = "THANK", number = 98 }, { token = "WAVE", number = 102 }, { token = "BOW", number = 17 },
-	{ token = "APPLAUD", number = 5 }, { token = "SALUTE", number = 79 }, { token = "CHEER", number = 21 },
-	{ token = "NOD", number = 68 }, { token = "CURTSEY", number = 34 },
+	{ token = "APPLAUD", number = 5 }, { token = "FLEX", number = 42 }, { token = "ROAR", number = 76 },
+	{ token = "SALUTE", number = 79 }, { token = "CHEER", number = 21 }, { token = "NOD", number = 68 },
+	{ token = "CURTSEY", number = 34 }, { token = "COMMEND", number = 154 }, { token = "HIGHFIVE", number = 380 },
+	{ token = "PRAISE", number = 123, aimedOnly = true }, { token = "SMILE", number = 145 },
 }
 -- Seconds to wait, as a range, so the thanks does not land on the same beat every time.
 ns.DELAYS = {
@@ -51,19 +54,21 @@ local function Quiet()
 	return IsInGroup() and not db.thankInParty
 end
 
--- One of the checked emotes at random, never the same one twice in a row when there is a choice.
-local function PickEmote()
-	local checked = {}
+-- One of the checked emotes at random, never the same one twice in a row when there is a choice; aimed is false
+-- when the emote goes out at nobody.
+local function PickEmote(aimed)
+	local checked, last = {}, nil
 	for _, emote in ipairs(ns.EMOTES) do
-		if ns.db["emote" .. emote.token] and emote.token ~= lastEmote then
-			checked[#checked + 1] = emote.token
+		if ns.db["emote" .. emote.token] and (aimed or not emote.aimedOnly) then
+			if emote.token == lastEmote then
+				last = emote.token
+			else
+				checked[#checked + 1] = emote.token
+			end
 		end
 	end
-	if #checked == 0 then
-		-- Only the last one is checked, or none is.
-		return lastEmote and ns.db["emote" .. lastEmote] and lastEmote or nil
-	end
-	return checked[math.random(#checked)]
+	-- Only the last one is left, or none is.
+	return #checked > 0 and checked[math.random(#checked)] or last
 end
 
 -- The game's own emote, at the player by name, or at nobody when name is nil. PerformEmote says whether it went
@@ -87,12 +92,12 @@ local function SendThanks()
 		ns.toolkit:Trace(ns.module, "thanks held", "reason", "quiet")
 		return
 	end
-	local token = PickEmote()
+	local target = #names == 1 and names[1] or nil
+	local token = PickEmote(target ~= nil)
 	if not token then
 		ns.toolkit:Trace(ns.module, "thanks held", "reason", "no_emote")
 		return
 	end
-	local target = #names == 1 and names[1] or nil
 	local sent = Emote(target, token)
 	ns.toolkit:Trace(ns.module, "thanks", "emote", token, "target", target, "players", #names,
 		"result", sent and "sent" or "refused")

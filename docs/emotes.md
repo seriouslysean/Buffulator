@@ -12,10 +12,20 @@ The emotes Buffulator offers for thanks, best fit first, from the text each show
 | `/wave` | You wave at Kindly. | Jig waves at you. | Yes, no |
 | `/nod` | You nod at Kindly. | Jig nods at you. | Yes, yes |
 | `/curtsey` | You curtsey before Kindly. | Jig curtsies before you. | The bow animation, no |
+| `/commend` | You commend Kindly on a job well done. | Jig commends you on a job well done. | Not in the chat menu lists |
+| `/smile` | You smile at Kindly. | Jig smiles at you. | No, no |
+| `/highfive` | You give Kindly a high five! | Jig gives you a high five! | No, no |
+| `/flex` | You flex at Kindly. Oooooh so strong! | Jig flexes at you. Oooooh so strong! | Yes, no |
+| `/roar` | You roar with bestial vigor at Kindly. So fierce! | Jig roars with bestial vigor at you. So fierce! | Yes, yes |
+| `/praise` | You lavish praise upon Kindly. | Jig lavishes praise upon you. | No, no |
 
-Left out for strangers: `/hug`, `/kiss`, `/love` and `/proud` read as personal; `/flex` ("Oooooh so strong!"), `/golfclap` (unimpressed) and `/kneel` (leaves you kneeling) read wrong; `/yw` says you did the helping.
+The last four are playful: no thanks addon or player thread found offers them for buff thanks, so they come unchecked, for the characters whose players want them. Their "They see" lines are from the game's `EmotesTextData` for build 1.60.1.71139; the "You see" lines follow the same rows.
 
-On the options page, `/thank` comes first as the default, then the rest in the order of the game's own chat menu: its Emote list (`/wave`, `/bow`, `/applaud`, `/salute`), then its Voice Emote list (`/cheer`, `/nod`), then `/curtsey`, which is in neither (`EmoteList` and `TextEmoteSpeechList`, `Blizzard_ChatFrameBase/Mainline/ChatEmoteConstants.lua`; kit `docs/options.md`, "Order and grouping"). The table above stays in best-fit order.
+`/praise` at nobody reads "Jig praises the Light.", which thanks no one, so when several players are thanked at once it is left out and another checked emote goes instead; with none left, no thanks goes out.
+
+Left out for strangers: `/hug`, `/kiss`, `/love` and `/proud` read as personal; `/golfclap` (unimpressed) and `/kneel` (leaves you kneeling) read wrong; `/grin` ("wickedly") and `/wink` read as a leer; `/yw` says you did the helping.
+
+On the options page, `/thank` comes first as the default, then the rest in the order of the game's own chat menu: its Emote list (`/wave`, `/bow`, `/applaud`, `/flex`, `/roar`, `/salute`), then its Voice Emote list (`/cheer`, `/nod`), then `/curtsey`, `/commend`, `/highfive`, `/praise` and `/smile`, which are in neither (`EmoteList` and `TextEmoteSpeechList`, `Blizzard_ChatFrameBase/Mainline/ChatEmoteConstants.lua`; kit `docs/options.md`, "Order and grouping"). The table above stays in best-fit order.
 
 Labels are the game's own slash commands (`EMOTEnn_CMD1`), so they follow the player's language. Every official emote can be listed from `EMOTEnn_TOKEN` and `EMOTEnn_CMD1` up to `MAXEMOTEINDEX` (`Blizzard_ChatFrameBase/Mainline/ChatEmoteConstants.lua`); no API lists them.
 

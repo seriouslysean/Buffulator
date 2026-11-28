@@ -749,6 +749,27 @@ describe("Thanks", function()
 		assert.are.same({ "THANK Kindly" }, world.emotes)
 	end)
 
+	-- /praise at nobody reads "praises the Light.", which thanks no one when several players buffed you.
+	for _, case in ipairs({
+		{ what = "one player", checked = { "PRAISE" }, players = 1, sent = { "PRAISE Kindly" } },
+		{ what = "two players", checked = { "PRAISE" }, players = 2, sent = {} },
+		{ what = "two players with /thank checked too", checked = { "PRAISE", "THANK" }, players = 2,
+			sent = { "THANK nil" } },
+	}) do
+		it("thanks " .. case.what .. " with /praise checked as " .. (#case.sent == 0 and "nothing" or case.sent[1]),
+			function()
+				ns.db.emoteTHANK = false
+				for _, token in ipairs(case.checked) do ns.db["emote" .. token] = true end
+				aura(1, 1243, "Player-1-0005")
+				if case.players == 2 then
+					world.units.nameplate2 = { guid = "Player-1-0006", name = "Generous", level = 20, auras = {} }
+					aura(2, 1244, "Player-1-0006")
+				end
+				later(11)
+				assert.are.same(case.sent, world.emotes)
+			end)
+	end
+
 	-- PerformEmote returned false for a nod that went out, so a second buff from the same player was nodded at again.
 	it("thanks a player once for two buffs even when the game reports the emote refused", function()
 		world.emoteRefusedButSent = true
