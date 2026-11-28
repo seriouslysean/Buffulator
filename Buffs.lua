@@ -1,3 +1,5 @@
+-- GPL-3.0 with additional terms under section 7: README.md, "License".
+
 -- Who needs a buff of yours, and the macro that casts it. Everything is decided by spell ID, unit
 -- token and GUID; names are used only to reach a player outside your group, as /targetexact does.
 local _, ns = ...

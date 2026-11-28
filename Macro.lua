@@ -1,3 +1,5 @@
+-- GPL-3.0 with additional terms under section 7: README.md, "License".
+
 -- Buff Next is one secure button: a key binding presses it, and a one-line /click character macro presses it from
 -- any bar slot, keyboard or controller, the same way in every module (kit docs/options.md, "Order and grouping").
 -- The button's macro text is set out of combat to buff the next player who needs it; the press casts it.

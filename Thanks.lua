@@ -1,3 +1,5 @@
+-- GPL-3.0 with additional terms under section 7: README.md, "License".
+
 -- Thanks a player with an emote when a buff of theirs lands on you. Only a buff that is new counts: one
 -- already on you when you log in or change zones, or one refreshed in place, is not thanked.
 local _, ns = ...

@@ -1,3 +1,5 @@
+-- GPL-3.0 with additional terms under section 7: README.md, "License".
+
 -- One macro buffs the next player who needs a buff of yours; buffs other players put on you are thanked
 -- with an emote. The macro's text is rewritten out of combat; the player's press casts it.
 local addonName, ns = ...
