@@ -83,7 +83,7 @@ local function TraceCast(result)
 end
 
 function ns.StartWorkingLog()
-	ns.toolkit:StartLog(ns.module, ns.db, {
+	ns.toolkit:StartLog(ns.module, ns.account, {
 		CVAR_UPDATE = function(cvar, value)
 			local key = CVAR_KEYS[cvar]
 			if key then

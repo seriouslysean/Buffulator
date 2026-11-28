@@ -194,7 +194,8 @@ local ns
 local function start()
 	ns = load()
 	_G[ADDON .. "DB"] = {}
-	ns.db = _G[ADDON .. "DB"]
+	ns.account = _G[ADDON .. "DB"]
+	ns.db = {}
 	for key, value in pairs(ns.DEFAULTS) do ns.db[key] = value end
 	ns.InitSettings()
 	ns.InitBuffs()
@@ -388,6 +389,52 @@ describe("Buff Next macro", function()
 		assert.are.equal("/wave", world.macros[1].body)
 		assert.are.equal("/dance", world.macros[121].body)
 		assert.are.equal("/click BuffulatorBuffNext", world.macros[122].body)
+	end)
+end)
+
+-- Options were saved for the account, so an emote picked on one character changed every character's thanks.
+describe("Saved options", function()
+	local function loadSaved(account, character)
+		reset()
+		local loaded
+		EventUtil.ContinueOnAddOnLoaded = function(name, callback)
+			if name == ADDON then loaded = callback end
+		end
+		_G[ADDON .. "DB"], _G[ADDON .. "CharDB"] = account, character
+		ns = load()
+		-- A character the game has no saved table for yet reads as nil, not a stand-in.
+		client.unset[ADDON .. "CharDB"] = character == nil or nil
+		loaded()
+		client.unset[ADDON .. "CharDB"] = nil
+		return ns
+	end
+	local function oldAccount()
+		return { schema = 4, emoteNOD = true, emoteTHANK = false, thankInParty = true, buffTHORNS = false,
+			pvpAsked = true }
+	end
+
+	for _, case in ipairs({ { what = "the first character" }, { what = "a later character", later = true } }) do
+		it("starts " .. case.what .. " from the account's options", function()
+			local account = oldAccount()
+			if case.later then
+				loadSaved(account, nil)
+			end
+			loadSaved(account, nil)
+			assert.is_true(ns.db.emoteNOD)
+			assert.is_false(ns.db.emoteTHANK)
+			assert.is_true(ns.db.thankInParty)
+			assert.is_false(ns.db.buffTHORNS)
+			assert.are.equal("quick", ns.db.thankDelay)
+			assert.is_nil(account.emoteNOD)
+			assert.is_true(account.pvpAsked)
+		end)
+	end
+
+	it("keeps a character's own options apart from the account's", function()
+		local account = oldAccount()
+		loadSaved(account, { schema = 5, emoteNOD = false, emoteWAVE = true })
+		assert.is_false(ns.db.emoteNOD)
+		assert.is_true(ns.db.emoteWAVE)
 	end)
 end)
 

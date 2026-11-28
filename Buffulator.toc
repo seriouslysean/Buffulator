@@ -7,6 +7,7 @@
 ## X-License: GPL-3.0
 ## X-Website: https://github.com/seriouslysean/Buffulator
 ## SavedVariables: BuffulatorDB
+## SavedVariablesPerCharacter: BuffulatorCharDB
 ## IconTexture: Interface\Icons\Spell_Holy_WordFortitude
 
 Libs\LibStub\LibStub.lua

@@ -474,7 +474,7 @@ end
 -- the game's Yes/No dialog: opened from addon code it sets the controller's bindings tainted, which can
 -- break Interact (Blizzard_StaticPopup/StaticPopupGamepad.lua). A player who set it on the options page is never told.
 local function WarnFlag(need)
-	if ns.toolkit:SayOnce(ns.module, ns.db, "pvpAsked", ns.voice.flagged, need.name) then
+	if ns.toolkit:SayOnce(ns.module, ns.account, "pvpAsked", ns.voice.flagged, need.name) then
 		ns.toolkit:Trace(ns.module, "pvp warned", "name", need.name)
 	end
 end
@@ -505,7 +505,7 @@ local function Refresh()
 	else
 		need = ns.NextNeed()
 		why = "nobody_needs"
-		if not PlatesShown() and ns.toolkit:SayOnce(ns.module, ns.db, "plateSettingsTold", ns.voice.plates) then
+		if not PlatesShown() and ns.toolkit:SayOnce(ns.module, ns.account, "plateSettingsTold", ns.voice.plates) then
 			ns.toolkit:Trace(ns.module, "plates told")
 		end
 	end

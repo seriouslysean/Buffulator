@@ -82,7 +82,7 @@ end
 
 -- Any change here is the player's answer, so the first-time chat line is never said (Buffs.lua).
 function ns.FlaggedChanged()
-	ns.db.pvpAsked = true
+	ns.account.pvpAsked = true
 	ns.RequestRefresh()
 end
 
@@ -107,8 +107,8 @@ function ns.InitSettings()
 	local toolkit = ns.toolkit
 	local module = toolkit:RegisterModule(addonName)
 	-- The PvP line's flag is also set by the checkbox, so it is listed for the working build's reset before any line is said.
-	toolkit:RememberOnce(ns.module, ns.db, "pvpAsked")
-	toolkit:RememberOnce(ns.module, ns.db, "plateSettingsTold")
+	toolkit:RememberOnce(ns.module, ns.account, "pvpAsked")
+	toolkit:RememberOnce(ns.module, ns.account, "plateSettingsTold")
 	ns.settings = toolkit:BuildOptions(module, ns.db, {
 		{ heading = L["Buffs"], place = "features", rows = Logged(BuffSectionRows()) },
 		-- The switch, then its children, then its choice (kit docs/options.md, "Order and grouping").

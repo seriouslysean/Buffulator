@@ -12,7 +12,13 @@ ns.module = toolkit:NewModule(addonName, "WARLOCK")
 ns.module.short = "buff" -- the build line's name; the title's capitals alone would be "b"
 
 -- Saved data upgrades, one function per step, in order (toolkit docs/standards.md, "Data").
-local SCHEMA = 4
+local SCHEMA = 5
+
+-- An option of the page: the defaults' keys and one checkbox per buff and per emote (Settings.lua).
+local function IsOption(key)
+	return ns.DEFAULTS[key] ~= nil or key:find("^buff%u") ~= nil or key:find("^emote%u") ~= nil
+end
+
 local MIGRATIONS = {
 	-- Thanks became opt-in and the one emote became a set: earlier builds saved the old defaults.
 	function(db)
@@ -37,12 +43,32 @@ local MIGRATIONS = {
 	function(db)
 		db.thank = nil
 	end,
+	-- Options moved to each character, as characters thank and buff differently; the account's options become
+	-- the start for every character's first load.
+	function(db)
+		db.newCharacter = db.newCharacter or {}
+		for key, value in pairs(db) do
+			if type(key) == "string" and IsOption(key) then
+				db.newCharacter[key] = value
+			end
+		end
+		for key in pairs(db.newCharacter) do
+			db[key] = nil
+		end
+	end,
 }
 
 -- Saved data is read here only, once the game has loaded it; option defaults live with the options.
 EventUtil.ContinueOnAddOnLoaded(addonName, function()
-	ns.db = toolkit:LoadSaved(ns.module, addonName .. "DB", { schema = SCHEMA, migrations = MIGRATIONS,
-		defaults = ns.DEFAULTS })
+	local firstLoad = _G[addonName .. "CharDB"] == nil
+	-- ns.account keeps what is said once per account and the working log; ns.db is this character's options.
+	ns.account, ns.db = toolkit:LoadSaved(ns.module, addonName .. "DB", { schema = SCHEMA, migrations = MIGRATIONS,
+		defaults = {}, character = addonName .. "CharDB", characterDefaults = ns.DEFAULTS })
+	if firstLoad then
+		for key, value in pairs(ns.account.newCharacter or {}) do
+			ns.db[key] = value
+		end
+	end
 	ns.InitSettings()
 end)
 
