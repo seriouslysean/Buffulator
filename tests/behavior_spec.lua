@@ -255,10 +255,18 @@ describe("Buff Next macro", function()
 		assert.is_truthy(world.lineFrame.name.text:find("Near", 1, true))
 	end)
 
-	-- A range check the game could not make (nil) was read as a hidden answer and the player skipped.
-	it("offers a player whose range the game could not check", function()
-		world.units.nameplate1 = { guid = "Player-1-0003", name = "Near", level = 40, auras = {}, unchecked = true }
+	-- A group member too far away to see has no range answer (nil); read as in reach, they were offered.
+	it("passes over a group member whose range the game could not check", function()
+		world.units.party1 = { guid = "Player-1-0002", name = "Faraway", level = 40, party = true, auras = {}, unchecked = true }
+		world.units.nameplate1 = { guid = "Player-1-0003", name = "Near", level = 40, auras = {} }
 		assert.are.equal(HEAD .. "/targetexact Near\n/cast [help,nodead] Mark of the Wild(Rank 3)\n/cleartarget", macro())
+	end)
+
+	-- You need no range answer: a nil for yourself must not hide your own missing buff.
+	it("offers you a buff whatever the range check says about you", function()
+		world.units.player.auras = { 1075 }
+		world.units.player.unchecked = true
+		assert.is_truthy(macro():find("Mark of the Wild", 1, true))
 	end)
 
 	-- The line used class colors even with Blizzard's Use Class Color for Names off.

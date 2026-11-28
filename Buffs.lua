@@ -265,13 +265,14 @@ local function NeedFor(unit, guid)
 	if not pick then
 		return nil, "has_buffs"
 	end
-	-- Nil means the game could not check (Blizzard's API docs), not out of range, so the cast is tried.
-	local inRange = C_Spell.IsSpellInRange(pickSpell, unit)
-	if inRange ~= nil and not Readable(inRange) then
-		return nil, "secret_range"
-	end
-	if inRange == false then
+	-- Nil means the game could not check (Blizzard's API docs), as for a group member too far away to see, so only
+	-- you count as in reach without an answer.
+	local inRange = unit == "player" or C_Spell.IsSpellInRange(pickSpell, unit)
+	if inRange == nil or inRange == false then
 		return nil, "out_of_range"
+	end
+	if not Readable(inRange) then
+		return nil, "secret_range"
 	end
 	local name = Direct(unit) and GetUnitName(unit, true) or FullName(unit)
 	if not Readable(name) then
