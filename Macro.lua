@@ -77,5 +77,5 @@ function ns.MakeMacro()
 	end
 	wantedIcon, held = nil, nil
 	ns.RequestRefresh()
-	ns.toolkit:Print(L["Buff Next is in your character macros. Put it on any action bar."])
+	ns.toolkit:Print(L["Buff Next macro made. Drag it to a bar from Macros."])
 end
