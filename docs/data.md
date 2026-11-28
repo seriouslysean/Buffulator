@@ -9,4 +9,4 @@
 
 The level each rank is learned at is read in game with `C_Spell.GetSpellLevelLearned`, not shipped.
 
-Rank rule: a buff lands on a player at most 10 levels below the level its rank is learned at. Mark of the Wild ranks are learned at 1, 10, 20, 30, 40, 50, 60 (build 1.60.1.71139), so a level 29 druid's rank 3 needs a target of level 10 or more, which matches what the owner saw in game.
+Rank rule: a buff lands on a player at most 10 levels below the level its rank is learned at. Mark of the Wild ranks are learned at 1, 10, 20, 30, 40, 50, 60 (build 1.60.1.71139), so a level 29 druid's rank 3 needs a target of level 10 or more, which matches what was seen in game.

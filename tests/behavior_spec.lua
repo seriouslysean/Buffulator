@@ -197,7 +197,7 @@ local function start()
 end
 
 -- The macro's text once the world has changed, as the player's next press would cast it. No plate event is
--- fired: a plate already up at login sends none, and the scan missed everyone around you (owner, 2026-11-27).
+-- fired: a plate already up at login sends none, and the scan missed everyone around you.
 local function macro()
 	ns.RequestRefresh()
 	return _G.BuffulatorBuffNext:GetAttribute("macrotext") or "none"
@@ -227,7 +227,7 @@ describe("Buff Next macro", function()
 		start()
 	end)
 
-	-- Owner's report: max-rank Mark of the Wild fails on players under level 10.
+	-- Max-rank Mark of the Wild fails on players under level 10.
 	it("buffs a level 9 player outside the group at the rank they can take", function()
 		world.units.nameplate1 = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }
 		assert.are.equal(HEAD .. "/targetexact Lowbie\n/cast [help,nodead] Mark of the Wild(Rank 2)\n/cleartarget", macro())
@@ -261,7 +261,7 @@ describe("Buff Next macro", function()
 		end)
 	end
 
-	-- Owner, 2026-11-27: with friendly nameplates on, nobody showed until moused over; a nameplate player's
+	-- With friendly nameplates on, nobody showed until moused over; a nameplate player's
 	-- GUID can read as secret while their name and buffs read.
 	it("buffs a nameplate player whose GUID the game hides", function()
 		local SECRET = {}
@@ -273,7 +273,7 @@ describe("Buff Next macro", function()
 		assert.are.equal(HEAD .. "/targetexact Hidden\n/cast [help,nodead] Mark of the Wild(Rank 3)\n/cleartarget", text)
 	end)
 
-	-- Fable and Grok review: a hidden raid answer was tested as true (the game raises an error there instead).
+	-- A hidden raid answer was tested as true (the game raises an error there instead).
 	it("treats a player whose raid membership the game hides as outside your group", function()
 		local SECRET = {}
 		local baseSecret, baseInRaid = issecretvalue, UnitInRaid
@@ -285,13 +285,13 @@ describe("Buff Next macro", function()
 		assert.are.equal(HEAD .. "/targetexact Unsure\n/cast [help,nodead] Mark of the Wild(Rank 3)\n/cleartarget", text)
 	end)
 
-	-- Owner, 2026-11-27: "As a cat I would self buff myself with thorns though".
+	-- A druid in cat form still buffs themself with Thorns.
 	it("offers Thorns to yourself", function()
 		world.units.player.auras = { MARK_3 }
 		assert.is_truthy(macro():find("Thorns", 1, true))
 	end)
 
-	-- Owner, 2026-11-27: not everyone needs both of a druid's buffs, so each buff can be turned off.
+	-- Not everyone needs both of a druid's buffs, so each buff can be turned off.
 	it("offers no buff the player turned off", function()
 		world.units.nameplate1 = { guid = "Player-1-0003", name = "Bare", level = 40, auras = {} }
 		ns.settings.buffMARK_OF_THE_WILD:SetValue(false)
@@ -361,7 +361,7 @@ describe("Scan with the working log on", function()
 	end
 end)
 
--- Owner, 2026-11-27: "It let me buff one, and then never switched". A press that cast nothing left the same
+-- After one buff the line never switched: a press that cast nothing left the same
 -- player first, so every later press failed on them and nobody behind them was offered.
 describe("A press that does not cast", function()
 	local FIRST = HEAD .. "/targetexact First\n/cast [help,nodead] Mark of the Wild(Rank 3)\n/cleartarget"
@@ -404,7 +404,7 @@ describe("A press that does not cast", function()
 		end)
 	end
 
-	-- Astra review: the hold ended with nothing asking the line to look again, so it stayed on the next player.
+	-- The hold ended with nothing asking the line to look again, so it stayed on the next player.
 	it("offers the held player again after 15 seconds on its own", function()
 		press()
 		cast("UNIT_SPELLCAST_FAILED")
@@ -414,7 +414,7 @@ describe("A press that does not cast", function()
 		assert.are.equal(FIRST, line())
 	end)
 
-	-- Astra review: each press replaced the last, so pressing faster than the wait never held anyone back.
+	-- Each press replaced the last, so pressing faster than the wait never held anyone back.
 	it("holds a player back when presses come faster than the wait", function()
 		for _ = 1, 3 do
 			press()
@@ -423,7 +423,7 @@ describe("A press that does not cast", function()
 		assert.are.equal(SECOND, line())
 	end)
 
-	-- Astra review: the same spell cast by hand on someone else settled the press that missed.
+	-- The same spell cast by hand on someone else settled the press that missed.
 	it("is not settled by the same spell cast on another player", function()
 		press()
 		cast("UNIT_SPELLCAST_SUCCEEDED", "Someone Else")
@@ -431,7 +431,7 @@ describe("A press that does not cast", function()
 		assert.are.equal(SECOND, line())
 	end)
 
-	-- Astra review: a player held by name was offered again once their GUID could be read.
+	-- A player held by name was offered again once their GUID could be read.
 	it("keeps holding a player whose GUID turns readable", function()
 		local SECRET = {}
 		local baseSecret = issecretvalue
@@ -447,7 +447,7 @@ describe("A press that does not cast", function()
 	end)
 end)
 
--- Owner, 2026-11-27: "2 min, batch at 5": a buff running out is offered to you and your group in its last
+-- A buff running out is offered to you and your group in its last
 -- 2 minutes, 5 while you are already buffing; strangers only once it is gone; a weaker rank is upgraded.
 describe("Rebuff", function()
 	local HOUR = 3600
@@ -485,7 +485,7 @@ describe("Rebuff", function()
 		end)
 	end
 
-	-- Astra review: a group member's top-up came before another member who had nothing.
+	-- A group member's top-up came before another member who had nothing.
 	it("offers a member with no buff before another member's top-up", function()
 		party(wearing(60))
 		world.units.party2 = { guid = "Player-1-0004", name = "Bare", level = 40, party = true, auras = {} }
@@ -524,7 +524,7 @@ describe("PvP-flagged strangers", function()
 	end)
 	local BUFF_FLAGGED = HEAD .. "/targetexact Flagged\n/cast [help,nodead] Mark of the Wild(Rank 3)\n/cleartarget"
 
-	-- Owner, 2026-11-27: buffing is allowed by default, and the first time it would flag you a chat line says so once.
+	-- Buffing is allowed by default, and the first time it would flag you a chat line says so once.
 	local WARNING = "Caution! Buffing Flagged will flag you for PvP!"
 	local function warnings()
 		local n = 0
@@ -552,7 +552,7 @@ describe("PvP-flagged strangers", function()
 	end)
 end)
 
--- Owner, 2026-11-27: nobody outside the group showed, with Friendly Player Nameplates off and nothing said why.
+-- Nobody outside the group showed, with Friendly Player Nameplates off and nothing said why.
 describe("Friendly nameplates line", function()
 	local LINE = "Scanner range limited to your group and target!"
 	local function told()
