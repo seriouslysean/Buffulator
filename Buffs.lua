@@ -26,15 +26,28 @@ local PLAYER_BANK = Enum.SpellBookSpellBank.Player
 -- (Blizzard_FrameXMLUtil/Camelot/NameUtil.lua, GetUnmodifiedUnitFullName).
 local FullName = NameUtil.GetUnmodifiedUnitFullName
 
--- Any rank of a buff, or of the group buff that covers it, counts as having it: spell ID -> buff.
-local coveredBy = {}
+-- Any rank of a buff, or of the group buff that covers it, counts as having it: spell ID -> buff. A single
+-- rank's number is kept so a weaker one can be upgraded; a group version is never cast over.
+local coveredBy, rankOf = {}, {}
+local GROUP = math.huge
 for _, buff in ipairs(BUFFS) do
 	buff.ranks = ns.RANKS[buff.key]
-	for _, list in ipairs({ buff.ranks, ns.GROUP_RANKS[buff.key] }) do
-		for _, spellID in ipairs(list) do
-			coveredBy[spellID] = buff
-		end
+	for index, spellID in ipairs(buff.ranks) do
+		coveredBy[spellID], rankOf[spellID] = buff, index
 	end
+	for _, spellID in ipairs(ns.GROUP_RANKS[buff.key]) do
+		coveredBy[spellID], rankOf[spellID] = buff, GROUP
+	end
+end
+
+-- You and your group are offered a buff again in its last 2 minutes, or 5 while you are already buffing, so
+-- top-ups come in one run; strangers only once it is gone. Late and few prompts work best (kit decision 0080).
+local REBUFF_LEAD = 120
+local RUN_LEAD = 300
+local RUN_SECONDS = 30
+local lastCastAt
+local function Lead()
+	return lastCastAt and GetTime() - lastCastAt < RUN_SECONDS and RUN_LEAD or REBUFF_LEAD
 end
 
 -- Players who put a buff on you lately: GUID -> { name, at, spellID }. Thanks.lua fills it.
@@ -85,11 +98,18 @@ local function RankFor(ranks, level)
 	return best
 end
 
--- One pass over a unit's buffs: which of ours it has, or nil when the client hides any of them, since a
--- hidden one may be yours.
-local has = {}
+-- One pass over a unit's buffs: which of ours it wears, each as its strongest rank (GROUP for a group version)
+-- and when it runs out (nil when it never does or the time is hidden, which counts as plenty left), or nil when
+-- the client hides any of them, since a hidden one may be yours. The tables are reused each scan.
+local has, pool = {}, {}
+-- How many of our buffs in the last scan had their time left hidden, for the working log: if the client hides
+-- it, no top-up is ever offered (counted as plenty left), and the log is how that shows.
+local timeHidden = 0
 local function ReadBuffs(unit)
-	wipe(has)
+	for buff, worn in pairs(has) do
+		pool[#pool + 1] = worn
+		has[buff] = nil
+	end
 	for index = 1, MAX_BUFFS do
 		local aura = C_UnitAuras.GetBuffDataByIndex(unit, index)
 		if aura == nil then
@@ -100,10 +120,64 @@ local function ReadBuffs(unit)
 		end
 		local buff = coveredBy[aura.spellId]
 		if buff then
-			has[buff] = true
+			local worn = has[buff]
+			if not worn then
+				worn = table.remove(pool) or {}
+				worn.rank, worn.expires, worn.duration = 0, nil, nil
+				has[buff] = worn
+			end
+			worn.rank = math.max(worn.rank, rankOf[aura.spellId])
+			local expires, duration = aura.expirationTime, aura.duration
+			if Readable(expires) and Readable(duration) and duration > 0 and expires > 0 then
+				-- The one that lasts longest decides, so a fresh buff over an old one is not offered again.
+				if worn.expires == nil or expires > worn.expires then
+					worn.expires, worn.duration = expires, duration
+				end
+			elseif worn.expires ~= nil or worn.duration == nil then
+				worn.expires, worn.duration = nil, 0
+				if not (Readable(expires) and Readable(duration)) then
+					timeHidden = timeHidden + 1
+				end
+			end
 		end
 	end
 	return has
+end
+
+-- The soonest a worn buff of you or your group enters its window: nothing else changes then, so a refresh is
+-- asked for at that time (one timer, the earliest).
+local windowTimer, windowAt
+local function WatchWindow(at)
+	if windowAt and windowAt <= at and windowAt > GetTime() then
+		return
+	end
+	if windowTimer then
+		windowTimer:Cancel()
+	end
+	windowAt = at
+	windowTimer = C_Timer.NewTimer(math.max(at - GetTime(), 0), function()
+		windowTimer, windowAt = nil, nil
+		ns.RequestRefresh()
+	end)
+end
+
+-- Why this unit should get this buff from you now: "missing", "upgrade" (a weaker single rank than the one you
+-- would cast) or "expiring" (you or your group, in its window); nil when not.
+local function Wants(worn, myRank, close)
+	if not worn then
+		return "missing"
+	end
+	if worn.rank ~= GROUP and myRank > worn.rank then
+		return "upgrade"
+	end
+	if close and worn.expires and worn.rank ~= GROUP and myRank >= worn.rank then
+		local opens = worn.expires - Lead()
+		if GetTime() >= opens then
+			return "expiring"
+		end
+		WatchWindow(opens)
+	end
+	return nil
 end
 
 -- Whether the unit is in your party or raid. The raid answer is hidden when the game restricts who a unit is
@@ -169,27 +243,35 @@ local function NeedFor(unit, guid)
 	if not Readable(level) then
 		return nil, "secret_level"
 	end
+	local close = unit == "player" or InGroup(unit)
+	-- A missing buff comes before a top-up on the same player.
+	local pick, pickSpell, pickWhy
 	for _, entry in ipairs(known) do
 		local buff = entry.buff
-		if not wearing[buff] and Allowed(buff, unit) then
-			local spellID = RankFor(entry.ranks, level)
-			local inRange = spellID and C_Spell.IsSpellInRange(spellID, unit)
-			if spellID and not Readable(inRange) then
-				return nil, "secret_range"
-			end
-			if spellID and inRange == false then
-				return nil, "out_of_range"
-			end
-			if spellID then
-				local name = Direct(unit) and GetUnitName(unit, true) or FullName(unit)
-				if not Readable(name) then
-					return nil, "secret_name"
-				end
-				return { unit = unit, guid = guid, name = name, buff = buff, spellID = spellID, flagsYou = flagsYou }
-			end
+		local spellID = Allowed(buff, unit) and RankFor(entry.ranks, level)
+		local why = spellID and Wants(wearing[buff], rankOf[spellID], close)
+		if why and (not pick or (why == "missing" and pickWhy ~= "missing")) then
+			pick, pickSpell, pickWhy = buff, spellID, why
 		end
 	end
-	return nil, "has_buffs"
+	if not pick then
+		return nil, "has_buffs"
+	end
+	local inRange = C_Spell.IsSpellInRange(pickSpell, unit)
+	if not Readable(inRange) then
+		return nil, "secret_range"
+	end
+	if inRange == false then
+		return nil, "out_of_range"
+	end
+	local name = Direct(unit) and GetUnitName(unit, true) or FullName(unit)
+	if not Readable(name) then
+		return nil, "secret_name"
+	end
+	local worn = wearing[pick]
+	local left = worn and worn.expires and math.floor(worn.expires - GetTime())
+	return { unit = unit, guid = guid, name = name, buff = pick, spellID = pickSpell, flagsYou = flagsYou, why = pickWhy,
+		left = left }
 end
 
 -- The nameplate tokens the game hands out (nameplate1 to nameplate40, UnitTokenRestrictedForAddOns in
@@ -239,7 +321,8 @@ local function TraceScan(counts)
 		reasons[#reasons + 1] = reason
 	end
 	table.sort(reasons)
-	local fields = { "units", counts.units, "friendly", counts.friendly, "plates", counts.plates, "needs", counts.needs }
+	local fields = { "units", counts.units, "friendly", counts.friendly, "plates", counts.plates, "needs", counts.needs,
+		"time_hidden", timeHidden }
 	for _, reason in ipairs(reasons) do
 		fields[#fields + 1] = reason
 		fields[#fields + 1] = skipped[reason]
@@ -264,6 +347,7 @@ function ns.NextNeed()
 	local counts = logging and { units = 0, friendly = 0, plates = 0, needs = 0 }
 	wipe(seen)
 	wipe(skipped)
+	timeHidden = 0
 	for key, untilTime in pairs(held) do
 		if untilTime <= now then
 			held[key] = nil
@@ -359,7 +443,7 @@ local function TraceNext(need, why)
 		end
 		tracedUnit, tracedSpell, tracedGUID, tracedWhy = need.unit, need.spellID, need.guid, nil
 		ns.toolkit:Trace(ns.module, "next buff", "name", need.name, "buff", need.buff.key, "spell", need.spellID,
-			"unit", need.unit, "buffed_you", need.buffedYou == true)
+			"unit", need.unit, "why", need.why, "left_s", need.left, "buffed_you", need.buffedYou == true)
 	elseif why ~= tracedWhy then
 		tracedUnit, tracedSpell, tracedGUID, tracedWhy = nil, nil, nil, why
 		ns.toolkit:Trace(ns.module, "next buff", "none", true, "reason", why)
@@ -409,6 +493,13 @@ local function Refresh()
 		if not PlatesShown() and ns.toolkit:SayOnce(ns.module, ns.db, "plateSettingsTold", ns.voice.plates) then
 			ns.toolkit:Trace(ns.module, "plates told")
 		end
+	end
+	-- When the line began to name this player and buff, so the working log can tell how long a prompt waited
+	-- for its press: the data for tuning the rebuff lead.
+	if need and current and need.key == current.key and need.spellID == current.spellID then
+		need.shownAt = current.shownAt
+	elseif need then
+		need.shownAt = GetTime()
 	end
 	current = need
 	if need and need.flagsYou then
@@ -466,6 +557,10 @@ local function CastEnded(failed)
 			Hold("failed")
 		else
 			pressed = nil
+			lastCastAt = GetTime()
+			-- The run's wider window opens now, and closes RUN_SECONDS later with nothing else changing.
+			ns.RequestRefresh()
+			C_Timer.After(RUN_SECONDS, ns.RequestRefresh)
 		end
 	end
 end

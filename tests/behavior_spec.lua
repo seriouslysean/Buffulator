@@ -55,8 +55,8 @@ UnitInRaid = function() return nil end
 UnitGroupRolesAssigned = function(unit) return U(unit) and U(unit).role or "NONE" end
 IsInGroup = function() return world.units.party1 ~= nil end
 IsInRaid = function() return world.raid end
-GetNumSubgroupMembers = function() return world.units.party1 and 1 or 0 end
-GetNumGroupMembers = function() return world.units.party1 and 2 or 0 end
+GetNumSubgroupMembers = function() return (world.units.party1 and 1 or 0) + (world.units.party2 and 1 or 0) end
+GetNumGroupMembers = function() return GetNumSubgroupMembers() + (world.units.party1 and 1 or 0) end
 InCombatLockdown = function() return world.combat end
 UnitIsAFK = function() return world.afk == true end
 IsStealthed = function() return world.stealthed == true end
@@ -107,9 +107,11 @@ C_Spell = {
 }
 C_UnitAuras = {
 	GetBuffDataByIndex = function(unit, index)
-		local spellId = U(unit) and U(unit).auras[index]
-		if spellId == nil then return nil end
-		return { spellId = spellId }
+		local aura = U(unit) and U(unit).auras[index]
+		if aura == nil then return nil end
+		-- A plain spell ID is a buff with no time shown; { id, expires = time, duration = seconds } runs out.
+		if type(aura) ~= "table" then return { spellId = aura } end
+		return { spellId = aura[1], duration = aura.duration, expirationTime = aura.expires }
 	end,
 	GetAuraCasterGUID = function(_, auraInstanceID) return world.casters[auraInstanceID] end,
 }
@@ -400,6 +402,67 @@ describe("A press that does not cast", function()
 		assert.are.equal(SECOND, macro())
 		later(16)
 		assert.are.equal(FIRST, macro())
+	end)
+end)
+
+-- Owner, 2026-11-27: "2 min, batch at 5": a buff running out is offered to you and your group in its last
+-- 2 minutes, 5 while you are already buffing; strangers only once it is gone; a weaker rank is upgraded.
+describe("Rebuff", function()
+	local HOUR = 3600
+	local function wearing(left, spell, duration)
+		return { spell or MARK_3, expires = world.now + left, duration = duration or HOUR }
+	end
+	local function party(aura)
+		world.units.party1 = { guid = "Player-1-0002", name = "Pal", level = 40, party = true, auras = { aura } }
+	end
+	local function stranger(aura)
+		world.units.nameplate1 = { guid = "Player-1-0003", name = "Passer", level = 40, auras = { aura } }
+	end
+	local PAL = HEAD .. "/cast [@party1] Mark of the Wild(Rank 3)"
+	local PASSER = HEAD .. "/targetexact Passer\n/cast [help,nodead] Mark of the Wild(Rank 3)\n/cleartarget"
+	before_each(function()
+		reset()
+		world.units.player = { guid = "Player-1-0001", name = "Me", level = 40, auras = { MARK_3, 1075 } }
+		start()
+	end)
+
+	for _, case in ipairs({
+		{ what = "a group member with 119 s left", setup = function() party(wearing(119)) end, macro = PAL },
+		{ what = "a group member with 121 s left", setup = function() party(wearing(121)) end, macro = "none" },
+		{ what = "a group member wearing the group version", setup = function() party(wearing(30, GIFT)) end,
+			macro = "none" },
+		{ what = "a group member whose time left is hidden", setup = function() party(MARK_3) end, macro = "none" },
+		{ what = "a stranger with 30 s left", setup = function() stranger(wearing(30)) end, macro = "none" },
+		{ what = "a stranger wearing a weaker rank", setup = function() stranger(wearing(HOUR, MARK)) end,
+			macro = PASSER },
+		{ what = "a stranger wearing no buff", setup = function() stranger(nil) end, macro = PASSER },
+	}) do
+		it("gives " .. (case.macro == "none" and "nothing to " or "a cast to ") .. case.what, function()
+			case.setup()
+			assert.are.equal(case.macro, macro())
+		end)
+	end
+
+	-- Nothing else changes as a buff ages, so the line must come on by itself when the window opens.
+	it("offers a group member's buff when its last 2 minutes begin", function()
+		party(wearing(125))
+		assert.are.equal("none", macro())
+		later(6)
+		-- Read without asking for a refresh: only the window's own timer can have set it.
+		assert.are.equal(PAL, _G.BuffulatorBuffNext:GetAttribute("macrotext"))
+	end)
+
+	it("offers buffs ending within 5 minutes right after a Buff Next cast", function()
+		world.units.party2 = { guid = "Player-1-0004", name = "Bare", level = 40, party = true, auras = {} }
+		party(wearing(240))
+		assert.are.equal(HEAD .. "/cast [@party2] Mark of the Wild(Rank 3)", macro())
+		local button = _G.BuffulatorBuffNext
+		button.scripts.OnClick(button, "LeftButton", false)
+		client.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-1", MARK_3)
+		world.units.party2.auras = { wearing(HOUR) }
+		assert.are.equal(PAL, macro())
+		later(31)
+		assert.are.equal("none", macro())
 	end)
 end)
 

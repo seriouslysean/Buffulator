@@ -64,7 +64,8 @@ local function TracePress()
 	pressedAt = GetTime()
 	local need = ns.CurrentNeed()
 	ns.toolkit:Trace(ns.module, "press", "name", need and need.name, "buff", need and need.buff.key,
-		"spell", need and need.spellID, "unit", need and need.unit)
+		"spell", need and need.spellID, "unit", need and need.unit, "why", need and need.why,
+		"shown_s", need and need.shownAt and math.floor(GetTime() - need.shownAt))
 end
 
 local function TraceCast(result)
