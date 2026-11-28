@@ -599,6 +599,11 @@ local function CastSent(unit, target, castGUID, spellID)
 			return
 		end
 	end
+	-- The Buff Next macro on a bar casts without a press of the button, so its cast on the named player is a press.
+	if current and current.key and spellID == current.spellID and targetName and targetName == Bare(current.name) then
+		presses[#presses + 1] = { key = current.key, guid = current.guid, scanName = current.scanName,
+			name = current.name, spellID = spellID, castGUID = castGUID }
+	end
 end
 
 local function CastEnded(failed)

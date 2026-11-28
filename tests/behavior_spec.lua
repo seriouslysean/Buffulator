@@ -355,13 +355,42 @@ describe("Buff Next macro", function()
 		assert.are.equal("none", macro())
 	end)
 
-	-- Edited by hand with its /click line kept, the macro held the player's text until the next player needed a buff.
-	it("writes the macro again after the player edits it", function()
+	-- The bar macro held "/click BuffulatorBuffNext", and a macro cannot click a button that runs macro text, so a
+	-- press from a bar cast nothing.
+	it("puts the cast itself in the bar macro, and an idle text when nobody needs a buff", function()
+		world.units.nameplate1 = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }
+		local text = macro()
+		assert.are.equal(text, world.macros[121].body)
+		world.units.nameplate1 = nil
+		macro()
+		assert.are.equal(HEAD:gsub("\n$", ""), world.macros[121].body)
+	end)
+
+	-- The same buff for the next player keeps the icon, and only a changed icon rewrote the macro.
+	it("rewrites the bar macro for the next player who needs the same buff", function()
 		world.units.nameplate1 = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }
 		macro()
-		world.macros[121].body = "/dance\n/click BuffulatorBuffNext"
+		world.units.nameplate1 = { guid = "Player-1-0010", name = "Other", level = 9, auras = {} }
+		local text = macro()
+		assert.are.equal(text, world.macros[121].body)
+	end)
+
+	-- A macro made by an earlier build held the /click line; it is taken over, not left casting nothing.
+	it("takes over a Buff Next macro made by an earlier build", function()
+		world.macros[121] = { name = "Buff Next", body = "/click BuffulatorBuffNext" }
+		world.units.nameplate1 = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }
+		local text = macro()
+		assert.are.equal(text, world.macros[121].body)
+	end)
+
+	-- Edited by hand with its mark line kept, the macro held the player's text until the next player needed a buff.
+	it("writes the macro again after the player edits it", function()
+		world.units.nameplate1 = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }
+		local text = macro()
+		world.macros[121].body = "/dance\n/stopmacro [combat]"
 		client.Fire("UPDATE_MACROS")
-		assert.are.equal("/click BuffulatorBuffNext", world.macros[121].body)
+		later(0)
+		assert.are.equal(text, world.macros[121].body)
 	end)
 
 	-- EditMacro fires UPDATE_MACROS inside the call; its handler edited again before the guard was set, until a C stack overflow.
@@ -388,7 +417,7 @@ describe("Buff Next macro", function()
 		client.Fire("UPDATE_MACROS")
 		assert.are.equal("/wave", world.macros[1].body)
 		assert.are.equal("/dance", world.macros[121].body)
-		assert.are.equal("/click BuffulatorBuffNext", world.macros[122].body)
+		assert.are.equal(HEAD:gsub("\n$", ""), world.macros[122].body)
 	end)
 end)
 
@@ -500,6 +529,12 @@ describe("A press that does not cast", function()
 			assert.are.equal(case.after, macro())
 		end)
 	end
+
+	-- The bar macro casts without pressing the button, so a cast it sent that failed held no one back.
+	it("holds a player back when the bar macro's cast on them fails", function()
+		cast("UNIT_SPELLCAST_FAILED")
+		assert.are.equal(SECOND, macro())
+	end)
 
 	-- The hold ended with nothing asking the line to look again, so it stayed on the next player.
 	it("offers the held player again after 15 seconds on its own", function()
