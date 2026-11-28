@@ -43,4 +43,5 @@ L["Gives %s first to players it suits."] = true
 L["Blessings"] = true
 L["Offers one of your blessings to each player."] = true
 L["Primary Blessing"] = true
-L["Choose the blessing to give first. Players it does not suit get the next best for their class."] = true
+L["Choose the blessing to give first."] = true
+L["Players it does not suit get the next best for their class."] = true

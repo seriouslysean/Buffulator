@@ -64,7 +64,8 @@ local function BlessingRows(rows)
 		tooltip = L["Offers one of your blessings to each player."], onChange = function() ns.RequestRefresh() end }
 	rows[#rows + 1] = { kind = "choice", key = "primaryBlessing", label = L["Primary Blessing"],
 		default = DEFAULTS.primaryBlessing, values = values,
-		tooltip = L["Choose the blessing to give first. Players it does not suit get the next best for their class."],
+		tooltip = L["Choose the blessing to give first."],
+		note = L["Players it does not suit get the next best for their class."],
 		onChange = function() ns.RequestRefresh() end }
 end
 
