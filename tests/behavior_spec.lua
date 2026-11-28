@@ -48,7 +48,7 @@ UnitIsConnected = function() return true end
 UnitLevel = function(unit) return U(unit) and U(unit).level or 0 end
 UnitGUID = function(unit) return U(unit) and U(unit).guid end
 GetUnitName = function(unit) return U(unit) and U(unit).name end
-UnitClass = function() return "Druid", "DRUID" end
+UnitClass = function(unit) local class = U(unit) and U(unit).class or "DRUID" return class, class end
 UnitIsUnit = function(a, b) return same(a, b) end
 UnitInParty = function(unit) return U(unit) and U(unit).party or false end
 UnitInRaid = function() return nil end
@@ -270,6 +270,22 @@ describe("Buff Next macro", function()
 		world.units.player.unchecked = true
 		assert.is_truthy(macro():find("Mark of the Wild", 1, true))
 	end)
+
+	-- Arcane Intellect went to warriors and rogues, who have no mana for it to help.
+	for _, case in ipairs({ { class = "WARRIOR", offered = false }, { class = "ROGUE", offered = false },
+		{ class = "HUNTER", offered = true } }) do
+		it((case.offered and "offers" or "does not offer") .. " Arcane Intellect to a " .. case.class:lower(), function()
+			KNOWN[1459], LEARNED[1459], SUBTEXT[1459], NAMES[1459] = true, 1, "Rank 1", "Arcane Intellect"
+			world.units.player.auras = { MARK_3, 1075, 1459 }
+			world.units.nameplate1 = { guid = "Player-1-0003", name = "Near", level = 20, auras = { MARK_3 },
+				class = case.class }
+			client.Fire("SPELLS_CHANGED")
+			local text = macro()
+			KNOWN[1459], LEARNED[1459], SUBTEXT[1459], NAMES[1459] = nil, nil, nil, nil
+			client.Fire("SPELLS_CHANGED")
+			assert.are.equal(case.offered, text:find("Arcane Intellect", 1, true) ~= nil)
+		end)
+	end
 
 	-- The line used class colors even with Blizzard's Use Class Color for Names off.
 	for _, case in ipairs({ { on = true, text = "|cffff7c0aNear|r" }, { on = false, text = "Near" } }) do

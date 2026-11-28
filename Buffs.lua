@@ -6,16 +6,19 @@ local _, ns = ...
 local Readable = ns.toolkit.Readable
 
 -- The order the key offers buffs in, each with the class that casts it (its options row shows for that class).
--- "tanks" means you, your group's tanks and your target: Thorns adds threat, which other players do not want.
+-- "tanks": you, your group's tanks and your target, as Thorns adds threat other players do not want.
+-- "mana": classes with mana, as Intellect and Spirit do nothing for a warrior or a rogue.
 local BUFFS = {
 	{ key = "MARK_OF_THE_WILD", class = "DRUID" },
 	{ key = "THORNS", class = "DRUID", who = "tanks" },
-	{ key = "ARCANE_INTELLECT", class = "MAGE" },
+	{ key = "ARCANE_INTELLECT", class = "MAGE", who = "mana" },
 	{ key = "POWER_WORD_FORTITUDE", class = "PRIEST" },
-	{ key = "DIVINE_SPIRIT", class = "PRIEST" },
+	{ key = "DIVINE_SPIRIT", class = "PRIEST", who = "mana" },
 	{ key = "SHADOW_PROTECTION", class = "PRIEST" },
 }
 ns.BUFFS = BUFFS
+-- Classes without mana; a druid in bear or cat form still has it.
+local NO_MANA = { WARRIOR = true, ROGUE = true }
 -- A cast lands on a player at most this many levels below the level its rank is learned at.
 local RANK_REACH = 10
 -- A bound on the walk over a unit's buffs; it stops at the first empty index long before this.
@@ -204,6 +207,10 @@ end
 local function Allowed(buff, unit)
 	if ns.db["buff" .. buff.key] == false then
 		return false
+	end
+	if buff.who == "mana" then
+		local class = select(2, UnitClass(unit))
+		return not (Readable(class) and NO_MANA[class])
 	end
 	if buff.who ~= "tanks" or unit == "player" then
 		return true
