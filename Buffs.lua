@@ -637,11 +637,6 @@ local function CastSent(unit, target, castGUID, spellID)
 			return
 		end
 	end
-	-- The Buff Next macro on a bar casts without a press of the button, so its cast on the named player is a press.
-	if current and current.key and spellID == current.spellID and targetName and targetName == Bare(current.name) then
-		presses[#presses + 1] = { key = current.key, guid = current.guid, scanName = current.scanName,
-			name = current.name, spellID = spellID, castGUID = castGUID }
-	end
 end
 
 local function CastEnded(failed)
@@ -745,6 +740,7 @@ function ns.InitBuffs()
 	frame = ns.toolkit:EventFrame(ns.module, handlers, { later = later, unit = {
 		UNIT_SPELLCAST_SENT = "player", UNIT_SPELLCAST_SUCCEEDED = "player", UNIT_SPELLCAST_FAILED = "player", UNIT_SPELLCAST_FAILED_QUIET = "player" } })
 	_G[ns.BUTTON_NAME]:HookScript("OnClick", OnPress)
+	ns.macroButton:HookScript("OnClick", OnPress)
 	handlers.SPELLS_CHANGED()
 	-- Well after login, so the game has read its macros and a duplicate is not made.
 	C_Timer.After(AUTO_MACRO_SECONDS, ns.AutoMakeMacro)

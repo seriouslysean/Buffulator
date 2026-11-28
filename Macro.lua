@@ -1,24 +1,23 @@
 -- GPL-3.0 with additional terms under section 7: README.md, "License".
 
--- Buff Next is a secure button (key binding, a tap on the line) and a general macro for any bar slot, both holding
--- the cast for the next player, set out of combat. The macro holds the cast itself: a macro cannot /click a button
--- that runs macro text (docs/client-notes.md).
+-- Buff Next is a secure button (key binding, a tap on the line) and a general macro for any bar slot. The button holds
+-- the cast for the next player, set out of combat; the macro gets it as it is pressed, since a macro cannot /click a
+-- button that runs macro text (docs/client-notes.md).
 local addonName, ns = ...
 local L = ns.L
 
--- The macro is found by this name and its mark line, so the name is a fixed string rather than translated text.
+-- The macro is found by this name and its text, so the name is a fixed string rather than translated text.
 local MACRO_NAME = "Buff Next"
 ns.BUTTON_NAME = addonName .. "BuffNext"
 ns.BINDING = "CLICK " .. ns.BUTTON_NAME .. ":LeftButton"
 _G["BINDING_NAME_" .. ns.BINDING] = L["Buff Next"]
--- Every text the macro holds has this line (ns.MacroBody), which also keeps it from casting in a fight; the old
--- /click body is still found, so a macro made by an earlier build is taken over.
-local MARK = "/stopmacro [combat]"
-local OLD_BODY = "/click " .. ns.BUTTON_NAME
--- No #showtooltip while idle, which would show the question mark over the icon set here.
-local IDLE_BODY = MARK
+-- The macro's one line at rest. It clicks a plain button of ours, whose code writes the cast below it; the game runs
+-- the rest of a macro edited while it runs in its new text (warcraft.wiki.gg, API EditMacro).
+local REST_BODY = "/click " .. addonName .. "Macro"
+-- In the texts earlier builds wrote, which are taken over.
+local OLD_MARK, OLD_BODY = "/stopmacro [combat]", "/click " .. ns.BUTTON_NAME
 local EMPTY_ICON = 134400 -- the question mark the game gives a macro with no spell
--- A general macro, so one Buff Next serves every character; each one rewrites it for its own buffs at login.
+-- A general macro, so one Buff Next serves every character.
 local PER_CHARACTER = false
 
 local button = CreateFrame("Button", ns.BUTTON_NAME, UIParent, "SecureActionButtonTemplate")
@@ -30,10 +29,10 @@ button:SetAttribute("useOnKeyDown", false)
 
 -- The macro text and icon last asked for, and per macro the text the game held right after. A different held text
 -- later means the player changed the macro, and it is written again.
-local wantedText, wantedIcon, wantedBody
+local wantedText, wantedIcon
 local held = {}
 
--- Ours are the macros of this name holding the mark, general or this character's (an earlier build made one per
+-- Ours are the macros of this name holding one of our texts, general or this character's (an earlier build made one per
 -- character), each kept current since either may sit on a bar; the player's own macro of this name is never edited.
 local ours = {}
 local function Ours()
@@ -42,13 +41,26 @@ local function Ours()
 	local first = Constants.MacroConsts.MAX_ACCOUNT_MACROS
 	local function Look(index)
 		local name, _, body = GetMacroInfo(index)
-		if name == MACRO_NAME and body and (body:find(MARK, 1, true) or body:find(OLD_BODY, 1, true)) then
+		if name == MACRO_NAME and body and (body:find(REST_BODY, 1, true) or body:find(OLD_MARK, 1, true)
+			or body:find(OLD_BODY, 1, true)) then
 			ours[#ours + 1] = index
 		end
 	end
 	for index = 1, accountCount do Look(index) end
 	for index = first + 1, first + characterCount do Look(index) end
 	return ours
+end
+
+-- Writes body into our macros where it is not there already. EditMacro fires UPDATE_MACROS inside the call, whose handler
+-- comes back to UpdateMacro; held is set first, so that call matches and stops.
+local function Write(body, icon, force)
+	for _, index in ipairs(Ours()) do
+		if force or GetMacroBody(index) ~= held[index] then
+			held[index] = body
+			EditMacro(index, MACRO_NAME, icon, body)
+			held[index] = GetMacroBody(index)
+		end
+	end
 end
 
 -- Sets the button's text, and the macro's icon to the spell it casts; nothing in combat, when the game refuses.
@@ -63,26 +75,33 @@ function ns.UpdateMacro(need)
 		ns.toolkit:Trace(ns.module, "macro set", "text", text and (text:gsub("\n", " | ")))
 	end
 	local icon = text and C_Spell.GetSpellTexture(need.spellID) or ns.IdleIcon() or EMPTY_ICON
-	local body = text or IDLE_BODY
-	local same = icon == wantedIcon and body == wantedBody
-	wantedIcon, wantedBody = icon, body
-	for _, index in ipairs(Ours()) do
-		if not (same and GetMacroBody(index) == held[index]) then
-			-- EditMacro fires UPDATE_MACROS inside the call, whose handler comes back here; set first, that call
-			-- matches and stops.
-			held[index] = body
-			EditMacro(index, MACRO_NAME, icon, body)
-			held[index] = GetMacroBody(index)
-		end
-	end
+	local changed = icon ~= wantedIcon
+	wantedIcon = icon
+	Write(REST_BODY, icon, changed)
 end
 
+-- The macro's first line presses this one. The cast is taken out again on the next frame, after the macro has run.
+local pressed = CreateFrame("Button", addonName .. "Macro", UIParent)
+ns.macroButton = pressed
+pressed:SetScript("OnClick", function()
+	if InCombatLockdown() or not wantedText then
+		return
+	end
+	Write(REST_BODY .. "\n" .. wantedText:gsub("^#showtooltip\n", ""), wantedIcon, true)
+	ns.toolkit:Trace(ns.module, "macro run")
+	C_Timer.After(0, function()
+		if not InCombatLockdown() then
+			Write(REST_BODY, wantedIcon, true)
+		end
+	end)
+end)
+
 local function Make()
-	CreateMacro(MACRO_NAME, EMPTY_ICON, IDLE_BODY, PER_CHARACTER)
+	CreateMacro(MACRO_NAME, EMPTY_ICON, REST_BODY, PER_CHARACTER)
 	-- Said so once made: a macro the player deletes stays deleted (ns.AutoMakeMacro).
 	ns.account.macroMade = true
 	ns.account.macroFullTold = nil
-	wantedIcon, wantedBody = nil, nil
+	wantedIcon = nil
 	wipe(held)
 	ns.RequestRefresh()
 	ns.toolkit:Print(L["Buff Next macro created in General Macros. Drag it to an action bar."])
