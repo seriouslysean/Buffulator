@@ -22,7 +22,7 @@ ns.EMOTES = {
 }
 -- Seconds to wait, as a range, so the thanks does not land on the same beat every time.
 ns.DELAYS = {
-	quick = { 1, 3 },
+	quick = { 2, 4 },
 	relaxed = { 3, 5 },
 }
 
