@@ -582,7 +582,8 @@ local function Hold(press, why)
 	Settle(press)
 	local now = GetTime()
 	local before = Failure(press.guid, press.scanName) or Failure(press.key)
-	local count = (before and before.count or 0) + 1
+	-- Pressed again before the wait ends, it is one burst on the same try, and one failure.
+	local count = before and (now < before.retryAt and before.count or before.count + 1) or 1
 	local wait = math.min(RETRY_FIRST * 2 ^ (count - 1), RETRY_MOST)
 	local entry = { count = count, at = now, retryAt = now + wait }
 	for _, key in PressKeys(press) do

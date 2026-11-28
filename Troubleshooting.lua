@@ -82,8 +82,22 @@ local function TraceCast(result)
 	end
 end
 
+-- The bar macro casts without a press of the button, so its cast is read from the game.
+local function TraceSent(unit, target, _, spellID)
+	local need = ns.CurrentNeed()
+	if unit ~= "player" or not need or not ns.toolkit.Readable(spellID) or spellID ~= need.spellID then
+		return
+	end
+	if not Pressed() then
+		ns.toolkit:Trace(ns.module, "bar cast", "name", need.name, "spell", spellID, "unit", need.unit, "why", need.why,
+			"target", ns.toolkit.Readable(target) and target or "hidden")
+	end
+	pressedAt = GetTime()
+end
+
 function ns.StartWorkingLog()
 	ns.toolkit:StartLog(ns.module, ns.account, {
+		UNIT_SPELLCAST_SENT = TraceSent,
 		CVAR_UPDATE = function(cvar, value)
 			local key = CVAR_KEYS[cvar]
 			if key then

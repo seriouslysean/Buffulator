@@ -672,6 +672,18 @@ describe("A press that does not cast", function()
 		assert.are.equal(FIRST, line())
 	end)
 
+	-- One burst of presses counted as a failure each, so seven quick presses put a player on the 60 second wait.
+	it("counts a burst of failed presses as one failure", function()
+		world.units.nameplate2 = nil
+		for _ = 1, 7 do
+			press()
+		end
+		later(2)
+		assert.are.equal("none", line())
+		later(6)
+		assert.are.equal(FIRST, line())
+	end)
+
 	-- A party member who failed stayed first, ahead of a stranger who could take the buff.
 	it("puts a failed party member behind a stranger who can take the buff", function()
 		world.units.nameplate1 = nil
