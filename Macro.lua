@@ -81,6 +81,7 @@ local function Make()
 	CreateMacro(MACRO_NAME, EMPTY_ICON, IDLE_BODY, PER_CHARACTER)
 	-- Said so once made: a macro the player deletes stays deleted (ns.AutoMakeMacro).
 	ns.account.macroMade = true
+	ns.account.macroFullTold = nil
 	wantedIcon, wantedBody = nil, nil
 	wipe(held)
 	ns.RequestRefresh()
@@ -91,6 +92,14 @@ local function Full()
 	return GetNumMacros() >= Constants.MacroConsts.MAX_ACCOUNT_MACROS
 end
 
+-- The game's red error area, through Blizzard's door for addons (Blizzard_UIErrorsFrame/Mainline/UIErrorsFrame.lua), and
+-- chat, which keeps what to do about it.
+local function SayFull()
+	ns.account.macroFullTold = true
+	UIErrorsFrame:AddExternalErrorMessage(L["Your general macros are full."])
+	ns.toolkit:Print(L["Your general macros are full. Delete one, then press Make in Options, Jig Boltgrip's Toolkit, Buffulator."])
+end
+
 -- Made once for you, for any character that has a buff to give; a macro you delete is never made again here.
 function ns.AutoMakeMacro()
 	if InCombatLockdown() or ns.account.macroMade or #Ours() > 0 or not ns.IdleIcon() then
@@ -98,6 +107,10 @@ function ns.AutoMakeMacro()
 	end
 	if Full() then
 		ns.toolkit:Trace(ns.module, "macro not made", "reason", "full")
+		-- Once, not at every login, until a macro is made.
+		if not ns.account.macroFullTold then
+			SayFull()
+		end
 		return
 	end
 	Make()
@@ -114,7 +127,7 @@ function ns.MakeMacro()
 		return
 	end
 	if Full() then
-		ns.toolkit:Print(L["Your general macros are full."])
+		SayFull()
 		return
 	end
 	Make()

@@ -109,6 +109,7 @@ function ns.InitSettings()
 	-- The PvP line's flag is also set by the checkbox, so it is listed for the working build's reset before any line is said.
 	toolkit:RememberOnce(ns.module, ns.account, "pvpAsked")
 	toolkit:RememberOnce(ns.module, ns.account, "plateSettingsTold")
+	toolkit:RememberOnce(ns.module, ns.account, "macroFullTold")
 	ns.settings = toolkit:BuildOptions(module, ns.db, {
 		{ heading = L["Buffs"], place = "features", rows = Logged(BuffSectionRows()) },
 		-- The switch, then its children, then its choice (kit docs/options.md, "Order and grouping").

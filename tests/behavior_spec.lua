@@ -494,6 +494,49 @@ describe("Buff Next macro made by itself", function()
 	end
 end)
 
+-- With no room for the macro nothing said so, and the player never learned why they had none.
+describe("Full general macros", function()
+	local errors, shown
+	local FULL = "Your general macros are full."
+	local function told()
+		local count = 0
+		for _, text in ipairs(client.chat) do
+			if text:find(FULL, 1, true) then count = count + 1 end
+		end
+		return { errors = #errors, chat = count }
+	end
+	before_each(function()
+		reset()
+		errors, shown = {}, UIErrorsFrame
+		UIErrorsFrame = { AddExternalErrorMessage = function(_, text) errors[#errors + 1] = text end }
+		for index = 1, 120 do world.macros[index] = { name = "Mine", body = "/dance" } end
+		startWithoutMacro()
+	end)
+	after_each(function() UIErrorsFrame = shown end)
+
+	it("says so once, in the error area and in chat, when Buff Next cannot make itself", function()
+		later(10)
+		assert.are.same({ errors = 1, chat = 1 }, told())
+		assert.are.equal(FULL, errors[1])
+		ns.AutoMakeMacro()
+		assert.are.same({ errors = 1, chat = 1 }, told())
+	end)
+
+	it("says so on every press of Make", function()
+		ns.MakeMacro()
+		ns.MakeMacro()
+		assert.are.same({ errors = 2, chat = 2 }, told())
+	end)
+
+	it("makes it once there is room, and may say full again after that", function()
+		later(10)
+		world.macros[120] = nil
+		ns.AutoMakeMacro()
+		assert.are.equal("Buff Next", world.macros[120].name)
+		assert.is_nil(ns.account.macroFullTold)
+	end)
+end)
+
 -- Options were saved for the account, so an emote picked on one character changed every character's thanks.
 describe("Saved options", function()
 	local function loadSaved(account, character)
