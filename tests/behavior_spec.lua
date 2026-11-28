@@ -139,12 +139,20 @@ local function characterCount()
 	for index in pairs(world.macros) do count = math.max(count, index - 120) end
 	return count
 end
-GetNumMacros = function() return world.macros[1] and 1 or 0, characterCount() end
+local function accountCount()
+	local count = 0
+	for index in pairs(world.macros) do if index <= 120 then count = math.max(count, index) end end
+	return count
+end
+GetNumMacros = function() return accountCount(), characterCount() end
 GetMacroInfo = function(index)
 	local macro = world.macros[index]
 	if macro then return macro.name, macro.icon, macro.body end
 end
-CreateMacro = function(name, icon, body) world.macros[121 + characterCount()] = { name = name, icon = icon, body = body } end
+CreateMacro = function(name, icon, body, perCharacter)
+	local index = perCharacter and 121 + characterCount() or 1 + accountCount()
+	world.macros[index] = { name = name, icon = icon, body = body }
+end
 EditMacro = function(index, name, icon, body) world.macros[index] = { name = name, icon = icon, body = body } end
 GetMacroBody = function(index) return world.macros[index] and world.macros[index].body end
 
@@ -376,11 +384,11 @@ describe("Buff Next macro", function()
 	it("puts the cast itself in the bar macro, and an idle text when nobody needs a buff", function()
 		world.units.nameplate1 = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }
 		local text = macro()
-		assert.are.equal(text, world.macros[121].body)
+		assert.are.equal(text, world.macros[1].body)
 		world.units.nameplate1 = nil
 		macro()
-		assert.are.equal("/stopmacro [combat]", world.macros[121].body)
-		assert.are.equal(MARK, world.macros[121].icon)
+		assert.are.equal("/stopmacro [combat]", world.macros[1].body)
+		assert.are.equal(MARK, world.macros[1].icon)
 	end)
 
 	-- The same buff for the next player keeps the icon, and only a changed icon rewrote the macro.
@@ -389,25 +397,25 @@ describe("Buff Next macro", function()
 		macro()
 		world.units.nameplate1 = { guid = "Player-1-0010", name = "Other", level = 9, auras = {} }
 		local text = macro()
-		assert.are.equal(text, world.macros[121].body)
+		assert.are.equal(text, world.macros[1].body)
 	end)
 
 	-- A macro made by an earlier build held the /click line; it is taken over, not left casting nothing.
-	it("takes over a Buff Next macro made by an earlier build", function()
+	it("keeps a character macro made by an earlier build current beside the general one", function()
 		world.macros[121] = { name = "Buff Next", body = "/click BuffulatorBuffNext" }
 		world.units.nameplate1 = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }
 		local text = macro()
-		assert.are.equal(text, world.macros[121].body)
+		assert.are.same({ text, text }, { world.macros[121].body, world.macros[1].body })
 	end)
 
 	-- Edited by hand with its mark line kept, the macro held the player's text until the next player needed a buff.
 	it("writes the macro again after the player edits it", function()
 		world.units.nameplate1 = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }
 		local text = macro()
-		world.macros[121].body = "/dance\n/stopmacro [combat]"
+		world.macros[1].body = "/dance\n/stopmacro [combat]"
 		client.Fire("UPDATE_MACROS")
 		later(0)
-		assert.are.equal(text, world.macros[121].body)
+		assert.are.equal(text, world.macros[1].body)
 	end)
 
 	-- EditMacro fires UPDATE_MACROS inside the call; its handler edited again before the guard was set, until a C stack overflow.
@@ -434,7 +442,7 @@ describe("Buff Next macro", function()
 		client.Fire("UPDATE_MACROS")
 		assert.are.equal("/wave", world.macros[1].body)
 		assert.are.equal("/dance", world.macros[121].body)
-		assert.are.equal("/stopmacro [combat]", world.macros[122].body)
+		assert.are.equal("/stopmacro [combat]", world.macros[2].body)
 	end)
 end)
 

@@ -1,6 +1,6 @@
 -- GPL-3.0 with additional terms under section 7: README.md, "License".
 
--- Buff Next is a secure button (key binding, a tap on the line) and a character macro for any bar slot, both holding
+-- Buff Next is a secure button (key binding, a tap on the line) and a general macro for any bar slot, both holding
 -- the cast for the next player, set out of combat. The macro holds the cast itself: a macro cannot /click a button
 -- that runs macro text (docs/client-notes.md).
 local addonName, ns = ...
@@ -18,7 +18,8 @@ local OLD_BODY = "/click " .. ns.BUTTON_NAME
 -- No #showtooltip while idle, which would show the question mark over the icon set here.
 local IDLE_BODY = MARK
 local EMPTY_ICON = 134400 -- the question mark the game gives a macro with no spell
-local PER_CHARACTER = true -- the buffs and ranks belong to this character
+-- A general macro, so one Buff Next serves every character; each one rewrites it for its own buffs at login.
+local PER_CHARACTER = false
 
 local button = CreateFrame("Button", ns.BUTTON_NAME, UIParent, "SecureActionButtonTemplate")
 button:RegisterForClicks("AnyDown", "AnyUp")
@@ -27,20 +28,27 @@ button:SetAttribute("type", "macro")
 -- key binding both cast (SecureActionButton_OnClick, Blizzard_FrameXML/SecureTemplates.lua).
 button:SetAttribute("useOnKeyDown", false)
 
--- The macro text and icon last asked for, and the macro text the game held right after. A different held text
+-- The macro text and icon last asked for, and per macro the text the game held right after. A different held text
 -- later means the player changed the macro, and it is written again.
-local wantedText, wantedIcon, wantedBody, held
+local wantedText, wantedIcon, wantedBody
+local held = {}
 
--- Ours is the character macro holding the mark; an account macro or the player's own of this name is never edited.
-local function Index()
+-- Ours are the macros of this name holding the mark, general or this character's (an earlier build made one per
+-- character), each kept current since either may sit on a bar; the player's own macro of this name is never edited.
+local ours = {}
+local function Ours()
+	wipe(ours)
+	local accountCount, characterCount = GetNumMacros()
 	local first = Constants.MacroConsts.MAX_ACCOUNT_MACROS
-	local _, characterCount = GetNumMacros()
-	for index = first + 1, first + characterCount do
+	local function Look(index)
 		local name, _, body = GetMacroInfo(index)
 		if name == MACRO_NAME and body and (body:find(MARK, 1, true) or body:find(OLD_BODY, 1, true)) then
-			return index
+			ours[#ours + 1] = index
 		end
 	end
+	for index = 1, accountCount do Look(index) end
+	for index = first + 1, first + characterCount do Look(index) end
+	return ours
 end
 
 -- Sets the button's text, and the macro's icon to the spell it casts; nothing in combat, when the game refuses.
@@ -54,19 +62,19 @@ function ns.UpdateMacro(need)
 		wantedText = text
 		ns.toolkit:Trace(ns.module, "macro set", "text", text and (text:gsub("\n", " | ")))
 	end
-	local index = Index()
-	if not index then
-		return
-	end
 	local icon = text and C_Spell.GetSpellTexture(need.spellID) or ns.IdleIcon() or EMPTY_ICON
 	local body = text or IDLE_BODY
-	if icon == wantedIcon and body == wantedBody and GetMacroBody(index) == held then
-		return
+	local same = icon == wantedIcon and body == wantedBody
+	wantedIcon, wantedBody = icon, body
+	for _, index in ipairs(Ours()) do
+		if not (same and GetMacroBody(index) == held[index]) then
+			-- EditMacro fires UPDATE_MACROS inside the call, whose handler comes back here; set first, that call
+			-- matches and stops.
+			held[index] = body
+			EditMacro(index, MACRO_NAME, icon, body)
+			held[index] = GetMacroBody(index)
+		end
 	end
-	-- EditMacro fires UPDATE_MACROS inside the call, whose handler comes back here; set first, that call matches and stops.
-	wantedIcon, wantedBody, held = icon, body, body
-	EditMacro(index, MACRO_NAME, icon, body)
-	held = GetMacroBody(index)
 end
 
 -- Run from the options page or chat: makes the macro once, then the player places it on a bar.
@@ -75,15 +83,16 @@ function ns.MakeMacro()
 		ns.toolkit:Print(ERR_NOT_IN_COMBAT)
 		return
 	end
-	if not Index() then
-		local _, characterCount = GetNumMacros()
-		if characterCount >= Constants.MacroConsts.MAX_CHARACTER_MACROS then
-			ns.toolkit:Print(L["Your character macros are full."])
+	if #Ours() == 0 then
+		local accountCount = GetNumMacros()
+		if accountCount >= Constants.MacroConsts.MAX_ACCOUNT_MACROS then
+			ns.toolkit:Print(L["Your general macros are full."])
 			return
 		end
 		CreateMacro(MACRO_NAME, EMPTY_ICON, IDLE_BODY, PER_CHARACTER)
 	end
-	wantedIcon, wantedBody, held = nil, nil, nil
+	wantedIcon, wantedBody = nil, nil
+	wipe(held)
 	ns.RequestRefresh()
-	ns.toolkit:Print(L["Buff Next macro created. Drag it from Macros to an action bar."])
+	ns.toolkit:Print(L["Buff Next macro created in General Macros. Drag it to an action bar."])
 end
