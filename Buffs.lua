@@ -263,8 +263,9 @@ local function NeedFor(unit, guid)
 	if not pick then
 		return nil, "has_buffs"
 	end
+	-- Nil means the game could not check (Blizzard's API docs), not out of range, so the cast is tried.
 	local inRange = C_Spell.IsSpellInRange(pickSpell, unit)
-	if not Readable(inRange) then
+	if inRange ~= nil and not Readable(inRange) then
 		return nil, "secret_range"
 	end
 	if inRange == false then
@@ -570,11 +571,21 @@ local function OnPress(_, _, down)
 	if down or not current or not current.key then
 		return
 	end
+	-- A press during the global cooldown casts nothing through no fault of the player, so it holds no one back.
+	local cooldown = C_Spell.GetSpellCooldown(current.spellID)
 	local press = { key = current.key, guid = current.guid, scanName = current.scanName, name = current.name,
-		spellID = current.spellID }
+		spellID = current.spellID, waiting = cooldown and cooldown.isActive }
 	presses[#presses + 1] = press
 	C_Timer.After(CAST_WAIT, function()
-		Hold(press, "no_cast")
+		-- A sent cast is settled by its own result, however long it takes.
+		if press.castGUID then
+			return
+		end
+		if press.waiting then
+			Settle(press)
+		else
+			Hold(press, "no_cast")
+		end
 	end)
 end
 

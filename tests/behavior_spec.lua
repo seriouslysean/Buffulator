@@ -100,7 +100,11 @@ end
 RunNextFrame = function(callback) callback() end
 C_Spell = {
 	GetSpellLevelLearned = function(id) return LEARNED[id] or 0 end,
-	IsSpellInRange = function(_, unit) return not (U(unit) and U(unit).far) end,
+	IsSpellInRange = function(_, unit)
+		if U(unit) and U(unit).unchecked then return nil end
+		return not (U(unit) and U(unit).far)
+	end,
+	GetSpellCooldown = function() return { isActive = world.now < (world.gcdUntil or 0) } end,
 	GetSpellName = function(id) return NAMES[id] end,
 	GetSpellSubtext = function(id) return world.subtext[id] end,
 	GetSpellTexture = function(id) return id end,
@@ -246,6 +250,12 @@ describe("Buff Next macro", function()
 		world.units.nameplate1 = { guid = "Player-1-0003", name = "Near", level = 40, auras = {} }
 		assert.are.equal(HEAD .. "/targetexact Near\n/cast [help,nodead] Mark of the Wild(Rank 3)\n/cleartarget", macro())
 		assert.is_truthy(world.lineFrame.name.text:find("Near", 1, true))
+	end)
+
+	-- A range check the game could not make (nil) was read as a hidden answer and the player skipped.
+	it("offers a player whose range the game could not check", function()
+		world.units.nameplate1 = { guid = "Player-1-0003", name = "Near", level = 40, auras = {}, unchecked = true }
+		assert.are.equal(HEAD .. "/targetexact Near\n/cast [help,nodead] Mark of the Wild(Rank 3)\n/cleartarget", macro())
 	end)
 
 	-- The line used class colors even with Blizzard's Use Class Color for Names off.
@@ -421,6 +431,22 @@ describe("A press that does not cast", function()
 			later(0.5)
 		end
 		assert.are.equal(SECOND, line())
+	end)
+
+	-- A second press inside the global cooldown, after the first cast landed, held a player who still needed a buff.
+	it("holds no one back for a press during the global cooldown", function()
+		world.gcdUntil = world.now + 1.5
+		press()
+		later(2)
+		assert.are.equal(FIRST, line())
+	end)
+
+	-- A slow cast reported nothing within the wait and was held while still casting.
+	it("holds no one back while a sent cast has not ended", function()
+		press()
+		client.Fire("UNIT_SPELLCAST_SENT", "player", "First", "Cast-slow", ns.CurrentNeed().spellID)
+		later(2)
+		assert.are.equal(FIRST, line())
 	end)
 
 	-- The same spell cast by hand on someone else settled the press that missed.
