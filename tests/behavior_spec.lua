@@ -153,7 +153,21 @@ CreateMacro = function(name, icon, body, perCharacter)
 	local index = perCharacter and 121 + characterCount() or 1 + accountCount()
 	world.macros[index] = { name = name, icon = icon, body = body }
 end
-EditMacro = function(index, name, icon, body) world.macros[index] = { name = name, icon = icon, body = body } end
+-- Nil keeps what is there; a rename re-sorts the general macros by name, as the game does.
+EditMacro = function(index, name, icon, body)
+	local macro = world.macros[index]
+	local renamed = name and name ~= macro.name
+	macro.name, macro.icon, macro.body = name or macro.name, icon or macro.icon, body or macro.body
+	if renamed and index <= 120 then
+		local general = {}
+		for slot = 1, 120 do
+			if world.macros[slot] then table.insert(general, world.macros[slot]) end
+			world.macros[slot] = nil
+		end
+		table.sort(general, function(a, b) return a.name < b.name end)
+		for slot, sorted in ipairs(general) do world.macros[slot] = sorted end
+	end
+end
 GetMacroBody = function(index) return world.macros[index] and world.macros[index].body end
 
 -- Nothing shows under the portrait.
@@ -449,6 +463,22 @@ describe("Buff Next macro", function()
 		assert.are.same({ REST, REST }, { world.macros[1].body, world.macros[121].body })
 	end)
 
+	-- Renaming moves macros in the list; an old index would then write over a macro of the player's.
+	it("renames an earlier build's macros and leaves the player's alone", function()
+		world.macros = {
+			{ name = "Buff Next", body = "/stopmacro [combat]" }, { name = "Buff Next", body = "/click BuffulatorBuffNext" },
+			{ name = "Buffaaa", body = "/wave" }, { name = "Zed", body = "/dance" },
+		}
+		world.macros[121] = { name = "Buff Next", body = REST }
+		macro()
+		local names, bodies = {}, {}
+		for _, index in ipairs({ 1, 2, 3, 4, 121 }) do
+			names[#names + 1], bodies[#bodies + 1] = world.macros[index].name, world.macros[index].body
+		end
+		assert.are.same({ "Buffaaa", "Buffulator", "Buffulator", "Zed", "Buffulator" }, names)
+		assert.are.same({ "/wave", REST, REST, "/dance", REST }, bodies)
+	end)
+
 	it("writes the macro again after the player edits it", function()
 		macro()
 		world.macros[1].body = "/dance\n" .. REST
@@ -495,7 +525,7 @@ describe("Buff Next macro made by itself", function()
 		later(9)
 		assert.is_nil(world.macros[1])
 		later(1)
-		assert.are.equal("Buff Next", world.macros[1].name)
+		assert.are.equal("Buffulator", world.macros[1].name)
 		later(30)
 		assert.is_nil(world.macros[2])
 	end)
@@ -567,7 +597,7 @@ describe("Full general macros", function()
 		later(10)
 		world.macros[120] = nil
 		ns.AutoMakeMacro()
-		assert.are.equal("Buff Next", world.macros[120].name)
+		assert.are.equal("Buffulator", world.macros[120].name)
 		assert.is_nil(ns.account.macroFullTold)
 	end)
 end)

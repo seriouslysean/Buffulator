@@ -7,7 +7,8 @@ local addonName, ns = ...
 local L = ns.L
 
 -- The macro is found by this name and its text, so the name is a fixed string rather than translated text.
-local MACRO_NAME = "Buff Next"
+local MACRO_NAME = addonName
+local OLD_NAME = "Buff Next" -- an earlier build's, renamed where it is found
 ns.BUTTON_NAME = addonName .. "BuffNext"
 ns.BINDING = "CLICK " .. ns.BUTTON_NAME .. ":LeftButton"
 _G["BINDING_NAME_" .. ns.BINDING] = L["Buff Next"]
@@ -17,7 +18,7 @@ local REST_BODY = "/click " .. addonName .. "Macro"
 -- In the texts earlier builds wrote, which are taken over.
 local OLD_MARK, OLD_BODY = "/stopmacro [combat]", "/click " .. ns.BUTTON_NAME
 local EMPTY_ICON = 134400 -- the question mark the game gives a macro with no spell
--- A general macro, so one Buff Next serves every character.
+-- A general macro, so one serves every character.
 local PER_CHARACTER = false
 
 local button = CreateFrame("Button", ns.BUTTON_NAME, UIParent, "SecureActionButtonTemplate")
@@ -41,7 +42,7 @@ local function Ours()
 	local first = Constants.MacroConsts.MAX_ACCOUNT_MACROS
 	local function Look(index)
 		local name, _, body = GetMacroInfo(index)
-		if name == MACRO_NAME and body and (body:find(REST_BODY, 1, true) or body:find(OLD_MARK, 1, true)
+		if (name == MACRO_NAME or name == OLD_NAME) and body and (body:find(REST_BODY, 1, true) or body:find(OLD_MARK, 1, true)
 			or body:find(OLD_BODY, 1, true)) then
 			ours[#ours + 1] = index
 		end
@@ -51,9 +52,22 @@ local function Ours()
 	return ours
 end
 
+-- A rename re-sorts the macros, so their indexes are read again after each one: an old index may by then be a macro of
+-- the player's. UPDATE_MACROS, fired inside the call, may already have done the rest.
+local function Rename()
+	for _, index in ipairs(Ours()) do
+		if GetMacroInfo(index) ~= MACRO_NAME then
+			wipe(held)
+			EditMacro(index, MACRO_NAME)
+			return Rename()
+		end
+	end
+end
+
 -- Writes body into our macros where it is not there already. EditMacro fires UPDATE_MACROS inside the call, whose handler
 -- comes back to UpdateMacro; held is set first, so that call matches and stops.
 local function Write(body, icon, force)
+	Rename()
 	for _, index in ipairs(Ours()) do
 		if force or GetMacroBody(index) ~= held[index] then
 			held[index] = body
@@ -104,7 +118,7 @@ local function Make()
 	wantedIcon = nil
 	wipe(held)
 	ns.RequestRefresh()
-	ns.toolkit:Print(L["Buff Next macro created in General Macros. Drag it to an action bar."])
+	ns.toolkit:Print(L["%s macro created in General Macros. Drag it to an action bar."]:format(addonName))
 end
 
 local function Full()
@@ -142,7 +156,7 @@ function ns.MakeMacro()
 		return
 	end
 	if #Ours() > 0 then
-		ns.toolkit:Print(L["Buff Next is already in your macros."])
+		ns.toolkit:Print(L["%s is already in your macros."]:format(addonName))
 		return
 	end
 	if Full() then
