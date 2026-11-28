@@ -10,5 +10,5 @@ ns.voice = {
 	-- Said once ever, out of combat, while Friendly Player Nameplates are off: players outside your group are
 	-- read only through their nameplates, your target or your mouseover.
 	plates = { noise = L["beeps twice"],
-		report = L["Scanner range limited to your group and target! Turn on Friendly Player Nameplates in Options, Nameplates, with Only Show Names, to scan everyone near you!"] },
+		report = L["Scanner range limited to your group and target! Turn on Always Show Nameplates and Friendly Player Nameplates, with Only Show Names, in Options, Nameplates, to scan everyone near you!"] },
 }

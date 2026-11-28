@@ -333,9 +333,19 @@ local function WarnFlag(need)
 	end
 end
 
--- Blizzard's Friendly Player Nameplates (Options, Nameplates): without them, players outside your group are
--- seen only as your target or mouseover.
-local FRIENDLY_PLATES_CVAR = "nameplateShowFriendlyPlayers"
+-- Blizzard's Always Show Nameplates and Friendly Player Nameplates (Options, Nameplates). Without both, out of
+-- combat the only plate is your target's ("Nameplates by default are only shown in combat",
+-- OPTION_TOOLTIP_UNIT_NAMEPLATES_AUTOMODE), so players outside your group are seen only as your target or mouseover.
+local PLATE_CVARS = { "nameplateShowAll", "nameplateShowFriendlyPlayers" }
+
+local function PlatesShown()
+	for _, cvar in ipairs(PLATE_CVARS) do
+		if not GetCVarBool(cvar) then
+			return false
+		end
+	end
+	return true
+end
 
 -- One refresh per frame however many events arrive together.
 local pending = false
@@ -354,7 +364,7 @@ local function Refresh()
 	else
 		need = ns.NextNeed()
 		why = "nobody_needs"
-		if not GetCVarBool(FRIENDLY_PLATES_CVAR) and ns.toolkit:SayOnce(ns.module, ns.db, "platesTold", ns.voice.plates) then
+		if not PlatesShown() and ns.toolkit:SayOnce(ns.module, ns.db, "plateSettingsTold", ns.voice.plates) then
 			ns.toolkit:Trace(ns.module, "plates told")
 		end
 	end

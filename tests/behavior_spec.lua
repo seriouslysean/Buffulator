@@ -375,9 +375,16 @@ describe("Friendly nameplates line", function()
 	end
 	before_each(reset)
 
-	for _, case in ipairs({ { plates = false, times = 1 }, { plates = true, times = 0 } }) do
-		it("says the line " .. case.times .. " time(s) with friendly nameplates " .. (case.plates and "on" or "off"), function()
-			world.cvars.nameplateShowFriendlyPlayers = case.plates
+	-- With Always Show Nameplates off, only your target had a plate out of combat, and the line never said so.
+	for _, case in ipairs({
+		{ always = true, friendly = false, times = 1 },
+		{ always = false, friendly = true, times = 1 },
+		{ always = true, friendly = true, times = 0 },
+	}) do
+		it("says the line " .. case.times .. " time(s) with Always Show " .. tostring(case.always)
+			.. " and Friendly Player " .. tostring(case.friendly), function()
+			world.cvars.nameplateShowAll = case.always
+			world.cvars.nameplateShowFriendlyPlayers = case.friendly
 			start()
 			macro()
 			macro()
