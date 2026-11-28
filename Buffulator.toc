@@ -6,6 +6,7 @@
 ## Version: @project-version@
 ## X-License: GPL-3.0
 ## SavedVariables: BuffulatorDB
+## IconTexture: Interface\Icons\Spell_Holy_WordFortitude
 
 Libs\LibStub\LibStub.lua
 Libs\AceLocale-3.0\AceLocale-3.0.lua

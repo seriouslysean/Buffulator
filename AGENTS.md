@@ -40,6 +40,7 @@ A module of Jig Boltgrip's Toolkit. Every module follows the toolkit's shared [s
 | File | What it holds |
 |---|---|
 | [Toolkit `docs/decisions/`](https://github.com/seriouslysean/JigBoltgripToolkit/blob/main/docs/decisions/README.md) | Every decision, one file each, Buffulator's marked by scope, with dates, reasons, versions, tests and what would reopen each |
+| `docs/using.md` | What a player does with it: Buff Next, the line under the portrait, thanks |
 | `docs/data.md` | The seed, its query, and the rank rule |
 | `docs/client-notes.md` | What the client does, and what is still to check in game |
 | `docs/emotes.md` | The thanks emotes offered, their text, and why |
