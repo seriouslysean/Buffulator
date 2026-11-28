@@ -11,7 +11,7 @@ ns.commands = {
 -- Filled into saved data at load (Core.lua): a choice's slider leaves the saved value unset until changed.
 -- Thanks start on with /thank alone: the thanks most players would send (docs/emotes.md).
 local DEFAULTS = { showNeed = true, buffFlagged = true, thank = true, emoteTHANK = true, thankDelay = "quick", thankInParty = false,
-	thankInRaid = false, buffNoMana = true }
+	thankInRaid = false, buffNoMana = true, primaryBlessing = "class" }
 ns.DEFAULTS = DEFAULTS
 
 -- About how long a player takes to notice a buff and type a thanks, quick or unhurried (docs/emotes.md).
@@ -49,17 +49,39 @@ local function ThanksRows()
 	return rows
 end
 
+-- A paladin's blessings are one to a player, so they share one switch, with the one given first below it.
+local function BlessingRows(rows)
+	local values = { { value = "class", label = L["Best for Class"],
+		description = L["Gives each player the blessing that suits their class."] } }
+	for _, buff in ipairs(ns.BUFFS) do
+		local name = buff.blessing and C_Spell.GetSpellName(ns.RANKS[buff.key][1])
+		if name then
+			values[#values + 1] = { value = buff.key, label = name,
+				description = L["Gives %s first to players it suits."]:format(name) }
+		end
+	end
+	rows[#rows + 1] = { kind = "checkbox", key = "buffBLESSINGS", label = L["Blessings"], default = true,
+		tooltip = L["Offers one of your blessings to each player."], onChange = function() ns.RequestRefresh() end }
+	rows[#rows + 1] = { kind = "choice", key = "primaryBlessing", label = L["Primary Blessing"],
+		default = DEFAULTS.primaryBlessing, values = values,
+		tooltip = L["Choose the blessing to give first. Players it does not suit get the next best for their class."],
+		onChange = function() ns.RequestRefresh() end }
+end
+
 -- One checkbox per buff your class casts, all on: each buff goes to anyone missing it, Thorns to you, your
 -- group's tanks and your target (Buffs.lua). Built at load, once the class is known.
 local function BuffRows()
 	local rows = {}
 	local class = select(2, UnitClass("player"))
+	if class == "PALADIN" then
+		BlessingRows(rows)
+		return rows
+	end
 	for _, buff in ipairs(ns.BUFFS) do
 		local name = buff.class == class and C_Spell.GetSpellName(ns.RANKS[buff.key][1])
 		if name then
 			rows[#rows + 1] = { kind = "checkbox", key = "buff" .. buff.key, label = name, default = true,
-				tooltip = buff.blessing and L["Offers this blessing to players whose class it suits."]
-					or buff.who == "tanks" and L["Offers this buff to you, your group's tanks and your target."]
+				tooltip = buff.who == "tanks" and L["Offers this buff to you, your group's tanks and your target."]
 					or L["Offers this buff to players who need it."], onChange = function() ns.RequestRefresh() end }
 			if buff.castersFirst then
 				-- The stat, not the buff's name: a child repeats its parent's noun, in five words at most.

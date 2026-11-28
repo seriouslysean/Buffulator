@@ -23,7 +23,7 @@ ns.BUFFS = BUFFS
 -- Classes without mana; a druid in bear or cat form still has it.
 local NO_MANA = { WARRIOR = true, ROGUE = true }
 -- A player keeps one blessing from each paladin, so one is picked for them, the first that can be given (kit decision
--- 0095): what their class plays with, and Kings for a class whose spec cannot be seen.
+-- 0095): your primary where it suits them, else what their class plays with, and Kings for a class whose spec cannot be seen.
 local KINGS, MIGHT, WISDOM = "BLESSING_OF_KINGS", "BLESSING_OF_MIGHT", "BLESSING_OF_WISDOM"
 local BLESSINGS = {
 	WARRIOR = { MIGHT, KINGS }, ROGUE = { MIGHT, KINGS },
@@ -240,7 +240,7 @@ local function NoMana(unit)
 end
 
 local function Allowed(buff, unit)
-	if ns.db["buff" .. buff.key] == false then
+	if ns.db["buff" .. (buff.blessing and "BLESSINGS" or buff.key)] == false then
 		return false
 	end
 	if buff.castersFirst and not ns.db.buffNoMana and NoMana(unit) then
@@ -274,14 +274,20 @@ local function BlessingFor(unit, level, wearing)
 		return mine
 	end
 	local class = select(2, UnitClass(unit))
+	local primary, fallback = ns.db.primaryBlessing, nil
 	for _, key in ipairs(Readable(class) and BLESSINGS[class] or BLESSINGS_CLASS_HIDDEN) do
 		for _, entry in ipairs(known) do
 			local buff = entry.buff
 			if buff.key == key and not wearing[buff] and Allowed(buff, unit) and RankFor(entry.ranks, level) then
-				return buff
+				-- Your primary comes first for a class it suits; "class" is no blessing's key, so the table stands.
+				if key == primary then
+					return buff
+				end
+				fallback = fallback or buff
 			end
 		end
 	end
+	return fallback
 end
 
 -- Units a macro can name in a cast. Anyone else is reached by /targetexact and back

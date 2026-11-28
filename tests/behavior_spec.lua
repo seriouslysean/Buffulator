@@ -945,9 +945,31 @@ describe("Paladin blessings", function()
 		end)
 	end
 
-	it("takes a blessing turned off out of the choice", function()
-		ns.db.buffBLESSING_OF_MIGHT = false
-		assert.are.equal("Blessing of Kings", cast("WARRIOR"))
+	for _, case in ipairs({
+		{ primary = "BLESSING_OF_KINGS", class = "WARRIOR", cast = "Blessing of Kings" },
+		{ primary = "BLESSING_OF_WISDOM", class = "DRUID", cast = "Blessing of Wisdom(Rank 1)" },
+		{ primary = "BLESSING_OF_WISDOM", class = "WARRIOR", cast = "Blessing of Might(Rank 2)" },
+		{ primary = "BLESSING_OF_MIGHT", class = "MAGE", cast = "Blessing of Wisdom(Rank 1)" },
+		{ primary = "BLESSING_OF_WISDOM", class = "DRUID", worn = { WISDOM, caster = OTHER }, cast = "Blessing of Kings" },
+	}) do
+		it("gives a " .. case.class:lower() .. (case.worn and " wearing it" or "") .. " " .. case.cast .. " with "
+			.. case.primary .. " as primary", function()
+			ns.db.primaryBlessing = case.primary
+			assert.are.equal(case.cast, cast(case.class, case.worn))
+		end)
+	end
+
+	it("offers no blessing with Blessings off", function()
+		ns.db.buffBLESSINGS = false
+		assert.are.equal("none", cast("WARRIOR"))
+	end)
+
+	it("shows a paladin one switch and one choice", function()
+		world.units.player.class = "PALADIN"
+		ns.InitSettings()
+		assert.is_truthy(ns.settings.buffBLESSINGS)
+		assert.is_truthy(ns.settings.primaryBlessing)
+		assert.is_nil(ns.settings.buffBLESSING_OF_KINGS)
 	end)
 
 	-- A level 6 paladin knows Might alone, which does nothing for a caster.
