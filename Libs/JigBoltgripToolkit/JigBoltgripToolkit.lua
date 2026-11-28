@@ -2,7 +2,7 @@
 
 -- Shared home for Jig Boltgrip's Toolkit modules. Each module embeds this file; LibStub keeps the newest.
 -- One Settings category for the toolkit, one subcategory per installed module.
-local MAJOR, MINOR = "JigBoltgripToolkit-1.0", 92
+local MAJOR, MINOR = "JigBoltgripToolkit-1.0", 93
 local lib = LibStub:NewLibrary(MAJOR, MINOR)
 if not lib then
 	return
@@ -1119,8 +1119,17 @@ function lib:SourceChoices(spec)
 	return choices
 end
 
+-- Greys a row while the checkbox it belongs to is off, the way Blizzard's child rows grey, without
+-- SetParentInitializer: that writes a field Options search reads unprotected, and the taint reaches what search shows
+-- (decision 0098). The change is heard by the parent setting's variable, the same event Blizzard's children listen for.
+local function PutUnder(initializer, variable, parent)
+	initializer:Indent()
+	initializer:AddModifyPredicate(function() return parent:GetValue() end)
+	initializer:AddEvaluateStateCVar(variable)
+end
+
 function lib:BuildOptions(module, db, sections)
-	local category, layout, settings, rows = module.category, module.layout, {}, {}
+	local category, layout, settings, checkboxes = module.category, module.layout, {}, {}
 	for _, section in ipairs(OrderedSections(sections)) do
 		layout:AddInitializer(CreateSettingsListSectionHeaderInitializer(section.heading, section.tooltip))
 		for _, row in ipairs(section.rows) do
@@ -1134,12 +1143,6 @@ function lib:BuildOptions(module, db, sections)
 			end
 			if row.kind == "checkbox" then
 				initializer = Settings.CreateCheckbox(category, setting, RowTooltip(row))
-				if row.under then
-					-- A child built before its parent would silently stay a top-level, always-clickable row.
-					local parent = assert(rows[row.under], ("row %q: under %q must name a checkbox listed above it"):format(
-						tostring(row.key), tostring(row.under)))
-					initializer:SetParentInitializer(parent, function() return settings[row.under]:GetValue() end)
-				end
 			elseif row.kind == "choice" then
 				-- Blizzard's standard slider: addon-owned dropdowns and rows taint the Gamepad UI (docs/standards.md, "Gamepad UI").
 				local options = Settings.CreateSliderOptions(1, #row.values, 1)
@@ -1151,9 +1154,11 @@ function lib:BuildOptions(module, db, sections)
 				-- Blizzard's own key binding row, as the Controls page shows the Interact Key (Controls.lua).
 				local bindingIndex = C_KeyBindings.GetBindingIndex(row.binding)
 				if bindingIndex then
-					-- No search tag of ours: Blizzard reads a binding's name in secure code (Keybindings.lua, securecallfunction),
-					-- and the tag addon code wrote is the lead suspect for Options search blocking IsUserOAuthed (decision 0075).
-					initializer = CreateKeybindingEntryInitializer(bindingIndex, true)
+					-- No search tag of ours either: one written by addon code taints the search that reads it (decision 0075).
+					-- Not CreateKeybindingEntryInitializer: run by an addon, it leaves functions of ours on the row that
+					-- Options search calls unprotected (decision 0098). The template and data are the ones it passes.
+					initializer = Settings.CreateElementInitializer("KeyBindingFrameBindingTemplate",
+						{ bindingIndex = bindingIndex, search = true })
 					layout:AddInitializer(initializer)
 				else
 					-- A binding the game does not know leaves no row; say so rather than lose it unseen.
@@ -1165,7 +1170,13 @@ function lib:BuildOptions(module, db, sections)
 					row.onChange(row.kind == "choice" and row.values[value].value or value)
 				end)
 			end
-			if row.key then rows[row.key] = initializer end
+			if row.under then
+				-- A child built before its parent would silently stay a top-level, always-clickable row.
+				local parent = assert(checkboxes[row.under], ("row %q: under %q must name a checkbox listed above it"):format(
+					tostring(row.key), tostring(row.under)))
+				PutUnder(initializer, module.addon .. "_" .. row.under, parent)
+			end
+			if row.kind == "checkbox" then checkboxes[row.key] = setting end
 		end
 	end
 	return settings

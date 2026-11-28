@@ -44,7 +44,7 @@ local function ThanksRows()
 	for _, row in ipairs(EmoteRows()) do
 		rows[#rows + 1] = row
 	end
-	rows[#rows + 1] = { kind = "choice", key = "thankDelay", label = L["Thank Delay"], default = DEFAULTS.thankDelay,
+	rows[#rows + 1] = { kind = "choice", key = "thankDelay", label = L["Thank Delay"], default = DEFAULTS.thankDelay, under = "thank",
 		tooltip = L["Choose how long to wait before the emote."], values = DELAY_CHOICES }
 	return rows
 end
@@ -63,7 +63,7 @@ local function BlessingRows(rows)
 	rows[#rows + 1] = { kind = "checkbox", key = "buffBLESSINGS", label = L["Blessings"], default = true,
 		tooltip = L["Offers one of your blessings to each player."], onChange = function() ns.RequestRefresh() end }
 	rows[#rows + 1] = { kind = "choice", key = "primaryBlessing", label = L["Primary Blessing"],
-		default = DEFAULTS.primaryBlessing, values = values,
+		default = DEFAULTS.primaryBlessing, values = values, under = "buffBLESSINGS",
 		tooltip = L["Choose the blessing to give first."],
 		note = L["Players it does not suit get the next best for their class."],
 		onChange = function() ns.RequestRefresh() end }

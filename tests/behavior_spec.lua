@@ -2,7 +2,7 @@
 -- levels, buffs and range. Each case names the bug it guards; protected casts only run in the client.
 -- busted's own names are kept before this file switches to the client's real globals, which the addon
 -- files read and busted's private spec environment would hide.
-local describe, it, before_each, assert = describe, it, before_each, assert
+local describe, it, before_each, after_each, assert = describe, it, before_each, after_each, assert
 setfenv(1, getfenv(0))
 local repo = os.getenv("BUFFULATOR_REPO") or "."
 local client = dofile(repo .. "/Libs/JigBoltgripToolkit/tests/stubs.lua")
@@ -26,7 +26,6 @@ local world
 local function reset()
 	-- Each case loads the addon afresh; the last load's frames must not hear this one's events.
 	client.ClearFrames()
-	-- Put back here: the stand-ins for unknown globals shadow busted's after_each, which never runs.
 	for id in pairs(KNOWN) do KNOWN[id] = nil end
 	for id in pairs(BASE_KNOWN) do KNOWN[id] = true end
 	for i = #client.chat, 1, -1 do client.chat[i] = nil end
@@ -186,11 +185,6 @@ local baseCreateFrame = CreateFrame
 CreateFrame = function(_, name)
 	local frame = baseCreateFrame()
 	frame.shown = true
-	-- A hook runs after the script already set, as in the game.
-	function frame:HookScript(script, handler)
-		local first = self.scripts[script]
-		self.scripts[script] = first and function(...) first(...) handler(...) end or handler
-	end
 	function frame:Show() self.shown = true end
 	function frame:Hide() self.shown = false end
 	function frame:CreateFontString()
