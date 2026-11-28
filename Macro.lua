@@ -77,22 +77,45 @@ function ns.UpdateMacro(need)
 	end
 end
 
--- Run from the options page or chat: makes the macro once, then the player places it on a bar.
+local function Make()
+	CreateMacro(MACRO_NAME, EMPTY_ICON, IDLE_BODY, PER_CHARACTER)
+	-- Said so once made: a macro the player deletes stays deleted (ns.AutoMakeMacro).
+	ns.account.macroMade = true
+	wantedIcon, wantedBody = nil, nil
+	wipe(held)
+	ns.RequestRefresh()
+	ns.toolkit:Print(L["Buff Next macro created in General Macros. Drag it to an action bar."])
+end
+
+local function Full()
+	return GetNumMacros() >= Constants.MacroConsts.MAX_ACCOUNT_MACROS
+end
+
+-- Made once for you, for any character that has a buff to give; a macro you delete is never made again here.
+function ns.AutoMakeMacro()
+	if InCombatLockdown() or ns.account.macroMade or #Ours() > 0 or not ns.IdleIcon() then
+		return
+	end
+	if Full() then
+		ns.toolkit:Trace(ns.module, "macro not made", "reason", "full")
+		return
+	end
+	Make()
+end
+
+-- Run from the options page or chat: makes the macro when there is none, which also brings back a deleted one.
 function ns.MakeMacro()
 	if InCombatLockdown() then
 		ns.toolkit:Print(ERR_NOT_IN_COMBAT)
 		return
 	end
-	if #Ours() == 0 then
-		local accountCount = GetNumMacros()
-		if accountCount >= Constants.MacroConsts.MAX_ACCOUNT_MACROS then
-			ns.toolkit:Print(L["Your general macros are full."])
-			return
-		end
-		CreateMacro(MACRO_NAME, EMPTY_ICON, IDLE_BODY, PER_CHARACTER)
+	if #Ours() > 0 then
+		ns.toolkit:Print(L["Buff Next is already in your macros."])
+		return
 	end
-	wantedIcon, wantedBody = nil, nil
-	wipe(held)
-	ns.RequestRefresh()
-	ns.toolkit:Print(L["Buff Next macro created in General Macros. Drag it to an action bar."])
+	if Full() then
+		ns.toolkit:Print(L["Your general macros are full."])
+		return
+	end
+	Make()
 end

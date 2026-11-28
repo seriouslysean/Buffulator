@@ -16,7 +16,7 @@ A module of Jig Boltgrip's Toolkit. Every module follows the toolkit's shared [s
 ## Rules
 
 - One job: buffs between you and the players around you. See who needs yours, give it, thank the players who buff you. Ask before building anything beyond that (kit standards, rule 4, "Do one job").
-- Purely additive: no CVar or setting changes, no key set for the player (the Keybindings row lets them choose one), no minimap icon. The one frame shows only while someone needs a buff, out of combat.
+- Purely additive: no CVar or setting changes, no key set for the player; it makes one macro, Buff Next, for you once, never again after you delete it (the Keybindings row lets them choose one), no minimap icon. The one frame shows only while someone needs a buff, out of combat.
 - One cast per press of Buff Next: its key binding, its general macro, shared by every character, which the player places on any bar and which holds the cast itself, or a tap or click on the line under the portrait. Nothing casts on its own; only the thanks emote is sent without a press.
 - Group members, you and your target are cast on directly; anyone else through `/targetexact` and back (docs/client-notes.md).
 - Write docs and comments imperatively in one voice: no third person, no attributions or quotes of who decided (toolkit decision 0081).

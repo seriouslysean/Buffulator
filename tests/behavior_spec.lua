@@ -199,7 +199,7 @@ local function load()
 end
 
 local ns
-local function start()
+local function startWithoutMacro()
 	ns = load()
 	_G[ADDON .. "DB"] = {}
 	ns.account = _G[ADDON .. "DB"]
@@ -208,6 +208,9 @@ local function start()
 	ns.InitSettings()
 	ns.InitBuffs()
 	ns.InitThanks()
+end
+local function start()
+	startWithoutMacro()
 	ns.MakeMacro()
 end
 
@@ -444,6 +447,51 @@ describe("Buff Next macro", function()
 		assert.are.equal("/dance", world.macros[121].body)
 		assert.are.equal("/stopmacro [combat]", world.macros[2].body)
 	end)
+end)
+
+-- Buff Next was made only when the player found the Make row.
+describe("Buff Next macro made by itself", function()
+	before_each(function()
+		reset()
+		startWithoutMacro()
+	end)
+
+	it("is made in General Macros 10 seconds after login, once", function()
+		later(9)
+		assert.is_nil(world.macros[1])
+		later(1)
+		assert.are.equal("Buff Next", world.macros[1].name)
+		later(30)
+		assert.is_nil(world.macros[2])
+	end)
+
+	for _, case in ipairs({
+		{ what = "you deleted it before", setup = function() ns.account.macroMade = true end },
+		{ what = "one of ours is there already", setup = function()
+			world.macros[121] = { name = "Buff Next", body = "/stopmacro [combat]" }
+		end },
+		{ what = "your general macros are full", setup = function()
+			for index = 1, 120 do world.macros[index] = { name = "Mine", body = "/dance" } end
+		end },
+		{ what = "you are in combat", setup = function() world.combat = true end },
+		{ what = "you know no buff", setup = function()
+			for id in pairs(KNOWN) do KNOWN[id] = nil end
+			client.Fire("SPELLS_CHANGED")
+		end },
+	}) do
+		it("is not made when " .. case.what, function()
+			local known = {}
+			for id, value in pairs(KNOWN) do known[id] = value end
+			case.setup()
+			local before = 0
+			for _ in pairs(world.macros) do before = before + 1 end
+			later(10)
+			local after = 0
+			for _ in pairs(world.macros) do after = after + 1 end
+			for id, value in pairs(known) do KNOWN[id] = value end
+			assert.are.equal(before, after)
+		end)
+	end
 end)
 
 -- Options were saved for the account, so an emote picked on one character changed every character's thanks.

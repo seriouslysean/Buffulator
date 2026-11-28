@@ -24,6 +24,7 @@ L["Buff Next Macro"] = true
 L["Make"] = true
 L["Make the Buff Next macro"] = true
 L["Your general macros are full."] = true
+L["Buff Next is already in your macros."] = true
 L["Buff Next macro created in General Macros. Drag it to an action bar."] = true
 L["Quick"] = true
 L["Relaxed"] = true

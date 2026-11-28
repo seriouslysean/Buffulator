@@ -477,6 +477,7 @@ end
 -- Whether any buff of yours is known, and why there is no scan when there is none.
 local anyKnown = false
 local current
+local AUTO_MACRO_SECONDS = 10
 -- The need the macro holds, for the working log's line on each press.
 function ns.CurrentNeed()
 	return current
@@ -744,4 +745,6 @@ function ns.InitBuffs()
 		UNIT_SPELLCAST_SENT = "player", UNIT_SPELLCAST_SUCCEEDED = "player", UNIT_SPELLCAST_FAILED = "player", UNIT_SPELLCAST_FAILED_QUIET = "player" } })
 	_G[ns.BUTTON_NAME]:HookScript("OnClick", OnPress)
 	handlers.SPELLS_CHANGED()
+	-- Well after login, so the game has read its macros and a duplicate is not made.
+	C_Timer.After(AUTO_MACRO_SECONDS, ns.AutoMakeMacro)
 end
