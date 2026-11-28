@@ -218,23 +218,24 @@ end
 -- The next player in range to buff. Someone who buffed you comes first while they are in sight; with nobody
 -- waiting on that, the first need found is the answer. A player seen under two tokens is read once.
 local seen = {}
--- Why each nameplate player was passed over in the last scan, for the working log: one line when it changes.
-local skipped, lastSkipped = {}, nil
-local function TraceSkipped()
+-- The last scan for the working log, one line when it changes: how many units and friendly players it read, how many
+-- nameplates the game gave, how many players need a buff, and why the others were passed over.
+local skipped, lastScan = {}, nil
+local function TraceScan(counts)
 	local reasons = {}
 	for reason in pairs(skipped) do
 		reasons[#reasons + 1] = reason
 	end
 	table.sort(reasons)
-	local pairsList = {}
+	local fields = { "units", counts.units, "friendly", counts.friendly, "plates", counts.plates, "needs", counts.needs }
 	for _, reason in ipairs(reasons) do
-		pairsList[#pairsList + 1] = reason
-		pairsList[#pairsList + 1] = skipped[reason]
+		fields[#fields + 1] = reason
+		fields[#fields + 1] = skipped[reason]
 	end
-	local summary = table.concat(pairsList, " ")
-	if summary ~= lastSkipped then
-		lastSkipped = summary
-		ns.toolkit:Trace(ns.module, "plates skipped", unpack(pairsList))
+	local summary = table.concat(fields, " ")
+	if summary ~= lastScan then
+		lastScan = summary
+		ns.toolkit:Trace(ns.module, "scan", unpack(fields))
 	end
 end
 
@@ -246,43 +247,58 @@ function ns.NextNeed()
 		end
 	end
 	local lookForBuffer = next(ns.buffedBy) ~= nil
+	-- While logging, every unit is read so the scan line counts them all; otherwise the scan stops at the answer.
+	local logging = ns.toolkit:IsLogging(ns.module)
+	local counts = logging and { units = 0, friendly = 0, plates = 0, needs = 0 }
 	wipe(seen)
 	wipe(skipped)
-	local fallback
+	local first, buffered
 	for _, unit in ipairs(Units()) do
 		-- A nameplate player's GUID can be hidden from addons while their name, buffs and range are not, so a
 		-- player is told apart by GUID when it reads and by name when it does not.
 		local exists = UnitExists(unit)
-		local guid = Readable(exists) and exists and UnitGUID(unit)
+		exists = Readable(exists) and exists
+		local guid = exists and UnitGUID(unit)
 		guid = Readable(guid) and guid or nil
 		local ok, name = pcall(FullName, unit)
 		local key = guid or (ok and Readable(name) and name) or nil
 		local plate = unit:find("^nameplate") ~= nil
-		if plate and exists and not key then
-			skipped.secret_identity = (skipped.secret_identity or 0) + 1
+		if counts and exists then
+			counts.units = counts.units + 1
+			counts.plates = counts.plates + (plate and 1 or 0)
+			if not key then
+				skipped.secret_identity = (skipped.secret_identity or 0) + 1
+			end
 		end
 		if key and not seen[key] then
 			seen[key] = true
 			local need, why = NeedFor(unit, guid)
-			if plate and not need then
-				skipped[why] = (skipped[why] or 0) + 1
+			if counts then
+				counts.friendly = counts.friendly + (why ~= "not_friendly_player" and why ~= "secret_unit" and 1 or 0)
+				if need then
+					counts.needs = counts.needs + 1
+				else
+					skipped[why] = (skipped[why] or 0) + 1
+				end
 			end
 			if need then
 				local buffer = guid and ns.buffedBy[guid]
-				if buffer then
+				if buffer and not buffered then
 					need.buffedYou = true
 					need.buffedWith, need.buffedAt = buffer.spellID, buffer.at
-					return need
+					buffered = need
 				end
-				if not lookForBuffer then
-					return need
+				first = first or need
+				if not counts and (buffered or not lookForBuffer) then
+					break
 				end
-				fallback = fallback or need
 			end
 		end
 	end
-	TraceSkipped()
-	return fallback
+	if counts then
+		TraceScan(counts)
+	end
+	return buffered or first
 end
 
 -- The macro's lines for this need, or nil until the spell's name and rank text have loaded: /cast without
@@ -307,6 +323,10 @@ end
 -- Whether any buff of yours is known, and why there is no scan when there is none.
 local anyKnown = false
 local current
+-- The need the macro holds, for the working log's line on each press.
+function ns.CurrentNeed()
+	return current
+end
 -- The last need traced, by its parts, so a refresh that changes nothing writes nothing and builds no line.
 local tracedUnit, tracedSpell, tracedGUID, tracedWhy
 

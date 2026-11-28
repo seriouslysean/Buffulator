@@ -327,6 +327,26 @@ describe("Buff Next macro", function()
 	end)
 end)
 
+-- While logging the scan reads every unit to count them, instead of stopping at the answer; the answer must
+-- not change, or the working build would buff someone a release would not.
+describe("Scan with the working log on", function()
+	before_each(reset)
+
+	for _, logging in ipairs({ false, true }) do
+		it("offers the player who buffed you first with logging " .. (logging and "on" or "off"), function()
+			start()
+			local isLogging = ns.toolkit.IsLogging
+			ns.toolkit.IsLogging = function() return logging end
+			world.units.party1 = { guid = "Player-1-0002", name = "Plain", level = 40, party = true, auras = {} }
+			world.units.nameplate1 = { guid = "Player-1-0005", name = "Kindly", level = 40, auras = {} }
+			aura(1, 1243, "Player-1-0005")
+			local text = macro()
+			ns.toolkit.IsLogging = isLogging
+			assert.are.equal(HEAD .. "/targetexact Kindly\n/cast [help,nodead] Mark of the Wild(Rank 3)\n/cleartarget", text)
+		end)
+	end
+end)
+
 describe("PvP-flagged strangers", function()
 	before_each(function()
 		reset()
