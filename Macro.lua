@@ -135,6 +135,8 @@ pressed:SetScript("OnClick", function()
 	if InCombatLockdown() or not wantedText then
 		return
 	end
+	-- This press takes a fight's leftover cast out itself; left to UpdateMacro, the edit's UPDATE_MACROS would, mid-run.
+	leftover = false
 	Write(REST_BODY .. "\n" .. wantedText:gsub("^#showtooltip\n", ""), wantedIcon, true)
 	ns.toolkit:Trace(ns.module, "macro run")
 	C_Timer.After(0, function()

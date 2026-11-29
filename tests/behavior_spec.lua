@@ -421,6 +421,26 @@ describe("Buff Next macro", function()
 		assert.are.equal(REST, world.macros[1].body)
 	end)
 
+	-- A press as a fight ended, before the refresh, put the fixed line back inside its own edit, and cast nothing.
+	it("keeps the cast for a press that comes before the refresh after a fight", function()
+		world.units.nameplate1 = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }
+		macro()
+		run()
+		world.combat = true
+		later(0)
+		world.combat = false
+		local edit = EditMacro
+		EditMacro = function(...)
+			edit(...)
+			client.Fire("UPDATE_MACROS")
+		end
+		run()
+		EditMacro = edit
+		assert.is_truthy(world.macros[1].body:find("/cast", 1, true))
+		later(0)
+		assert.are.equal(REST, world.macros[1].body)
+	end)
+
 	-- A fight starting before that frame left the cast in the macro for good: a press with nobody to buff then cast it.
 	it("takes the cast out after a fight that began before the next frame", function()
 		world.units.nameplate1 = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }
