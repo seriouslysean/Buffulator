@@ -445,7 +445,7 @@ function ns.NextNeed()
 	end
 	local lookForBuffer = next(ns.buffedBy) ~= nil
 	-- While logging, every unit is read so the scan line counts them all; otherwise the scan stops at the answer.
-	local logging = ns.toolkit:IsLogging(ns.module)
+	local logging = not ns.TESTER and ns.toolkit:IsLogging(ns.module)
 	local counts = logging and { units = 0, friendly = 0, plates = 0, needs = 0 }
 	wipe(seen)
 	wipe(skipped)

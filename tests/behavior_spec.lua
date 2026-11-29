@@ -715,6 +715,43 @@ describe("Saved options", function()
 	end)
 end)
 
+-- A build handed to players kept the working log's hooks and whole-crowd scans for lines its log drops.
+describe("A tester build", function()
+	local metadata = C_AddOns.GetAddOnMetadata
+	before_each(function()
+		reset()
+		C_AddOns.GetAddOnMetadata = function(addon, field)
+			return field == "X-Toolkit-Build" and "tester" or metadata(addon, field)
+		end
+		start()
+	end)
+	after_each(function() C_AddOns.GetAddOnMetadata = metadata end)
+
+	it("stops the scan at the answer while its log runs", function()
+		local isLogging = ns.toolkit.IsLogging
+		ns.toolkit.IsLogging = function() return true end
+		world.units.nameplate1 = { guid = "Player-1-0005", name = "Near", level = 20, auras = {} }
+		world.units.nameplate2 = { guid = "Player-1-0006", name = "Next", level = 20, auras = {} }
+		local read, guid = {}, UnitGUID
+		UnitGUID = function(unit) read[unit] = true return guid(unit) end
+		macro()
+		UnitGUID, ns.toolkit.IsLogging = guid, isLogging
+		assert.is_true(read.nameplate1)
+		assert.is_nil(read.nameplate2)
+	end)
+
+	it("starts its log with no handlers and no hooks on the buttons", function()
+		if not ns.StartWorkingLog then return end -- debug blocks stripped
+		local given, hooks, startLog = "not called", 0, ns.toolkit.StartLog
+		ns.toolkit.StartLog = function(_, _, _, handlers) given = handlers end
+		ns.macroButton.HookScript = function() hooks = hooks + 1 end
+		ns.StartWorkingLog()
+		ns.toolkit.StartLog = startLog
+		assert.are.same({ 0 }, { hooks })
+		assert.is_nil(given)
+	end)
+end)
+
 -- While logging the scan reads every unit to count them, instead of stopping at the answer; the answer must
 -- not change, or the working build would buff someone a release would not.
 describe("Scan with the working log on", function()

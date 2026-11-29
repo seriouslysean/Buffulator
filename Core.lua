@@ -9,6 +9,8 @@ ns.toolkit = toolkit
 ns.L = LibStub("AceLocale-3.0"):GetLocale(addonName)
 -- The buff tool's color in chat (standards, "Delivery").
 ns.module = toolkit:NewModule(addonName, "WARLOCK")
+-- A build handed to players: its log takes few lines, so no work is done for the others.
+ns.TESTER = toolkit.IsTester(ns.module)
 ns.module.short = "buff" -- the build line's name; the title's capitals alone would be "b"
 
 -- Saved data upgrades, one function per step, in order (toolkit docs/standards.md, "Data").
@@ -74,7 +76,7 @@ end)
 
 toolkit:EventFrame(ns.module, {
 	PLAYER_LOGIN = function()
-		-- Working builds only: Troubleshooting.lua defines it inside its debug markers (docs/standards.md, "Working build").
+		-- Defined inside Troubleshooting.lua's debug markers, which a working build and a tester build keep (kit docs/standards.md).
 		if ns.StartWorkingLog then ns.StartWorkingLog() end
 		ns.InitBuffs()
 		ns.InitThanks()

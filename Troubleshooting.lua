@@ -4,7 +4,8 @@ local _, ns = ...
 
 --@debug@
 -- A checkout turns on the toolkit's working-build helpers and keeps a log of what the addon did: each
--- buff that landed on you, each scan, each press and what came of it (the toolkit's Trace). Stripped from releases.
+-- buff that landed on you, each scan, each press and what came of it (the toolkit's Trace). A release keeps this block as a
+-- tester build (kit docs/standards.md), whose log takes none of these lines, so none of the work for them is done there.
 
 -- Blizzard's settings that decide who the scan can see or how the line looks, by log key.
 local CVARS = {
@@ -83,6 +84,10 @@ local function TraceCast(result)
 end
 
 function ns.StartWorkingLog()
+	if ns.TESTER then
+		ns.toolkit:StartLog(ns.module, ns.account)
+		return
+	end
 	ns.toolkit:StartLog(ns.module, ns.account, {
 		CVAR_UPDATE = function(cvar, value)
 			local key = CVAR_KEYS[cvar]
@@ -104,16 +109,4 @@ function ns.StartWorkingLog()
 	_G[ns.BUTTON_NAME]:HookScript("OnClick", TracePress)
 	ns.macroButton:HookScript("OnClick", TracePress)
 end
-
--- Test of an open question (docs/client-notes.md): whether custom emote text may go out from a timer, with
--- no key press. Labeled as a test, since players nearby see it.
-local TEST_EMOTE_DELAY = 3
-table.insert(ns.commands, { action = "emotetest", troubleshooting = true, label = "Test Custom Emote", button = "Send",
-	description = "Send a test custom emote in 3 seconds",
-	run = function()
-		C_Timer.After(TEST_EMOTE_DELAY, function()
-			local ok, problem = pcall(SendChatMessage, "Test emote from Buffulator, please ignore.", "EMOTE")
-			ns.toolkit:Trace(ns.module, "emote test", "ok", ok, "error", problem)
-		end)
-	end })
 --@end-debug@

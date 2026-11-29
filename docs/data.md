@@ -11,6 +11,15 @@ The level each rank is learned at is read in game with `C_Spell.GetSpellLevelLea
 
 Rank rule: a buff lands on a player at most 10 levels below the level its rank is learned at ([warcraft.wiki.gg, World buff](https://warcraft.wiki.gg/wiki/World_buff): "the target cannot receive a buff with a spell level greater than their level + 10"). Mark of the Wild ranks are learned at 1, 10, 20, 30, 40, 50, 60 (build 1.60.1.71139), so a level 29 druid's rank 3 needs a target of level 10 or more, which matches what was seen in game.
 
+## Saved data
+
+| Table | Holds |
+|---|---|
+| `BuffulatorDB` (account) | Schema, options a new character starts from (`newCharacter`), what has been said or made once (`pvpAsked`, `plateSettingsTold`, `macroMade`, `macroFullTold`), how many characters were numbered (`characters`), and the log (`devLog`, `watch`) |
+| `BuffulatorCharDB` (per character) | Schema, options, and the character's number in the log (`character`) |
+
+A working build's log names characters and players. A tester build's log writes numbers in place of them and holds none of Buffulator's own lines.
+
 ## TOC icon
 
 `Interface\Icons\Spell_Holy_WordFortitude`, Power Word: Fortitude's icon, one of the buffs it casts: file 135987 in the community listfile (wowdev/wow-listfile). Not yet looked at in the AddOns list.
