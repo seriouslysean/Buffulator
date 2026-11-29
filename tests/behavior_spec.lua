@@ -1069,8 +1069,9 @@ describe("PvP-flagged strangers", function()
 	end)
 	local BUFF_FLAGGED = HEAD .. "/targetexact Flagged\n/cast [help,nodead] Mark of the Wild(Rank 3)\n/cleartarget"
 
-	-- Buffing is allowed by default, and the first time it would flag you a chat line says so once.
-	local WARNING = "Caution! Buffing Flagged will flag you for PvP!"
+	-- Buffing is allowed by default, and the first time it would flag you a chat line says so once. The whole line: the setting's
+	-- label is put in first and must leave the place for the name.
+	local WARNING = [[Caution! Buffing Flagged will flag you for PvP! Disable the "Buff PvP-Flagged Players" setting to skip flagged players!]]
 	local function warnings()
 		local n = 0
 		for _, line in ipairs(client.chat) do
@@ -1099,7 +1100,7 @@ end)
 
 -- Nobody outside the group showed, with Friendly Player Nameplates off and nothing said why.
 describe("Friendly nameplates line", function()
-	local LINE = "Scanner range limited to your group and target!"
+	local LINE = [[Scanning range limited to your group and target! Please enable the "Always Show Nameplates" and "Friendly Player Nameplates" settings!]]
 	local function told()
 		local n = 0
 		for _, line in ipairs(client.chat) do
