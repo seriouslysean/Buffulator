@@ -715,7 +715,7 @@ describe("Saved options", function()
 	end)
 end)
 
--- A build handed to players kept the working log's hooks and whole-crowd scans for lines its log drops.
+-- A build handed to players read the whole crowd for lines its log drops.
 describe("A tester build", function()
 	local metadata = C_AddOns.GetAddOnMetadata
 	before_each(function()
@@ -740,15 +740,60 @@ describe("A tester build", function()
 		assert.is_nil(read.nameplate2)
 	end)
 
-	it("starts its log with no handlers and no hooks on the buttons", function()
+	local function lines(run)
+		local trace, isLogging, found = ns.toolkit.Trace, ns.toolkit.IsLogging, {}
+		ns.toolkit.IsLogging = function() return true end
+		ns.toolkit.Trace = function(_, _, event, ...) found[#found + 1] = { event = event, text = ns.toolkit.LogLine(event, ...) } end
+		run()
+		ns.toolkit.Trace, ns.toolkit.IsLogging = trace, isLogging
+		return found
+	end
+
+	it("counts a scan only when it found nobody, at most once a minute", function()
+		local function scans(run)
+			local count = 0
+			for _, line in ipairs(lines(run)) do count = count + (line.event == "scan" and 1 or 0) end
+			return count
+		end
+		world.units.nameplate1 = { guid = "Player-1-0005", name = "Near", level = 20, auras = {} }
+		assert.are.equal(0, scans(macro))
+		world.units.nameplate1.far = true
+		assert.are.equal(1, scans(macro))
+		world.units.nameplate2 = { guid = "Player-1-0006", name = "Next", level = 20, auras = {}, far = true }
+		assert.are.equal(0, scans(macro))
+		world.now = world.now + 61
+		assert.are.equal(1, scans(macro))
+	end)
+
+	it("keeps no player's name in the lines its log takes", function()
+		world.units.nameplate1 = { guid = "Player-1-0005", name = "Kindlyname", level = 20, auras = {} }
+		macro()
+		local button, kept = _G.BuffulatorBuffNext, 0
+		local found = lines(function()
+			button.scripts.OnClick(button, "LeftButton", false)
+			later(2)
+			macro()
+		end)
+		for _, line in ipairs(found) do
+			if ns.module.testerKeep[line.event] then
+				kept = kept + (line.event == "held back" and 1 or 0)
+				assert.is_nil(line.text:find("Kindlyname", 1, true))
+			end
+		end
+		assert.are.equal(1, kept)
+	end)
+
+	it("watches only its casts, and reads no settings into its log", function()
 		if not ns.StartWorkingLog then return end -- debug blocks stripped
-		local given, hooks, startLog = "not called", 0, ns.toolkit.StartLog
-		ns.toolkit.StartLog = function(_, _, _, handlers) given = handlers end
-		ns.macroButton.HookScript = function() hooks = hooks + 1 end
-		ns.StartWorkingLog()
+		local startLog, events = ns.toolkit.StartLog, {}
+		ns.toolkit.StartLog = function(_, _, _, handlers)
+			for event in pairs(handlers) do events[#events + 1] = event end
+		end
+		local found = lines(ns.StartWorkingLog)
 		ns.toolkit.StartLog = startLog
-		assert.are.same({ 0 }, { hooks })
-		assert.is_nil(given)
+		table.sort(events)
+		assert.are.same({ "UNIT_SPELLCAST_FAILED", "UNIT_SPELLCAST_FAILED_QUIET", "UNIT_SPELLCAST_SUCCEEDED" }, events)
+		assert.are.same({}, found)
 	end)
 end)
 

@@ -416,8 +416,13 @@ local function Failure(guid, name)
 end
 -- The last scan for the working log, one line when it changes: how many units and friendly players it read, how many
 -- nameplates the game gave, how many players need a buff, and why the others were passed over.
-local skipped, lastScan = {}, nil
+local skipped, lastScan, lastScanAt = {}, nil, nil
+-- A crowd walking by changes the counts all the time, so a tester build's short log takes them this far apart.
+local TESTER_SCAN_SECONDS = 60
 local function TraceScan(counts)
+	if ns.TESTER and lastScanAt and GetTime() - lastScanAt < TESTER_SCAN_SECONDS then
+		return
+	end
 	local reasons = {}
 	for reason in pairs(skipped) do
 		reasons[#reasons + 1] = reason
@@ -431,7 +436,7 @@ local function TraceScan(counts)
 	end
 	local summary = table.concat(fields, " ")
 	if summary ~= lastScan then
-		lastScan = summary
+		lastScan, lastScanAt = summary, GetTime()
 		ns.toolkit:Trace(ns.module, "scan", unpack(fields))
 	end
 end
@@ -444,8 +449,9 @@ function ns.NextNeed()
 		end
 	end
 	local lookForBuffer = next(ns.buffedBy) ~= nil
-	-- While logging, every unit is read so the scan line counts them all; otherwise the scan stops at the answer.
-	local logging = not ns.TESTER and ns.toolkit:IsLogging(ns.module)
+	-- While logging, every unit is read so the scan line counts them all; otherwise the scan stops at the answer. A tester
+	-- build stops there too: its line is for a scan that found nobody, which has read every unit anyway.
+	local logging = ns.toolkit:IsLogging(ns.module)
 	local counts = logging and { units = 0, friendly = 0, plates = 0, needs = 0 }
 	wipe(seen)
 	wipe(skipped)
@@ -520,7 +526,7 @@ function ns.NextNeed()
 					strangerWaits = strangerWaits or need
 				end
 				if mine or buffered or (first and not lookForBuffer) then
-					if not counts then
+					if ns.TESTER or not counts then
 						break
 					end
 					arming = false
@@ -528,10 +534,11 @@ function ns.NextNeed()
 			end
 		end
 	end
-	if counts then
+	local answer = mine or buffered or first or groupWaits or strangerWaits or topUp or retry
+	if counts and not (ns.TESTER and answer) then
 		TraceScan(counts)
 	end
-	return mine or buffered or first or groupWaits or strangerWaits or topUp or retry
+	return answer
 end
 
 -- The macro's lines for this need, or nil until the spell's name and rank text have loaded: /cast without
@@ -670,7 +677,7 @@ local function Hold(press, why)
 	for _, key in PressKeys(press) do
 		failures[key] = entry
 	end
-	ns.toolkit:Trace(ns.module, "held back", "name", press.name, "reason", why, "failures", count, "retry_s", wait)
+	ns.toolkit:Trace(ns.module, "held back", "name", not ns.TESTER and press.name or nil, "reason", why, "failures", count, "retry_s", wait)
 	ns.RequestRefresh()
 	-- Nothing else may change when the wait ends, so the line is asked to look again then.
 	C_Timer.After(wait, ns.RequestRefresh)

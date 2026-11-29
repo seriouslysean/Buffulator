@@ -5,7 +5,7 @@ local _, ns = ...
 --@debug@
 -- A checkout turns on the toolkit's working-build helpers and keeps a log of what the addon did: each
 -- buff that landed on you, each scan, each press and what came of it (the toolkit's Trace). A release keeps this block as a
--- tester build (kit docs/standards.md), whose log takes none of these lines, so none of the work for them is done there.
+-- tester build (kit docs/standards.md), whose log takes only module.testerKeep's lines (Core.lua), so the work for the others is not done there.
 
 -- Blizzard's settings that decide who the scan can see or how the line looks, by log key.
 local CVARS = {
@@ -68,6 +68,9 @@ local function TracePress(_, _, down)
 		return
 	end
 	pressedAt = GetTime()
+	if ns.TESTER then
+		return
+	end
 	local need = ns.CurrentNeed()
 	ns.toolkit:Trace(ns.module, "press", "name", need and need.name, "buff", need and need.buff.key,
 		"spell", need and need.spellID, "unit", need and need.unit, "why", need and need.why,
@@ -84,27 +87,28 @@ local function TraceCast(result)
 end
 
 function ns.StartWorkingLog()
-	if ns.TESTER then
-		ns.toolkit:StartLog(ns.module, ns.account)
-		return
-	end
-	ns.toolkit:StartLog(ns.module, ns.account, {
-		CVAR_UPDATE = function(cvar, value)
+	local handlers = {
+		UNIT_SPELLCAST_SUCCEEDED = TraceCast("succeeded"),
+		UNIT_SPELLCAST_FAILED = TraceCast("failed"),
+		UNIT_SPELLCAST_FAILED_QUIET = TraceCast("failed_quiet"),
+	}
+	if not ns.TESTER then
+		handlers.CVAR_UPDATE = function(cvar, value)
 			local key = CVAR_KEYS[cvar]
 			if key then
 				ns.toolkit:Trace(ns.module, "game setting changed", "name", key, "value", value)
 			end
-		end,
-		UNIT_SPELLCAST_SUCCEEDED = TraceCast("succeeded"),
-		UNIT_SPELLCAST_FAILED = TraceCast("failed"),
-		UNIT_SPELLCAST_FAILED_QUIET = TraceCast("failed_quiet"),
-		UI_ERROR_MESSAGE = function(_, message)
+		end
+		handlers.UI_ERROR_MESSAGE = function(_, message)
 			if Pressed() then
 				ns.toolkit:Trace(ns.module, "cast error", "message", message)
 			end
-		end,
-	})
-	TraceSettings()
+		end
+	end
+	ns.toolkit:StartLog(ns.module, ns.account, handlers)
+	if not ns.TESTER then
+		TraceSettings()
+	end
 	-- After Blizzard's own click handler, so the press itself is untouched.
 	_G[ns.BUTTON_NAME]:HookScript("OnClick", TracePress)
 	ns.macroButton:HookScript("OnClick", TracePress)
