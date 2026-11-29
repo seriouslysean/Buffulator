@@ -18,7 +18,7 @@ Rank rule: a buff lands on a player at most 10 levels below the level its rank i
 | `BuffulatorDB` (account) | Schema, options a new character starts from (`newCharacter`), what has been said or made once (`pvpAsked`, `plateSettingsTold`, `macroMade`, `macroFullTold`), how many characters were numbered (`characters`), and the log (`devLog`, `watch`) |
 | `BuffulatorCharDB` (per character) | Schema, options, and the character's number in the log (`character`) |
 
-A working build's log names characters and players. A tester build's log writes labels in place of them and takes from Buffulator only why a press did nothing, how its cast ended, counts from a scan that found nobody (at most one a minute), and why the macro was not made. None of them names a player.
+A working build's log names characters and players. A tester build's log writes labels in place of them and takes from Buffulator only its options and Blizzard's nameplate settings, why a press did nothing, how its cast ended, counts from a scan that found nobody (at most one a minute), and why the macro was not made. None of them names a player.
 
 ## TOC icon
 

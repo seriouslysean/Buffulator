@@ -778,9 +778,25 @@ describe("A tester build", function()
 		local log = table.concat(ns.account.devLog, "\n")
 		assert.is_truthy(log:find("held back name=peer%-%d"))
 		assert.is_nil(log:find("Kindlyname", 1, true))
-		for _, event in ipairs({ " press ", "options ", "game settings", "next buff", "macro set" }) do
+		for _, event in ipairs({ " press ", "next buff", "macro set" }) do
 			assert.is_nil(log:find(event, 1, true), event)
 		end
+	end)
+
+	-- An option whose name is no log key, or a setting left out, would leave a report without what was on.
+	it("says its options and Blizzard's nameplate settings in one state line", function()
+		if not ns.StartWorkingLog then return end -- debug blocks stripped
+		ns.account.watch = true
+		ns.StartWorkingLog()
+		local getCVar = C_CVar.GetCVar
+		C_CVar.GetCVar = function() return "1" end
+		ns.toolkit:LogState(ns.module)
+		C_CVar.GetCVar = getCVar
+		local log = table.concat(ns.account.devLog, "\n")
+		for _, part in ipairs({ "state ", "show_need=true", "emote_thank=true", "thank_delay=quick", "nameplateshowall=1" }) do
+			assert.is_truthy(log:find(part, 1, true), part)
+		end
+		assert.is_nil(log:find("handler error", 1, true))
 	end)
 
 	it("has a handler for every watch event it lists", function()
