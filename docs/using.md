@@ -7,7 +7,7 @@
 
 Druid (Mark of the Wild, Thorns to you, your target or your group's tank), mage (Arcane Intellect), priest (Fortitude, Divine Spirit, Shadow Protection) and paladin (one of Blessing of Kings, Might or Wisdom for each player, by class; a blessing of yours they already wear stays; Primary Blessing on the options page picks the one to give first). Each goes to anyone missing it; the options page has a switch for each buff your class casts, all on; a paladin's blessings share one.
 
-## Bugs, Suggestions
+## Bugs, Suggestions?
 
 Found a weird bug, or just want to contribute? A log is saved while you play that contains information on the buffs that can help!
 
