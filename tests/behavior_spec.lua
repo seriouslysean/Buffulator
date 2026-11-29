@@ -765,35 +765,33 @@ describe("A tester build", function()
 		assert.are.equal(1, scans(macro))
 	end)
 
-	it("keeps no player's name in the lines its log takes", function()
+	it("keeps no player's name in its log, and only its casts and kept lines", function()
+		if not ns.StartWorkingLog then return end -- debug blocks stripped
+		ns.account.watch = true
+		ns.StartWorkingLog()
 		world.units.nameplate1 = { guid = "Player-1-0005", name = "Kindlyname", level = 20, auras = {} }
 		macro()
-		local button, kept = _G.BuffulatorBuffNext, 0
-		local found = lines(function()
-			button.scripts.OnClick(button, "LeftButton", false)
-			later(2)
-			macro()
-		end)
-		for _, line in ipairs(found) do
-			if ns.module.testerKeep[line.event] then
-				kept = kept + (line.event == "held back" and 1 or 0)
-				assert.is_nil(line.text:find("Kindlyname", 1, true))
-			end
+		local button = _G.BuffulatorBuffNext
+		button.scripts.OnClick(button, "LeftButton", false)
+		later(2)
+		macro()
+		local log = table.concat(ns.account.devLog, "\n")
+		assert.is_truthy(log:find("held back name=peer%-%d"))
+		assert.is_nil(log:find("Kindlyname", 1, true))
+		for _, event in ipairs({ " press ", "options ", "game settings", "next buff", "macro set" }) do
+			assert.is_nil(log:find(event, 1, true), event)
 		end
-		assert.are.equal(1, kept)
 	end)
 
-	it("watches only its casts, and reads no settings into its log", function()
+	it("has a handler for every watch event it lists", function()
 		if not ns.StartWorkingLog then return end -- debug blocks stripped
-		local startLog, events = ns.toolkit.StartLog, {}
-		ns.toolkit.StartLog = function(_, _, _, handlers)
-			for event in pairs(handlers) do events[#events + 1] = event end
-		end
-		local found = lines(ns.StartWorkingLog)
+		local startLog, given = ns.toolkit.StartLog, nil
+		ns.toolkit.StartLog = function(_, _, _, handlers) given = handlers end
+		ns.StartWorkingLog()
 		ns.toolkit.StartLog = startLog
-		table.sort(events)
-		assert.are.same({ "UNIT_SPELLCAST_FAILED", "UNIT_SPELLCAST_FAILED_QUIET", "UNIT_SPELLCAST_SUCCEEDED" }, events)
-		assert.are.same({}, found)
+		for event in pairs(ns.module.testerWatch) do
+			assert.is_truthy(given[event], event)
+		end
 	end)
 end)
 

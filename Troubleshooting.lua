@@ -87,25 +87,22 @@ local function TraceCast(result)
 end
 
 function ns.StartWorkingLog()
-	local handlers = {
-		UNIT_SPELLCAST_SUCCEEDED = TraceCast("succeeded"),
-		UNIT_SPELLCAST_FAILED = TraceCast("failed"),
-		UNIT_SPELLCAST_FAILED_QUIET = TraceCast("failed_quiet"),
-	}
-	if not ns.TESTER then
-		handlers.CVAR_UPDATE = function(cvar, value)
+	ns.toolkit:StartLog(ns.module, ns.account, {
+		CVAR_UPDATE = function(cvar, value)
 			local key = CVAR_KEYS[cvar]
 			if key then
 				ns.toolkit:Trace(ns.module, "game setting changed", "name", key, "value", value)
 			end
-		end
-		handlers.UI_ERROR_MESSAGE = function(_, message)
+		end,
+		UNIT_SPELLCAST_SUCCEEDED = TraceCast("succeeded"),
+		UNIT_SPELLCAST_FAILED = TraceCast("failed"),
+		UNIT_SPELLCAST_FAILED_QUIET = TraceCast("failed_quiet"),
+		UI_ERROR_MESSAGE = function(_, message)
 			if Pressed() then
 				ns.toolkit:Trace(ns.module, "cast error", "message", message)
 			end
-		end
-	end
-	ns.toolkit:StartLog(ns.module, ns.account, handlers)
+		end,
+	})
 	if not ns.TESTER then
 		TraceSettings()
 	end

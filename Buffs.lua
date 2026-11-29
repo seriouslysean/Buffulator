@@ -677,7 +677,7 @@ local function Hold(press, why)
 	for _, key in PressKeys(press) do
 		failures[key] = entry
 	end
-	ns.toolkit:Trace(ns.module, "held back", "name", not ns.TESTER and press.name or nil, "reason", why, "failures", count, "retry_s", wait)
+	ns.toolkit:Trace(ns.module, "held back", "name", press.name, "reason", why, "failures", count, "retry_s", wait)
 	ns.RequestRefresh()
 	-- Nothing else may change when the wait ends, so the line is asked to look again then.
 	C_Timer.After(wait, ns.RequestRefresh)
