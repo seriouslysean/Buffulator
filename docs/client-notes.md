@@ -36,7 +36,7 @@ What the client does, as read in Blizzard's source (Gethe/wow-ui-source `forever
 9. The slot's icon follows the buff the button will cast (the macro's icon, set by `EditMacro`).
 10. `/targetexact First Surname` finds a player outside your group (Forever names have a surname; how `TargetUnit` reads a name with a space is not in Blizzard's source).
 11. The need frame sits below a pet frame or a druid's combo points when they show, and in its old place when nothing shows under the portrait. Whether the gamepad interface shows `PlayerFrame` at all.
-12. Editing Buff Next by hand is undone on the next change around you, and the working log shows one `macro set` line per change, not a stream.
+12. Editing the Buffulator macro by hand is undone as it is saved, and the working log shows one `macro set` line per change, not a stream.
 13. Seen: `PerformEmote` returns false for an emote that went out (below). Kept so the numbers others cite stay the same.
 14. A group member walking into range shows on the need frame without anything else happening (`UNIT_IN_RANGE_UPDATE`). A player outside the group has no such event, so they show only when something else changes.
 15. Whether `UnitNameFromGUID`'s second return on Forever is the surname or the realm. The thanks emote targets the first name only until this is known.

@@ -793,10 +793,19 @@ function ns.InitBuffs()
 		end
 	end
 	handlers.NAME_PLATE_UNIT_REMOVED = handlers.NAME_PLATE_UNIT_ADDED
+	-- Well after login, so the game has read its macros and a duplicate is not made. From then on, whatever kept the macro
+	-- from being made (a fight, no buff known yet) is asked about again as it ends.
+	local macrosRead = false
+	local function AutoMake()
+		if macrosRead then
+			ns.AutoMakeMacro()
+		end
+	end
 	handlers.SPELLS_CHANGED = function()
 		anyKnown = LearnRanks()
 		Listen(InCombatLockdown())
 		ns.RequestRefresh()
+		AutoMake()
 	end
 	handlers.PLAYER_REGEN_DISABLED = function()
 		Listen(true)
@@ -805,10 +814,11 @@ function ns.InitBuffs()
 	handlers.PLAYER_REGEN_ENABLED = function()
 		Listen(false)
 		ns.RequestRefresh()
+		AutoMake()
 	end
-	-- The game reports every macro change, ours included; only the macro is checked, not the scan.
+	-- Only the macro is checked, not the scan.
 	handlers.UPDATE_MACROS = function()
-		ns.UpdateMacro(current)
+		ns.MacrosChanged(current)
 	end
 	local later = {}
 	for _, event in ipairs(SCAN_EVENTS) do
@@ -823,6 +833,8 @@ function ns.InitBuffs()
 	_G[ns.BUTTON_NAME]:HookScript("OnClick", OnPress)
 	ns.macroButton:HookScript("OnClick", OnPress)
 	handlers.SPELLS_CHANGED()
-	-- Well after login, so the game has read its macros and a duplicate is not made.
-	C_Timer.After(AUTO_MACRO_SECONDS, ns.AutoMakeMacro)
+	C_Timer.After(AUTO_MACRO_SECONDS, function()
+		macrosRead = true
+		AutoMake()
+	end)
 end

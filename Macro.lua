@@ -15,8 +15,10 @@ _G["BINDING_NAME_" .. ns.BINDING] = L["Buff Next"]
 -- The macro's one line at rest. It clicks a plain button of ours, whose code writes the cast below it; the game runs
 -- the rest of a macro edited while it runs in its new text (warcraft.wiki.gg, API EditMacro).
 local REST_BODY = "/click " .. addonName .. "Macro"
--- In the texts earlier builds wrote, which are taken over.
-local OLD_MARK, OLD_BODY = "/stopmacro [combat]", "/click " .. ns.BUTTON_NAME
+-- The texts earlier builds wrote, which are taken over: whole at rest, or how one with a cast began.
+local OLD_CLICK, OLD_REST = "/click " .. ns.BUTTON_NAME, "/stopmacro [combat]"
+local OLD_HEAD = "#showtooltip\n" .. OLD_REST
+local OLD_CASTS = { OLD_HEAD .. "\n/cast [@", OLD_HEAD .. "\n/target" }
 local EMPTY_ICON = 134400 -- the question mark the game gives a macro with no spell
 -- A general macro, so one serves every character.
 local PER_CHARACTER = false
@@ -32,18 +34,33 @@ button:SetAttribute("useOnKeyDown", false)
 -- later means the player changed the macro, and it is written again.
 local wantedText, wantedIcon
 local held = {}
+-- The macros changed since they were last read, so they are read again; a scan runs far more often than that.
+local unread = true
+-- A press's cast was still in the macro when a fight began.
+local leftover = false
 
 -- Ours are the macros of this name holding one of our texts, general or this character's (an earlier build made one per
 -- character), each kept current since either may sit on a bar; the player's own macro of this name is never edited.
 local ours = {}
+local function OursText(body)
+	if body:find(REST_BODY, 1, true) or body:find(OLD_CLICK, 1, true) or body == OLD_REST or body == OLD_HEAD then
+		return true
+	end
+	for _, start in ipairs(OLD_CASTS) do
+		if body:sub(1, #start) == start then
+			return true
+		end
+	end
+	return false
+end
+
 local function Ours()
 	wipe(ours)
 	local accountCount, characterCount = GetNumMacros()
 	local first = Constants.MacroConsts.MAX_ACCOUNT_MACROS
 	local function Look(index)
 		local name, _, body = GetMacroInfo(index)
-		if (name == MACRO_NAME or name == OLD_NAME) and body and (body:find(REST_BODY, 1, true) or body:find(OLD_MARK, 1, true)
-			or body:find(OLD_BODY, 1, true)) then
+		if (name == MACRO_NAME or name == OLD_NAME) and body and OursText(body) then
 			ours[#ours + 1] = index
 		end
 	end
@@ -55,12 +72,20 @@ end
 -- A rename re-sorts the macros, so their indexes are read again after each one: an old index may by then be a macro of
 -- the player's. UPDATE_MACROS, fired inside the call, may already have done the rest.
 local function Rename()
-	for _, index in ipairs(Ours()) do
-		if GetMacroInfo(index) ~= MACRO_NAME then
-			wipe(held)
-			EditMacro(index, MACRO_NAME)
-			return Rename()
+	-- One pass per macro at most: a rename the game refuses must not be asked for again and again.
+	for _ = 1, #Ours() do
+		local old
+		for _, index in ipairs(Ours()) do
+			if GetMacroInfo(index) ~= MACRO_NAME then
+				old = index
+				break
+			end
 		end
+		if not old then
+			return
+		end
+		wipe(held)
+		EditMacro(old, MACRO_NAME)
 	end
 end
 
@@ -89,9 +114,18 @@ function ns.UpdateMacro(need)
 		ns.toolkit:Trace(ns.module, "macro set", "text", text and (text:gsub("\n", " | ")))
 	end
 	local icon = text and C_Spell.GetSpellTexture(need.spellID) or ns.IdleIcon() or EMPTY_ICON
-	local changed = icon ~= wantedIcon
+	local changed = icon ~= wantedIcon or leftover
 	wantedIcon = icon
-	Write(REST_BODY, icon, changed)
+	if changed or unread then
+		unread, leftover = false, false
+		Write(REST_BODY, icon, changed)
+	end
+end
+
+-- UPDATE_MACROS: the game reports every macro change, ours included.
+function ns.MacrosChanged(need)
+	unread = true
+	ns.UpdateMacro(need)
 end
 
 -- The macro's first line presses this one. The cast is taken out again on the next frame, after the macro has run.
@@ -104,7 +138,8 @@ pressed:SetScript("OnClick", function()
 	Write(REST_BODY .. "\n" .. wantedText:gsub("^#showtooltip\n", ""), wantedIcon, true)
 	ns.toolkit:Trace(ns.module, "macro run")
 	C_Timer.After(0, function()
-		if not InCombatLockdown() then
+		leftover = InCombatLockdown()
+		if not leftover then
 			Write(REST_BODY, wantedIcon, true)
 		end
 	end)

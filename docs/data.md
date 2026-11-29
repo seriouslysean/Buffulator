@@ -5,7 +5,7 @@
 | Table | Source | Rule |
 |---|---|---|
 | `RANKS` | `SkillLineAbility`, `SpellName`, `SpellLevels` | For each buff's rank 1 (listed in `tools/seed.py`), every spell taught on the same skill line under the same name, ordered by `SpellLevels.BaseLevel` |
-| `GROUP_RANKS` | the same tables | The same, from the rank 1 of the group buff that covers each buff (Gift of the Wild, Arcane Brilliance, Prayer of Fortitude, Prayer of Spirit, Prayer of Shadow Protection). Someone wearing it is not offered the single buff |
+| `GROUP_RANKS` | the same tables | The same, from the rank 1 of the group buff that covers each buff (Gift of the Wild, Arcane Brilliance, Prayer of Fortitude, Prayer of Spirit, Prayer of Shadow Protection, the Greater Blessings). Someone wearing it is not offered the single buff |
 
 The level each rank is learned at is read in game with `C_Spell.GetSpellLevelLearned`, not shipped.
 
