@@ -4,6 +4,12 @@
 - **Who needs a buff**: one line under your portrait, out of combat only: your buff's icon and that player's name, in class color when Blizzard's Use Class Color for Names is on. If they just buffed you, their buff's icon shows first, dimmed, for 30 seconds. Tap or click the line to buff them, the same as Buff Next.
 - **Players outside your group** are seen through their nameplates, your target or your mouseover: turn on Always Show Nameplates and Friendly Player Nameplates (Options, Nameplates) to see everyone around you. Without Always Show Nameplates, the game shows plates only in combat, so out of combat only your target has one.
 - **Thanks**: on by default with `/thank`, an emote of your choice at a player when their buff lands on you, after a short delay, once for each buff a player gives you. It can be turned off in a party or a raid, and is skipped while you are away or stealthed.
-- **Reporting a problem**: Buffulator's log is in `WTF\Account\<account>\SavedVariables\Buffulator.lua`, in the game's Forever folder, written when you log out or reload. Attach it to an [issue](https://github.com/seriouslysean/Buffulator/issues).
 
 Druid (Mark of the Wild, Thorns to you, your target or your group's tank), mage (Arcane Intellect), priest (Fortitude, Divine Spirit, Shadow Protection) and paladin (one of Blessing of Kings, Might or Wisdom for each player, by class; a blessing of yours they already wear stays; Primary Blessing on the options page picks the one to give first). Each goes to anyone missing it; the options page has a switch for each buff your class casts, all on; a paladin's blessings share one.
+
+## Reporting a problem
+
+Buffulator logs data while you play that can be sent with any bug reports to help fix any issues. It is in `WTF\Account\<account>\SavedVariables\Buffulator.lua`, in the game's Forever folder, written when you log out or reload. It names no character.
+
+- A friend testing a beta: send the file to whoever gave you the addon, on Discord or by text.
+- Everyone else: attach it to an [issue](https://github.com/seriouslysean/Buffulator/issues).
