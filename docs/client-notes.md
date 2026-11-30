@@ -23,6 +23,15 @@ What the client does, as read in Blizzard's source (Gethe/wow-ui-source `forever
 
 - `C_ChatInfo.PerformEmote` returned false for a nod that went out: one player's two buffs each got "You nod at" in chat while the working log showed `result=refused` for thanks (Mac, 2026-11-27). Its return is logged (`returned=`), never trusted; a thanks counts once attempted.
 
+## Departs from Blizzard
+
+Where the addon does not use Blizzard's form for a job (kit `docs/standards.md`, Part 1 rule 8 and Part 3, "Blizzard's form"). A departure is built on only once it is approved; until then it is pending, and the entry says what would settle it.
+
+| # | Blizzard's form | What the addon does | Reason and measurement | Would return to Blizzard's form if | Approval |
+|---|---|---|---|---|---|
+| 1 | A burst or late data is waited for with a zero-delay deferral or the event that ends the wait | Two fixed waits (`Buffs.lua`): `AUTO_MACRO_SECONDS`, 10 s after login before the macro is made, so one the game has not read yet is not made twice; `CAST_WAIT`, 1.5 s after a press before it counts as having cast nothing, since a `/targetexact` miss sends no event | Unmeasured: whether macros are readable at `UPDATE_MACROS` or `PLAYER_LOGIN`; how long a cast takes to report (check 23) | an event is found that says the macros are read; check 23 gives the wait, or an event for a press that casts nothing | pending |
+| 2 | An addon declares `AddonCompartmentFunc` in its TOC for the game's addon menu | No entry | None recorded. Unmeasured: the addon menu on Forever under the Gamepad UI, and what a press may open there (kit clean-paths D14) | the entry is in the TOC | pending |
+
 ## To check in game
 
 1. A player outside your group who buffs you is named (`GetAuraCasterGUID` on a stranger).
