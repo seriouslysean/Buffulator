@@ -821,7 +821,7 @@ describe("A tester build", function()
 		ns.StartWorkingLog()
 		local getCVar = C_CVar.GetCVar
 		C_CVar.GetCVar = function() return "1" end
-		ns.toolkit:LogState(ns.module)
+		client.Fire("PLAYER_ENTERING_WORLD")
 		C_CVar.GetCVar = getCVar
 		local log = table.concat(ns.account.devLog, "\n")
 		for _, part in ipairs({ "state ", "show_need=true", "emote_thank=true", "thank_delay=quick", "nameplateshowall=1" }) do

@@ -3,9 +3,8 @@
 -- One macro buffs the next player who needs a buff of yours; buffs other players put on you are thanked
 -- with an emote. The macro's text is rewritten out of combat; the player's press casts it.
 local addonName, ns = ...
--- The libraries, looked up once: LibStub names each by its major version.
-local toolkit = LibStub("JigBoltgripToolkit-1.0")
-ns.toolkit = toolkit
+-- Set by the kit's work file, which the TOC loads before this one.
+local toolkit = ns.toolkit
 ns.L = LibStub("AceLocale-3.0"):GetLocale(addonName)
 -- The buff tool's color in chat (standards, "Delivery").
 ns.module = toolkit:NewModule(addonName, "WARLOCK")
