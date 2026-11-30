@@ -393,7 +393,7 @@ local function Units()
 	end
 	units[#units + 1] = "target"
 	-- Every nameplate token, read each scan: no plate event comes for a plate already up when the addon loads,
-	-- so a set kept from the events missed the players standing around you after a login or reload.
+	-- so a set kept from the events would miss the players standing around you after a login or reload.
 	for index = 1, MAX_PLATES do
 		units[#units + 1] = PLATE_UNITS[index]
 	end
@@ -685,7 +685,7 @@ end
 
 -- After the secure click, on the release only: a key press sends a down and an up.
 local function OnPress(_, _, down)
-	if down or not current or not current.key then
+	if down or not current or not current.key or not ns.Armed() then
 		return
 	end
 	-- A press during the global cooldown casts nothing through no fault of the player, so it holds no one back.

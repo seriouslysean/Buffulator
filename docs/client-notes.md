@@ -21,7 +21,7 @@ What the client does, as read in Blizzard's source (Gethe/wow-ui-source `forever
 - A bar macro's `/click` on a button that runs macro text casts nothing: since 11.0.2 macros "may no longer /click buttons that would execute another macro" ([warcraft.wiki.gg, MACRO click](https://warcraft.wiki.gg/wiki/MACRO_click)); seen as presses with no cast in gamepad mode (Steam Deck, 2026-11-28, build fa2f410).
 - A bar macro's `/click` on a secure "spell" button casts on "player" and casts nothing on "nameplateN" (24 presses on six strangers, by spell ID and by name and rank, all at a lower rank; builds 7eca742 and 55a283d). A nameplate token "cannot be targeted by spells" ([warcraft.wiki.gg, UnitToken](https://warcraft.wiki.gg/wiki/UnitToken)); a lower rank is not the cause by itself, as build 67b0c4a cast ranks 2 and 3.
 
-- `C_ChatInfo.PerformEmote` returned false for a nod that went out: one player's two buffs each got "You nod at" in chat while the working log showed `result=refused` for thanks (Mac, 2026-11-27). Its return is logged, never trusted; a thanks counts once attempted.
+- `C_ChatInfo.PerformEmote` returned false for a nod that went out: one player's two buffs each got "You nod at" in chat while the working log showed `result=refused` for thanks (Mac, 2026-11-27). Its return is logged (`returned=`), never trusted; a thanks counts once attempted.
 
 ## To check in game
 
@@ -32,7 +32,7 @@ What the client does, as read in Blizzard's source (Gethe/wow-ui-source `forever
 5. Friendly nameplates show other players' buffs, and how far away they show (`/run print(GetCVar("nameplateMaxDistance"))`).
 6. `UnitGroupRolesAssigned` returns TANK in an ordinary party, or Thorns never goes to a tank.
 7. Answered: a nameplate token cannot be cast on (above). Kept so the numbers others cite stay the same. Open: `/cast [@mouseover]` on a player outside your group, with no `/targetexact`.
-8. A player outside your group at the edge of reach: if `/targetexact` misses them, `/cast [help,nodead]` lands on a friendly player you already had targeted, and casts nothing when you had no target or a hostile one. Check how often the first happens before guarding against it.
+8. A player outside your group at the edge of reach: if `/targetexact` misses them, `/cast [help,nodead]` lands on a friendly player you already had targeted, and casts nothing when you had no target or a hostile one. Check how often the first happens before guarding against it, and whether `/targetlasttarget` after a miss changes your target.
 9. The slot's icon follows the buff the button will cast (the macro's icon, set by `EditMacro`).
 10. `/targetexact First Surname` finds a player outside your group (Forever names have a surname; how `TargetUnit` reads a name with a space is not in Blizzard's source).
 11. The need frame sits below a pet frame or a druid's combo points when they show, and in its old place when nothing shows under the portrait. Whether the gamepad interface shows `PlayerFrame` at all.

@@ -488,6 +488,17 @@ describe("Buff Next macro", function()
 		assert.are.equal("none", macro())
 	end)
 
+	-- A press while the spell's rank text was still loading, which casts nothing, held the player back as if a cast had failed.
+	it("holds no one back for a press with no cast to make yet", function()
+		world.subtext = {}
+		world.units.nameplate1 = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }
+		macro()
+		run()
+		later(2)
+		world.subtext = SUBTEXT
+		assert.is_truthy(macro():find("Lowbie", 1, true))
+	end)
+
 	-- An earlier build's macros, per character or holding one player's cast, are put right without the player.
 	it("puts the fixed line in macros made by an earlier build", function()
 		world.macros[1].body = "#showtooltip\n/stopmacro [combat]\n/cast [@player] Mark of the Wild(Rank 3)"

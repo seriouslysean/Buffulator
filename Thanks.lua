@@ -71,8 +71,8 @@ local function PickEmote(aimed)
 	return #checked > 0 and checked[math.random(#checked)] or last
 end
 
--- The game's own emote, at the player by name, or at nobody when name is nil. PerformEmote says whether it went
--- out (ChatInfoDocumentation.lua); a refusal, in a fight or a chat lockdown, is false.
+-- The game's own emote, at the player by name, or at nobody when name is nil. Its result is
+-- for the working log only: PerformEmote also returns false for an emote that went out (docs/client-notes.md).
 local function Emote(name, token)
 	lastEmote = token
 	local perform = C_ChatInfo.PerformEmote or DoEmote
@@ -100,9 +100,8 @@ local function SendThanks()
 	end
 	local sent = Emote(target, token)
 	ns.toolkit:Trace(ns.module, "thanks", "emote", token, "target", target, "players", #names,
-		"result", sent and "sent" or "refused")
-	-- Counted as thanked whatever PerformEmote returns: it returns false for an emote that went out
-	-- (docs/client-notes.md), and trusting it thanked the same player again for their next buff.
+		"returned", sent)
+	-- Counted as thanked whatever PerformEmote returns, or a player is thanked again for their next buff.
 	local now = GetTime()
 	for guid, ends in pairs(thankedUntil) do
 		if ends <= now then

@@ -122,6 +122,11 @@ function ns.UpdateMacro(need)
 	end
 end
 
+-- Whether a press has a cast to make; not while the spell's rank text is still loading.
+function ns.Armed()
+	return wantedText ~= nil
+end
+
 -- UPDATE_MACROS: the game reports every macro change, ours included.
 function ns.MacrosChanged(need)
 	unread = true
