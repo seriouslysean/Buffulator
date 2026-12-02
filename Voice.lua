@@ -8,7 +8,7 @@ local L = ns.L
 ns.voice = {
 	-- Said once ever, the first time the next player to buff would flag you for PvP; argument: their name. The setting is
 	-- its own options label.
-	flagged = { noise = L["clicks and whirs"],
+	flagged = { noise = L["buzzes"],
 		report = L["Caution! Buffing %s will flag you for PvP! Disable the \"%s\" setting to skip flagged players!"]
 			:format("%s", L["Buff PvP-Flagged Players"]) },
 	-- Said once ever, out of combat, while Friendly Player Nameplates are off: players outside your group are
