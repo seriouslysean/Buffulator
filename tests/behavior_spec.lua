@@ -67,7 +67,7 @@ UnitIsAFK = function() return world.afk == true end
 IsStealthed = function() return world.stealthed == true end
 GetTime = function() return world.now end
 GetCVarBool = function(name) return world.cvars[name] == true end
--- The game runs state drivers; the line's hiding in a fight is checked in game (docs/client-notes.md).
+-- The game runs state drivers; the line's hiding in a fight is checked in game (docs/design.md, "The line under the portrait").
 RegisterStateDriver = function() end
 TargetFrameAuraContainerDefaults = { SmallAuraSize = 17 } -- Blizzard_UnitFrame/Shared/TargetFrameAuraShared.lua
 UnitIsPVP = function(unit) return U(unit) ~= nil and U(unit).pvp == true end

@@ -10,7 +10,7 @@ local MIN_DURATION = 60
 local MAX_WAIT = 10
 local PLAYER_GUID_PREFIX = "Player-"
 
--- The emotes offered, the default first, then in the order of the game's chat menu (docs/emotes.md), each with the
+-- The emotes offered, the default first, then in the order of the game's chat menu (docs/design.md, "Emotes"), each with the
 -- number of its game strings (EMOTEnn_CMD1 is its slash command in the player's language). aimedOnly: its line at
 -- nobody is not thanks (/praise: "praises the Light."), so it is left out when several players are thanked at once.
 ns.EMOTES = {
@@ -72,7 +72,7 @@ local function PickEmote(aimed)
 end
 
 -- The game's own emote, at the player by name, or at nobody when name is nil. Its result is
--- for the working log only: PerformEmote also returns false for an emote that went out (docs/client-notes.md).
+-- for the working log only: PerformEmote also returns false for an emote that went out (docs/design.md, "Thanks").
 local function Emote(name, token)
 	lastEmote = token
 	local perform = C_ChatInfo.PerformEmote or DoEmote

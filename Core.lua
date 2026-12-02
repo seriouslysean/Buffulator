@@ -11,12 +11,12 @@ ns.module = toolkit:NewModule(addonName, "WARLOCK")
 -- A build handed to players: its log takes few lines, so no work is done for the others.
 ns.TESTER = toolkit.IsTester(ns.module)
 -- What a tester build's log answers: why a press did nothing, why nobody is offered, why there is no macro. The kit
--- writes a label for a player's name, and runs only the listed watch events (its docs/standards.md, "Tester build").
+-- writes a label for a player's name, and runs only the listed watch events (its docs/rules.md, "Tester build").
 ns.module.testerKeep = { ["held back"] = true, cast = true, scan = true, ["macro not made"] = true }
 ns.module.testerWatch = { UNIT_SPELLCAST_SUCCEEDED = true, UNIT_SPELLCAST_FAILED = true, UNIT_SPELLCAST_FAILED_QUIET = true }
 ns.module.short = "buff" -- the build line's name; the title's capitals alone would be "b"
 
--- Saved data upgrades, one function per step, in order (toolkit docs/standards.md, "Data").
+-- Saved data upgrades, one function per step, in order (toolkit docs/rules.md, "Data").
 local SCHEMA = 5
 
 -- An option of the page: the defaults' keys and one checkbox per buff and per emote (Settings.lua).
@@ -79,7 +79,7 @@ end)
 
 toolkit:EventFrame(ns.module, {
 	PLAYER_LOGIN = function()
-		-- Defined inside Troubleshooting.lua's debug markers, which a working build and a tester build keep (kit docs/standards.md).
+		-- Defined inside Troubleshooting.lua's debug markers, which a working build and a tester build keep (kit docs/rules.md, "Tester build").
 		if ns.StartWorkingLog then ns.StartWorkingLog() end
 		ns.InitBuffs()
 		ns.InitThanks()

@@ -1,0 +1,52 @@
+# Development
+
+## Setup
+
+- Link the repository into the client as `_forever_/Interface/AddOns/Buffulator`; `/reload` picks up a change to a file.
+- Restart the game after adding or removing a file: the client keeps an addon's file list from launch and loads `Bindings.xml` by name, so a removed file warned "Couldn't open Interface/AddOns/Buffulator/Bindings.xml" at every `/reload` until a full restart (Steam Deck, 2026-11-26).
+- Turn the hook on: `git config core.hooksPath .githooks`.
+
+## Checks
+
+- `scripts/check` runs every check, the toolkit's shared module check.
+- The specs load the addon's real files against a stand-in client.
+- They cannot see protected actions, state drivers, secret values failing a boolean test, or how a frame looks. Call work not seen in the client untested in game.
+
+## Steam Deck
+
+- `scripts/deploy-deck` copies the working build to the Deck (toolkit `docs/rules.md`, "Working build").
+
+## Commands
+
+Each also works as `/boltgrip buffulator <command>`.
+
+- `/buffulator`: options.
+- `/buffulator help`: every command.
+
+## Development commands
+
+- `/buffulator help` lists them in a checkout, and the options page's Working Build section shows them as buttons. A beta or release has none.
+- `/boltgrip log` shows each addon's run.
+- The log records Blizzard's settings and the options at load, each scan, each press with its cast result or error, each thanks, and each camp benefit read.
+
+## Working build
+
+- Code between `--@debug@` and `--@end-debug@` runs in a checkout and in every beta and release, which are tester builds (toolkit `docs/rules.md`, "Tester build").
+- A tester build's log keeps only the lines `Troubleshooting.lua` lists, and writes labels in place of names: options, Blizzard's nameplate settings, why a press did nothing, how its cast ended, counts from a scan that found nobody (at most one a minute), and why the macro was not made.
+
+## Seeding
+
+Regenerate `Data/Seed.lua` with `tools/seed.py`; never edit it by hand. Its first line names the build.
+
+1. Download the build's `SpellName`, `SpellLevels` and `SkillLineAbility` CSV exports from wago.tools, as the script's docstring shows; never commit them.
+2. Run `python3 -I tools/seed.py <folder> <build>`.
+3. It refuses to drop or change an entry: check it, then add `--allow-changes`.
+
+| Table | Source | Rule |
+|---|---|---|
+| `RANKS` | `SkillLineAbility`, `SpellName`, `SpellLevels` | For each buff's rank 1 (listed in `tools/seed.py`), every spell taught on the same skill line under the same name, ordered by `SpellLevels.BaseLevel` |
+| `GROUP_RANKS` | the same tables | The same, from the rank 1 of the group buff that covers each buff |
+
+## Release
+
+- CI runs `scripts/check`; a tag packages the addon with `.pkgmeta`, with `CHANGELOG.md` as the players' changelog.

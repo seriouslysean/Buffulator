@@ -147,7 +147,7 @@ local has, pool = {}, {}
 -- it, no top-up is ever offered (counted as plenty left), and the log is how that shows.
 local timeHidden = 0
 -- Each camp benefit is "mutually exclusive with" one of our buffs (spell text, client 1.60.1.71139), so a cast would
--- wipe it. Whether a player's camp benefits read by spell ID is unmeasured (docs/client-notes.md); until it is,
+-- wipe it. Whether a player's camp benefits read by spell ID is unmeasured (docs/design.md, "Blessings"); until it is,
 -- the working log says once per spell ID that one was read, and decides nothing.
 local CAMP = {
 	[1229741] = "Camp Benefits", [1230098] = "Fish Bowl", [1230164] = "Lodestone", [1230587] = "Mana Well",
@@ -314,7 +314,7 @@ local function BlessingFor(unit, level, wearing)
 end
 
 -- Units a macro can name in a cast. Anyone else is reached by /targetexact and back
--- (docs/client-notes.md, test 7).
+-- (docs/design.md, "Buff Next").
 local function Direct(unit)
 	return unit == "player" or unit == "target" or InGroup(unit)
 end

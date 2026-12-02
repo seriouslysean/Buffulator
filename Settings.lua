@@ -9,12 +9,12 @@ ns.commands = {
 }
 
 -- Filled into saved data at load (Core.lua): a choice's slider leaves the saved value unset until changed.
--- Thanks start on with /thank alone: the thanks most players would send (docs/emotes.md).
+-- Thanks start on with /thank alone: the thanks most players would send (docs/design.md, "Emotes").
 local DEFAULTS = { showNeed = true, buffFlagged = true, thank = true, emoteTHANK = true, thankDelay = "quick", thankInParty = false,
 	thankInRaid = false, buffNoMana = true, primaryBlessing = "class" }
 ns.DEFAULTS = DEFAULTS
 
--- About how long a player takes to notice a buff and type a thanks, quick or unhurried (docs/emotes.md).
+-- About how long a player takes to notice a buff and type a thanks, quick or unhurried (docs/design.md, "Thanks").
 local DELAY_CHOICES = {
 	{ value = "quick", label = L["Quick"], description = L["Two to four seconds after the buff lands, a little different each time."] },
 	{ value = "relaxed", label = L["Relaxed"], description = L["Three to five seconds after the buff lands, a little different each time."] },

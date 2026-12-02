@@ -5,10 +5,10 @@ local _, ns = ...
 --@debug@
 -- A checkout turns on the toolkit's working-build helpers and keeps a log of what the addon did: each
 -- buff that landed on you, each scan, each press and what came of it (the toolkit's Trace). A release keeps this block as a
--- tester build (kit docs/standards.md), whose log takes only module.testerKeep's lines (Core.lua), so the work for the others is not done there.
+-- tester build (kit docs/rules.md), whose log takes only module.testerKeep's lines (Core.lua), so the work for the others is not done there.
 
 -- Blizzard's settings that decide who the scan can see or how the line looks; the kit logs them with our options below
--- (its docs/standards.md, "Tester build").
+-- (its docs/rules.md, "Tester build").
 ns.module.stateCVars = { "nameplateShowAll", "nameplateShowFriendlyPlayers", "nameplateShowOnlyNameForFriendlyPlayerUnits",
 	"nameplateUseClassColorForFriendlyPlayerUnitNames", "nameplateMaxDistance", "UnitNameFriendlyPlayerName" }
 local STATE_CVARS = {}
