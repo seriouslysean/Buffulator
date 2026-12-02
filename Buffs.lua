@@ -23,15 +23,18 @@ ns.BUFFS = BUFFS
 -- Classes without mana; a druid in bear or cat form still has it.
 local NO_MANA = { WARRIOR = true, ROGUE = true }
 -- A player keeps one blessing from each paladin, so one is picked for them, the first that can be given (kit decision
--- 0095): your primary where it suits them, else what their class plays with, and Kings for a class whose spec cannot be seen.
+-- 0095): your primary where it suits them, else their class's order, and Kings for a class that cannot be seen.
+-- Each order is what the class gains most outside a raid in Forever's sims; casters tie, and drinking favors Wisdom.
 local KINGS, MIGHT, WISDOM = "BLESSING_OF_KINGS", "BLESSING_OF_MIGHT", "BLESSING_OF_WISDOM"
 local BLESSINGS = {
-	WARRIOR = { MIGHT, KINGS }, ROGUE = { MIGHT, KINGS },
+	WARRIOR = { KINGS, MIGHT }, ROGUE = { KINGS, MIGHT },
 	MAGE = { WISDOM, KINGS }, PRIEST = { WISDOM, KINGS }, WARLOCK = { WISDOM, KINGS },
 	HUNTER = { KINGS, WISDOM },
-	DRUID = { KINGS, WISDOM, MIGHT }, PALADIN = { KINGS, WISDOM, MIGHT }, SHAMAN = { KINGS, WISDOM, MIGHT },
+	DRUID = { KINGS, WISDOM, MIGHT }, SHAMAN = { KINGS, WISDOM, MIGHT }, PALADIN = { KINGS, MIGHT, WISDOM },
 }
 local BLESSINGS_CLASS_HIDDEN = { KINGS }
+-- A group member whose role is healer: the one case where what a player does can be read, and healing gains most from Wisdom.
+local BLESSINGS_HEALER = { WISDOM, KINGS }
 -- A cast lands on a player at most this many levels below the level its rank is learned at.
 local RANK_REACH = 10
 -- A bound on the walk over a unit's buffs; it stops at the first empty index long before this.
@@ -287,8 +290,13 @@ local function BlessingFor(unit, level, wearing)
 		return mine
 	end
 	local class = select(2, UnitClass(unit))
+	local order = Readable(class) and BLESSINGS[class] or BLESSINGS_CLASS_HIDDEN
+	local role = InGroup(unit) and UnitGroupRolesAssigned(unit)
+	if Readable(role) and role == "HEALER" then
+		order = BLESSINGS_HEALER
+	end
 	local primary, fallback = ns.db.primaryBlessing, nil
-	for _, key in ipairs(Readable(class) and BLESSINGS[class] or BLESSINGS_CLASS_HIDDEN) do
+	for _, key in ipairs(order) do
 		for _, entry in ipairs(known) do
 			local buff = entry.buff
 			if buff.key == key and not wearing[buff] and Allowed(buff, unit) and RankFor(entry.ranks, level) then

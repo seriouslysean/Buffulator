@@ -1144,7 +1144,7 @@ end)
 
 -- A paladin's three blessings were counted as three buffs, each cast wiping the last.
 describe("Paladin blessings", function()
-	local KINGS, MIGHT, MIGHT_2, WISDOM, GREATER_MIGHT = 20217, 19740, 19834, 19742, 25782
+	local KINGS, MIGHT, MIGHT_2, WISDOM, GREATER_KINGS = 20217, 19740, 19834, 19742, 25898
 	local ME, OTHER, SECRET = "Player-1-0001", "Player-1-0077", {}
 	local spells = {
 		[KINGS] = { 20, "", "Blessing of Kings" }, [MIGHT] = { 4, "Rank 1", "Blessing of Might" },
@@ -1170,10 +1170,10 @@ describe("Paladin blessings", function()
 	end
 
 	for class, picks in pairs({
-		WARRIOR = { "Might", "Kings", "none" }, ROGUE = { "Might", "Kings", "none" },
+		WARRIOR = { "Kings", "Might", "none" }, ROGUE = { "Kings", "Might", "none" },
 		MAGE = { "Wisdom", "Kings", "none" }, PRIEST = { "Wisdom", "Kings", "none" }, WARLOCK = { "Wisdom", "Kings", "none" },
 		HUNTER = { "Kings", "Wisdom", "none" }, DRUID = { "Kings", "Wisdom", "Might" },
-		PALADIN = { "Kings", "Wisdom", "Might" }, SHAMAN = { "Kings", "Wisdom", "Might" },
+		PALADIN = { "Kings", "Might", "Wisdom" }, SHAMAN = { "Kings", "Wisdom", "Might" },
 	}) do
 		it("gives a " .. class:lower() .. " " .. table.concat(picks, ", then "), function()
 			local ids = { Might = MIGHT_2, Kings = KINGS, Wisdom = WISDOM }
@@ -1190,7 +1190,7 @@ describe("Paladin blessings", function()
 	for _, case in ipairs({
 		{ what = "leaves a blessing of yours of another kind alone", class = "WARRIOR", worn = { WISDOM, caster = ME }, cast = "none" },
 		{ what = "raises the rank of yours", class = "MAGE", worn = { MIGHT, caster = ME }, cast = "Blessing of Might(Rank 2)" },
-		{ what = "counts a Greater Blessing as that blessing", class = "WARRIOR", worn = { GREATER_MIGHT, caster = OTHER }, cast = "Blessing of Kings" },
+		{ what = "counts a Greater Blessing as that blessing", class = "WARRIOR", worn = { GREATER_KINGS, caster = OTHER }, cast = "Blessing of Might(Rank 2)" },
 		{ what = "passes over a blessing whose caster is hidden", class = "WARRIOR", worn = { KINGS, caster = SECRET }, cast = "none" },
 	}) do
 		it(case.what, function()
@@ -1203,9 +1203,9 @@ describe("Paladin blessings", function()
 	end
 
 	for _, case in ipairs({
-		{ primary = "BLESSING_OF_KINGS", class = "WARRIOR", cast = "Blessing of Kings" },
+		{ primary = "BLESSING_OF_MIGHT", class = "WARRIOR", cast = "Blessing of Might(Rank 2)" },
 		{ primary = "BLESSING_OF_WISDOM", class = "DRUID", cast = "Blessing of Wisdom(Rank 1)" },
-		{ primary = "BLESSING_OF_WISDOM", class = "WARRIOR", cast = "Blessing of Might(Rank 2)" },
+		{ primary = "BLESSING_OF_WISDOM", class = "WARRIOR", cast = "Blessing of Kings" },
 		{ primary = "BLESSING_OF_MIGHT", class = "MAGE", cast = "Blessing of Wisdom(Rank 1)" },
 		{ primary = "BLESSING_OF_WISDOM", class = "DRUID", worn = { WISDOM, caster = OTHER }, cast = "Blessing of Kings" },
 	}) do
@@ -1213,6 +1213,19 @@ describe("Paladin blessings", function()
 			.. case.primary .. " as primary", function()
 			ns.db.primaryBlessing = case.primary
 			assert.are.equal(case.cast, cast(case.class, case.worn))
+		end)
+	end
+
+	-- Regression: a group's healer got their class's first blessing, though the game says they heal.
+	for _, case in ipairs({
+		{ what = "gives a healer in your group Wisdom", unit = "party1", role = "HEALER", cast = "Blessing of Wisdom(Rank 1)" },
+		{ what = "gives a damage dealer in your group their class's first", unit = "party1", role = "DAMAGER", cast = "Blessing of Kings" },
+		{ what = "goes by class for a player outside your group", unit = "nameplate1", role = "HEALER", cast = "Blessing of Kings" },
+	}) do
+		it(case.what, function()
+			world.units[case.unit] = { guid = "Player-1-0005", name = "Near", level = 30, class = "DRUID", role = case.role,
+				party = case.unit == "party1", auras = {} }
+			assert.is_truthy(macro():find(case.cast, 1, true))
 		end)
 	end
 
