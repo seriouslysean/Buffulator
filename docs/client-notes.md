@@ -42,7 +42,7 @@ Where the addon does not use Blizzard's form for a job (kit `docs/standards.md`,
 6. `UnitGroupRolesAssigned` returns TANK in an ordinary party, or Thorns never goes to a tank.
 7. Answered: a nameplate token cannot be cast on (above). Kept so the numbers others cite stay the same. Open: `/cast [@mouseover]` on a player outside your group, with no `/targetexact`.
 8. A player outside your group at the edge of reach: if `/targetexact` misses them, `/cast [help,nodead]` lands on a friendly player you already had targeted, and casts nothing when you had no target or a hostile one. Check how often the first happens before guarding against it, and whether `/targetlasttarget` after a miss changes your target.
-9. The slot's icon follows the buff the button will cast (the macro's icon, set by `EditMacro`).
+9. The slot's icon follows the buff the button will cast (the macro's icon, set by `EditMacro`), and shows Spell_Nature_Sleep (136090) while nobody needs one.
 10. `/targetexact First Surname` finds a player outside your group (Forever names have a surname; how `TargetUnit` reads a name with a space is not in Blizzard's source).
 11. The need frame sits below a pet frame or a druid's combo points when they show, and in its old place when nothing shows under the portrait. Whether the gamepad interface shows `PlayerFrame` at all.
 12. Editing the Buffulator macro by hand is undone as it is saved, and the working log shows one `macro set` line per change, not a stream.

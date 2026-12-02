@@ -99,9 +99,11 @@ local function LearnRanks()
 	return #known > 0
 end
 
--- The icon of the first buff you know, for the macro while nobody needs one, so the slot still reads as your buff.
+-- The macro's icon while nobody needs a buff, once you know one: the game's sleep icon (Spell_Nature_Sleep), so a slot
+-- with nothing to cast does not look like one ready to cast your buff.
+local IDLE_ICON = 136090
 function ns.IdleIcon()
-	return known[1] and C_Spell.GetSpellTexture(known[1].ranks[1].spellID)
+	return known[1] and IDLE_ICON
 end
 
 -- The game's level for a player too far above you to show (the "??" on their portrait).
