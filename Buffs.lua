@@ -141,6 +141,15 @@ local has, pool = {}, {}
 -- How many of our buffs in the last scan had their time left hidden, for the working log: if the client hides
 -- it, no top-up is ever offered (counted as plenty left), and the log is how that shows.
 local timeHidden = 0
+-- Each camp benefit is "mutually exclusive with" one of our buffs (spell text, client 1.60.1.71139), so a cast would
+-- wipe it. Whether a player's camp benefits read by spell ID is unmeasured (docs/client-notes.md); until it is,
+-- the working log says once per spell ID that one was read, and decides nothing.
+local CAMP = {
+	[1229741] = "Camp Benefits", [1230098] = "Fish Bowl", [1230164] = "Lodestone", [1230587] = "Mana Well",
+	[1229513] = "Incense Candle", [1230124] = "First Aid Kit", [1229718] = "Faction Banner",
+	[1230653] = "Enchanted Lute", [1230172] = "Sharpening Wheel", [1229519] = "Camp Chair",
+}
+local campRead = {}
 local function ReadBuffs(unit)
 	for buff, worn in pairs(has) do
 		pool[#pool + 1] = worn
@@ -153,6 +162,10 @@ local function ReadBuffs(unit)
 		end
 		if not (Readable(aura) and Readable(aura.spellId)) then
 			return nil
+		end
+		if CAMP[aura.spellId] and not campRead[aura.spellId] then
+			campRead[aura.spellId] = true
+			ns.toolkit:Trace(ns.module, "camp benefit read", "spell", aura.spellId, "camp", CAMP[aura.spellId], "unit", unit)
 		end
 		local buff = coveredBy[aura.spellId]
 		if buff then

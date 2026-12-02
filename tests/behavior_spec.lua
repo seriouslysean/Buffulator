@@ -796,6 +796,27 @@ describe("A tester build", function()
 		assert.are.equal(1, scans(macro))
 	end)
 
+	-- Regression: the Deck pass cannot tell whether a camp benefit reads by spell ID on you or on a stranger.
+	for _, case in ipairs({ { unit = "player", spell = 1230098 }, { unit = "nameplate1", guid = "Player-1-0005", spell = 1230164 } }) do
+		it("says once which camp benefit it read, on " .. case.unit, function()
+			local function camp(run)
+				local said = {}
+				for _, line in ipairs(lines(run)) do
+					if line.event == "camp benefit read" then said[#said + 1] = line.text end
+				end
+				return said
+			end
+			local unit = world.units[case.unit] or { guid = case.guid, name = "Camper", level = 20 }
+			world.units[case.unit] = unit
+			unit.auras = { case.spell }
+			local said = camp(macro)
+			assert.are.equal(1, #said)
+			assert.is_truthy(said[1]:find("spell=" .. case.spell, 1, true))
+			assert.is_truthy(said[1]:find("unit=" .. case.unit, 1, true))
+			assert.are.equal(0, #camp(macro))
+		end)
+	end
+
 	it("keeps no player's name in its log, and only its casts and kept lines", function()
 		if not ns.StartWorkingLog then return end -- debug blocks stripped
 		ns.account.watch = true
