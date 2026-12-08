@@ -14,3 +14,6 @@ read_globals = {
 	"UnitIsDeadOrGhost", "UnitIsPlayer", "UnitIsPVP", "UnitIsUnit", "UnitLevel", "UnitNameFromGUID", "UNIT_NAMEPLATES_AUTOMODE", "UNIT_NAMEPLATES_SHOW_FRIENDS",
 }
 files["tests"] = { std = "+busted", ignore = { "111", "112", "121", "122", "211", "212", "213", "431", "542" } }
+
+-- Natives the client's documentation and Blizzard's own code do not name (toolkit rules, "Tests").
+-- undocumented: GetMacroBody, a written macro's text is read back from it in play (Macro.lua; the "macro set" log lines)
