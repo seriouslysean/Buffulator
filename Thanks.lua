@@ -123,8 +123,10 @@ local function Landed(aura)
 	if not ns.toolkit.Readable(aura.duration) or aura.duration < MIN_DURATION then
 		return Skip(aura, "short")
 	end
-	local guid = ns.toolkit.Readable(aura.auraInstanceID) and C_UnitAuras.GetAuraCasterGUID("player", aura.auraInstanceID)
-		or nil
+	if not ns.toolkit.Readable(aura.auraInstanceID) then
+		return Skip(aura, "caster_hidden")
+	end
+	local guid = C_UnitAuras.GetAuraCasterGUID("player", aura.auraInstanceID)
 	if not ns.toolkit.Readable(guid) then
 		return Skip(aura, "caster_hidden")
 	end
