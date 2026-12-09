@@ -98,4 +98,3 @@ function ns.ShowNeed(need)
 	end
 	frame:Show()
 end
-

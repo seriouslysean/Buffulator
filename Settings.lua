@@ -49,12 +49,12 @@ local function ThanksRows()
 	return rows
 end
 
--- A paladin's blessings are one to a player, so they share one switch, with the one given first below it.
 -- An option that changes who is offered a buff; ns.RequestRefresh is looked up when it runs, as Buffs.lua sets it.
 local function Refresh()
 	ns.RequestRefresh()
 end
 
+-- A paladin's blessings are one to a player, so they share one switch, with the one given first below it.
 local function BlessingRows(rows)
 	local values = { { value = "class", label = L["Best for Class"],
 		description = L["Gives each player the blessing that suits their class."] } }

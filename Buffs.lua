@@ -947,7 +947,6 @@ local function Listen(inFight)
 	end
 end
 
-
 -- A change on a token: its buffs are read again, and the scan runs only if a player you can buff is or was on it, so a
 -- crowd of hostile plates and their auras starts none.
 local function Changed(unit)
