@@ -55,6 +55,8 @@ local coveredBy, rankOf = {}, {}
 local GROUP = math.huge
 for _, buff in ipairs(BUFFS) do
 	buff.ranks = ns.RANKS[buff.key]
+	-- Its checkbox on the options page; the blessings share one.
+	buff.option = "buff" .. (buff.blessing and "BLESSINGS" or buff.key)
 	for index, spellID in ipairs(buff.ranks) do
 		coveredBy[spellID], rankOf[spellID] = buff, index
 	end
@@ -294,41 +296,45 @@ local function InGroup(unit)
 	return (Readable(party) and party) or (Readable(raid) and raid ~= nil) or false
 end
 
-local function NoMana(unit)
+-- What a scan learns of one player before choosing their buff, read once and reused for each player: unit, class (nil
+-- when hidden), grouped (in your party or raid) and tank (wearing a tank's form or stance).
+local learned = {}
+local function Learn(unit)
 	local class = select(2, UnitClass(unit))
-	return Readable(class) and NO_MANA[class] or false
+	learned.unit, learned.class, learned.grouped, learned.tank = unit, Readable(class) and class or nil, InGroup(unit), false
+	return learned
 end
 
--- Tank is whether the unit wears a tank's form or stance.
-local function Allowed(buff, unit, tank)
-	if ns.db["buff" .. (buff.blessing and "BLESSINGS" or buff.key)] == false then
+local function NoMana(class)
+	return class ~= nil and NO_MANA[class] or false
+end
+
+local function Allowed(buff, them)
+	if ns.db[buff.option] == false then
 		return false
 	end
-	if buff.castersFirst and not ns.db.buffNoMana and NoMana(unit) then
+	if buff.castersFirst and not ns.db.buffNoMana and NoMana(them.class) then
 		return false
 	end
-	if unit == "player" then
+	if them.unit == "player" then
 		return true
 	end
-	if buff.class == "DRUID" then
-		local class = select(2, UnitClass(unit))
-		if Readable(class) and class == "DRUID" then
-			return false
-		end
+	if buff.class == "DRUID" and them.class == "DRUID" then
+		return false
 	end
 	if buff.who ~= "tanks" then
 		return true
 	end
-	if not InGroup(unit) then
+	if not them.grouped then
 		return false
 	end
-	local role = UnitGroupRolesAssigned(unit)
-	return tank or (Readable(role) and role == "TANK")
+	local role = UnitGroupRolesAssigned(them.unit)
+	return them.tank or (Readable(role) and role == "TANK")
 end
 
 -- The blessing that is this player's from you: the one they already wear from you, whichever it is, since another would
 -- wipe it; none when a blessing's caster is hidden, as it may be yours; else the first of their class's they lack.
-local function BlessingFor(unit, level, wearing)
+local function BlessingFor(them, level, wearing)
 	if not known[1].buff.blessing then
 		return nil
 	end
@@ -342,9 +348,8 @@ local function BlessingFor(unit, level, wearing)
 	if mine or hidden then
 		return mine
 	end
-	local class = select(2, UnitClass(unit))
-	local order = Readable(class) and BLESSINGS[class] or BLESSINGS_CLASS_HIDDEN
-	local role = InGroup(unit) and UnitGroupRolesAssigned(unit)
+	local order = them.class and BLESSINGS[them.class] or BLESSINGS_CLASS_HIDDEN
+	local role = them.grouped and UnitGroupRolesAssigned(them.unit)
 	if Readable(role) and role == "HEALER" then
 		order = BLESSINGS_HEALER
 	end
@@ -352,7 +357,7 @@ local function BlessingFor(unit, level, wearing)
 	for _, key in ipairs(order) do
 		for _, entry in ipairs(known) do
 			local buff = entry.buff
-			if buff.key == key and not wearing[buff] and Allowed(buff, unit) and RankFor(entry.ranks, level) then
+			if buff.key == key and not wearing[buff] and Allowed(buff, them) and RankFor(entry.ranks, level) then
 				-- Your primary comes first for a class it suits; "class" is no blessing's key, so the table stands.
 				if key == primary then
 					return buff
@@ -364,15 +369,9 @@ local function BlessingFor(unit, level, wearing)
 	return fallback
 end
 
--- Units a macro can name in a cast. Anyone else is reached by /targetexact and back
--- (docs/design.md, "Buff Next").
-local function Direct(unit)
-	return unit == "player" or unit == "target" or InGroup(unit)
-end
-
 -- Buffing a player whose PvP is on flags you when yours is off; group members are always buffed.
-local function FlagsYou(unit)
-	if unit == "player" or InGroup(unit) then
+local function FlagsYou(unit, grouped)
+	if unit == "player" or grouped then
 		return false
 	end
 	local theirs, yours = UnitIsPVP(unit), UnitIsPVP("player")
@@ -382,7 +381,7 @@ end
 -- Whether others of this need's group, or of the strangers, come before it: a warrior or rogue for a buff that goes to
 -- casters first. Your target is your pick, so it waits for nobody.
 local function CanWait(need)
-	return need.buff.castersFirst and need.unit ~= "target" and NoMana(need.unit)
+	return need.buff.castersFirst and need.unit ~= "target" and NoMana(need.class)
 end
 
 -- The first buff this unit needs from you, as { unit, guid, name, buff, spellID }, or nil and why not, with the spell
@@ -399,11 +398,13 @@ local function NeedFor(unit, guid, key)
 	if UnitIsDeadOrGhost(unit) or not UnitIsConnected(unit) then
 		return nil, "dead_or_offline"
 	end
-	local flagsYou = FlagsYou(unit)
+	local them = Learn(unit)
+	local flagsYou = FlagsYou(unit, them.grouped)
 	if flagsYou and not ns.db.buffFlagged then
 		return nil, "flagged"
 	end
-	local wearing, tank = Wearing(unit, key)
+	local wearing
+	wearing, them.tank = Wearing(unit, key)
 	if not wearing then
 		return nil, "secret_auras"
 	end
@@ -411,14 +412,14 @@ local function NeedFor(unit, guid, key)
 	if not Readable(level) then
 		return nil, "secret_level"
 	end
-	local close = unit == "player" or InGroup(unit)
+	local close = unit == "player" or them.grouped
 	-- A missing buff comes before a top-up on the same player.
 	local pick, pickSpell, pickWhy, refused
-	local blessing = BlessingFor(unit, level, wearing)
+	local blessing = BlessingFor(them, level, wearing)
 	for _, entry in ipairs(known) do
 		local buff = entry.buff
 		local offered = not buff.blessing or buff == blessing
-		local allowed = offered and Allowed(buff, unit, tank)
+		local allowed = offered and Allowed(buff, them)
 		refused = refused or (offered and not allowed and not wearing[buff])
 		local spellID = allowed and RankFor(entry.ranks, level)
 		local why = spellID and Wants(wearing[buff], rankOf[spellID], close)
@@ -442,14 +443,17 @@ local function NeedFor(unit, guid, key)
 	if not Readable(inRange) then
 		return nil, "secret_range"
 	end
-	local name = Direct(unit) and GetUnitName(unit, true) or FullName(unit)
+	-- A macro names you, your target and your group in the cast; anyone else is reached by /targetexact and back
+	-- (docs/design.md, "Buff Next").
+	local direct = unit == "player" or unit == "target" or them.grouped
+	local name = direct and GetUnitName(unit, true) or FullName(unit)
 	if not Readable(name) then
 		return nil, "secret_name"
 	end
 	local worn = wearing[pick]
 	local left = worn and worn.expires and math.floor(worn.expires - GetTime())
 	return { unit = unit, guid = guid, name = name, buff = pick, spellID = pickSpell, flagsYou = flagsYou, why = pickWhy,
-		left = left }
+		left = left, class = them.class, grouped = them.grouped, direct = direct }
 end
 
 -- The nameplate tokens the game hands out (nameplate1 to nameplate40, UnitTokenRestrictedForAddOns in
@@ -660,8 +664,8 @@ function ns.NextNeed()
 				elseif need.why ~= "missing" then
 					topUp = topUp or need
 				elseif not CanWait(need) then
-					first = first or (not InGroup(unit) and groupWaits) or need
-				elseif InGroup(unit) then
+					first = first or (not need.grouped and groupWaits) or need
+				elseif need.grouped then
 					groupWaits = groupWaits or need
 				else
 					strangerWaits = strangerWaits or need
@@ -702,7 +706,7 @@ function ns.MacroBody(need)
 		return nil
 	end
 	local cast = ranked and ("%s(%s)"):format(spell, rank) or spell
-	if Direct(need.unit) then
+	if need.direct then
 		return ("#showtooltip\n/stopmacro [combat]\n/cast [@%s] %s"):format(need.unit, cast)
 	end
 	-- /targetexact takes only that full name; [help,nodead] casts nothing on a miss with no friendly target.

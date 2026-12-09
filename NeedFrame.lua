@@ -72,8 +72,7 @@ function ns.ShowNeed(need)
 		return
 	end
 	local incoming = need.buffedWith and GetTime() - need.buffedAt < INCOMING_SECONDS and need.buffedWith or nil
-	local class = select(2, UnitClass(need.unit))
-	local color = GetCVarBool(CLASS_COLOR_CVAR) and ns.toolkit.Readable(class) and RAID_CLASS_COLORS[class] or nil
+	local color = GetCVarBool(CLASS_COLOR_CVAR) and need.class and RAID_CLASS_COLORS[need.class] or nil
 	-- Below whatever Blizzard shows under the portrait, read again each time, since a pet or form comes and goes.
 	local under = CONTAINER and CONTAINER:IsShown() and CONTAINER:GetHeight() > EMPTY_HEIGHT or false
 	if frame:IsShown() and shown.spellID == need.spellID and shown.name == need.name and shown.incoming == incoming
