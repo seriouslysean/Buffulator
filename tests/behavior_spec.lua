@@ -46,8 +46,8 @@ end
 
 -- The client calls the addon reads, answered from the world (signatures from Blizzard's API docs).
 UnitExists = function(unit) return U(unit) ~= nil end
-UnitIsPlayer = function(unit) return U(unit) ~= nil end
-UnitCanAssist = function(_, unit) return U(unit) ~= nil end
+UnitIsPlayer = function(unit) return U(unit) ~= nil and not U(unit).mob end
+UnitCanAssist = function(_, unit) return U(unit) ~= nil and not U(unit).mob end
 UnitIsDeadOrGhost = function() return false end
 UnitIsConnected = function() return true end
 UnitLevel = function(unit) return U(unit) and U(unit).level or 0 end
@@ -134,7 +134,19 @@ C_Timer = {
 		table.insert(world.timers, timer)
 		return timer
 	end,
+	-- Each run sets the next; Cancel stops the one waiting.
+	NewTicker = function(seconds, callback)
+		local ticker = {}
+		local function arm()
+			ticker.timer = { at = world.now + seconds, run = function() arm() callback() end }
+			table.insert(world.timers, ticker.timer)
+		end
+		function ticker:Cancel() self.timer.done = true end
+		arm()
+		return ticker
+	end,
 }
+TOOLTIP_UPDATE_TIME = 0.2 -- Blizzard_SharedXML/SharedConstants.lua
 C_ChatInfo = { PerformEmote = function(emote, name)
 	table.insert(world.emotes, emote .. " " .. tostring(name))
 	return not world.emoteRefusedButSent
@@ -910,9 +922,13 @@ describe("Your target passed over", function()
 	end
 
 	for _, case in ipairs({ { what = "too far", field = "far", reason = "out_of_range" },
-		{ what = "with no range answer from the game", field = "unchecked", reason = "no_range_answer" } }) do
+		{ what = "with no range answer from the game", field = "unchecked", reason = "no_range_answer" },
+		-- Both were said as has_buffs, as though the player wore everything.
+		{ what = "for a level not known yet", field = "level", value = 0, reason = "level_unknown" },
+		{ what = "for Thorns a stranger may not have", field = "auras", value = { MARK_3 }, reason = "not_allowed" } }) do
 		it("says once why, " .. case.what, function()
-			world.units.target = { guid = "Player-1-0003", name = "Rogue", level = 40, auras = {}, [case.field] = true }
+			world.units.target = { guid = "Player-1-0003", name = "Rogue", level = 40, auras = {} }
+			world.units.target[case.field] = case.value == nil or case.value
 			local lines = said(macro)
 			assert.are.equal(1, #lines)
 			assert.is_truthy(lines[1]:find("name=Rogue", 1, true))
@@ -924,6 +940,53 @@ describe("Your target passed over", function()
 	it("says nothing about a target who is offered", function()
 		world.units.target = { guid = "Player-1-0003", name = "Rogue", level = 40, auras = {} }
 		assert.are.equal(0, #said(macro))
+	end)
+end)
+
+-- A stranger who walked into reach was never offered: no event comes for that, so nothing scanned again.
+-- And every scan read every player's buffs, a mob's aura change started one, and the Deck's scans took 4 to 8 ms.
+describe("Scan work", function()
+	before_each(function()
+		reset()
+		start()
+	end)
+
+	local function counting(name, run)
+		local real, count = C_Spell[name] or C_UnitAuras[name], 0
+		local holder = C_Spell[name] and C_Spell or C_UnitAuras
+		holder[name] = function(...) count = count + 1 return real(...) end
+		run()
+		holder[name] = real
+		return count
+	end
+
+	it("offers a stranger who walks into reach, and checks range no more once none is left", function()
+		world.units.nameplate1 = { guid = "Player-1-0003", name = "Rogue", level = 40, auras = {}, far = true }
+		assert.are.equal("none", macro())
+		world.units.nameplate1.far = nil
+		later(0.2)
+		later(0)
+		assert.are.equal(HEAD .. "/targetexact Rogue\n/cast [help,nodead] Mark of the Wild(Rank 3)\n/cleartarget",
+			_G.BuffulatorBuffNext:GetAttribute("macrotext"))
+		assert.are.equal(0, counting("IsSpellInRange", function() later(1) end))
+	end)
+
+	it("reads again only the buffs of a player whose auras changed", function()
+		world.units.nameplate1 = { guid = "Player-1-0003", name = "Worn", level = 40, auras = { MARK_3 } }
+		world.units.nameplate2 = { guid = "Player-1-0004", name = "Wolf", level = 40, auras = {}, mob = true }
+		macro()
+		assert.are.equal(0, counting("GetBuffDataByIndex", function()
+			client.Fire("UNIT_AURA", "nameplate2")
+			later(0)
+			macro()
+		end))
+		world.units.nameplate1.auras = {}
+		assert.is_true(counting("GetBuffDataByIndex", function()
+			client.Fire("UNIT_AURA", "nameplate1")
+			later(0)
+		end) > 0)
+		assert.are.equal(HEAD .. "/targetexact Worn\n/cast [help,nodead] Mark of the Wild(Rank 3)\n/cleartarget",
+			_G.BuffulatorBuffNext:GetAttribute("macrotext"))
 	end)
 end)
 
@@ -1210,6 +1273,7 @@ describe("Paladin blessings", function()
 	-- What a press casts on a player of this class wearing these buffs: the spell as the macro names it.
 	local function cast(class, ...)
 		world.units.nameplate1 = { guid = "Player-1-0005", name = "Near", level = 30, class = class, auras = { ... } }
+		client.Fire("UNIT_AURA", "nameplate1")
 		return macro():match("%] (Blessing[^\n]+)") or "none"
 	end
 
@@ -1349,12 +1413,16 @@ describe("Rebuff", function()
 		end)
 	end
 
-	-- Your own top-up waited behind a stranger with nothing and a player who had just buffed you.
-	it("offers your own top-up before anyone else", function()
-		world.units.player.auras = { wearing(60), 1075 }
+	-- You come first only for a buff you have none of: your own top-up came before a stranger who had nothing.
+	it("offers your own missing buff before anyone else, and your top-up after a stranger with nothing", function()
+		world.units.player.auras = { 1075 }
 		stranger(nil)
 		ns.buffedBy["Player-1-0003"] = { name = "Passer", at = world.now, spellID = 1243 }
 		assert.are.equal(HEAD .. "/cast [@player] Mark of the Wild(Rank 3)", macro())
+		ns.buffedBy["Player-1-0003"] = nil
+		world.units.player.auras = { wearing(60), 1075 }
+		client.Fire("UNIT_AURA", "player")
+		assert.are.equal(PASSER, macro())
 	end)
 
 	-- Ahead of the plates, the player under the cursor took the line, and the name changed as the cursor crossed a crowd.
@@ -1389,6 +1457,7 @@ describe("Rebuff", function()
 		client.Fire("UNIT_SPELLCAST_SENT", "player", "Bare", "Cast-1", MARK_3)
 		client.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-1", MARK_3)
 		world.units.party2.auras = { wearing(HOUR) }
+		client.Fire("UNIT_AURA", "party2")
 		assert.are.equal(PAL, macro())
 		later(31)
 		assert.are.equal("none", macro())

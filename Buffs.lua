@@ -141,10 +141,10 @@ local function Mine(unit, aura)
 	return caster == UnitGUID("player")
 end
 
--- One pass over a unit's buffs: which of ours it wears, each as its strongest rank (GROUP for a group version)
--- and when it runs out (nil when it never does or the time is hidden, which counts as plenty left), or nil when
--- the client hides any of them, since a hidden one may be yours. The tables are reused each scan.
-local has, pool = {}, {}
+-- One pass over a unit's buffs into has: which of ours it wears, each as its strongest rank (GROUP for a group version)
+-- and when it runs out (nil when it never does or the time is hidden, which counts as plenty left). False when the
+-- client hides any of them, since a hidden one may be yours; else true, and how many had their time left hidden.
+local pool = {}
 -- How many of our buffs in the last scan had their time left hidden, for the working log: if the client hides
 -- it, no top-up is ever offered (counted as plenty left), and the log is how that shows.
 local timeHidden = 0
@@ -157,18 +157,19 @@ local CAMP = {
 	[1230653] = "Enchanted Lute", [1230172] = "Sharpening Wheel", [1229519] = "Camp Chair",
 }
 local campRead = {}
-local function ReadBuffs(unit)
+local function ReadBuffs(unit, has)
 	for buff, worn in pairs(has) do
 		pool[#pool + 1] = worn
 		has[buff] = nil
 	end
+	local hidden = 0
 	for index = 1, MAX_BUFFS do
 		local aura = C_UnitAuras.GetBuffDataByIndex(unit, index)
 		if aura == nil then
-			return has
+			return true, hidden
 		end
 		if not (Readable(aura) and Readable(aura.spellId)) then
-			return nil
+			return false, 0
 		end
 		if CAMP[aura.spellId] and not campRead[aura.spellId] then
 			campRead[aura.spellId] = true
@@ -197,12 +198,30 @@ local function ReadBuffs(unit)
 			elseif worn.expires ~= nil or worn.duration == nil then
 				worn.expires, worn.duration = nil, 0
 				if not (Readable(expires) and Readable(duration)) then
-					timeHidden = timeHidden + 1
+					hidden = hidden + 1
 				end
 			end
 		end
 	end
-	return has
+	return true, hidden
+end
+
+-- Each unit's buffs as last read, by token, kept until the game says they changed: a UNIT_AURA for that token, a
+-- plate, target or roster change, or the token now naming another player. Blizzard's raid frames read a unit's auras
+-- the same way, only once marked dirty (Blizzard_UnitFrame/Shared/CompactUnitFrame.lua, CompactUnitFrame_CheckNeedsUpdate);
+-- reading every player's buffs on every scan cost 4 ms a scan on the Deck, often 5 to 8 as plates came and went.
+-- The mouseover is read each time and kept apart: it names whoever the cursor crosses.
+local wearingOf, hovered = {}, { has = {} }
+local function Wearing(unit, key)
+	local entry = unit == "mouseover" and hovered or wearingOf[unit]
+	if not entry or entry.key ~= key or entry == hovered then
+		entry = entry or { has = {} }
+		entry.key = key
+		entry.readable, entry.hidden = ReadBuffs(unit, entry.has)
+		wearingOf[unit] = entry ~= hovered and entry or nil
+	end
+	timeHidden = timeHidden + entry.hidden
+	return entry.readable and entry.has or nil
 end
 
 -- The soonest a worn buff of you or your group enters its window: nothing else changes then, so a refresh is
@@ -339,9 +358,10 @@ local function CanWait(need)
 	return need.buff.castersFirst and need.unit ~= "target" and NoMana(need.unit)
 end
 
--- The first buff this unit needs from you, as { unit, guid, name, buff, spellID }, or nil. The client can hide
--- who a unit is even out of combat (RestrictedActionsConstantsDocumentation.lua), so a hidden one is passed over.
-local function NeedFor(unit, guid)
+-- The first buff this unit needs from you, as { unit, guid, name, buff, spellID }, or nil and why not, with the spell
+-- for a player out of its range. The client can hide who a unit is even out of combat
+-- (RestrictedActionsConstantsDocumentation.lua), so a hidden one is passed over.
+local function NeedFor(unit, guid, key)
 	local isPlayer, canAssist = UnitIsPlayer(unit), UnitCanAssist("player", unit)
 	if not (Readable(isPlayer) and Readable(canAssist)) then
 		return nil, "secret_unit"
@@ -356,7 +376,7 @@ local function NeedFor(unit, guid)
 	if flagsYou and not ns.db.buffFlagged then
 		return nil, "flagged"
 	end
-	local wearing = ReadBuffs(unit)
+	local wearing = Wearing(unit, key)
 	if not wearing then
 		return nil, "secret_auras"
 	end
@@ -366,18 +386,22 @@ local function NeedFor(unit, guid)
 	end
 	local close = unit == "player" or InGroup(unit)
 	-- A missing buff comes before a top-up on the same player.
-	local pick, pickSpell, pickWhy
+	local pick, pickSpell, pickWhy, refused
 	local blessing = BlessingFor(unit, level, wearing)
 	for _, entry in ipairs(known) do
 		local buff = entry.buff
-		local spellID = (not buff.blessing or buff == blessing) and Allowed(buff, unit) and RankFor(entry.ranks, level)
+		local offered = not buff.blessing or buff == blessing
+		local allowed = offered and Allowed(buff, unit)
+		refused = refused or (offered and not allowed and not wearing[buff])
+		local spellID = allowed and RankFor(entry.ranks, level)
 		local why = spellID and Wants(wearing[buff], rankOf[spellID], close)
 		if why and (not pick or (why == "missing" and pickWhy ~= "missing")) then
 			pick, pickSpell, pickWhy = buff, spellID, why
 		end
 	end
+	-- The log says which: a level not known yet, a buff they lack that an option or rule keeps from them, or all worn.
 	if not pick then
-		return nil, "has_buffs"
+		return nil, level ~= LEVEL_TOO_HIGH and level < 1 and "level_unknown" or refused and "not_allowed" or "has_buffs"
 	end
 	-- Nil means the game could not check (Blizzard's API docs), as for a group member too far away to see, so only
 	-- you count as in reach without an answer.
@@ -386,7 +410,7 @@ local function NeedFor(unit, guid)
 		return nil, "no_range_answer"
 	end
 	if inRange == false then
-		return nil, "out_of_range"
+		return nil, "out_of_range", pickSpell
 	end
 	if not Readable(inRange) then
 		return nil, "secret_range"
@@ -475,6 +499,30 @@ local function TraceScan(counts)
 	end
 end
 
+-- Players passed over only for range, by token, with the spell to check: nothing says when one walks into reach
+-- (strangers have no range event, and a group member's UNIT_IN_RANGE_UPDATE follows UnitInRange, not a spell's range;
+-- UnitDocumentation.lua). While any are left, their range alone is checked every TOOLTIP_UPDATE_TIME, as Blizzard checks
+-- a quest item's range only while it is shown (Blizzard_ObjectiveTracker/Blizzard_ObjectiveTrackerShared.lua), and the
+-- scan runs again once one is in reach. Nothing is checked with none left, or in a fight.
+local far, rangeTicker = {}, nil
+local function CheckRange()
+	for unit, spellID in pairs(far) do
+		local inRange = C_Spell.IsSpellInRange(spellID, unit)
+		if Readable(inRange) and inRange then
+			ns.RequestRefresh()
+			return
+		end
+	end
+end
+local function WatchRange()
+	if next(far) and not rangeTicker then
+		rangeTicker = C_Timer.NewTicker(TOOLTIP_UPDATE_TIME, CheckRange)
+	elseif not next(far) and rangeTicker then
+		rangeTicker:Cancel()
+		rangeTicker = nil
+	end
+end
+
 function ns.NextNeed()
 	local now = GetTime()
 	for guid, entry in pairs(ns.buffedBy) do
@@ -498,7 +546,7 @@ function ns.NextNeed()
 		end
 	end
 	-- A buff someone has none of comes before a top-up, across players too; a player whose cast failed comes last.
-	-- You come first, whatever anyone else needs.
+	-- You come first for a buff you have none of; your own top-up waits with the others.
 	-- Those who can wait come after the others of your group, or of the strangers, never after both.
 	local mine, first, groupWaits, strangerWaits, buffered, topUp, retry, retryAt
 	arming = true
@@ -509,7 +557,10 @@ function ns.NextNeed()
 		exists = Readable(exists) and exists
 		local guid = exists and UnitGUID(unit)
 		guid = Readable(guid) and guid or nil
-		local ok, name = pcall(FullName, unit)
+		local ok, name = false, nil
+		if exists then
+			ok, name = pcall(FullName, unit)
+		end
 		local key = guid or (ok and Readable(name) and name) or nil
 		local plate = unit:find("^nameplate") ~= nil
 		local isYou = unit == "target" and UnitIsUnit("target", "player")
@@ -526,7 +577,7 @@ function ns.NextNeed()
 		local failure = key and Failure(guid, ok and Readable(name) and name or nil)
 		if failure and not seen[key] then
 			seen[key] = true
-			local need = NeedFor(unit, guid)
+			local need = NeedFor(unit, guid, key)
 			if need and failure.retryAt <= now and (not retry or failure.at < retryAt) then
 				need.key, need.scanName = key, ok and Readable(name) and name or nil
 				retry, retryAt = need, failure.at
@@ -537,7 +588,10 @@ function ns.NextNeed()
 			end
 		elseif key and not seen[key] then
 			seen[key] = true
-			local need, why = NeedFor(unit, guid)
+			local need, why, farSpell = NeedFor(unit, guid, key)
+			if farSpell and unit ~= "mouseover" then
+				far[unit] = farSpell
+			end
 			if counts then
 				counts.friendly = counts.friendly + (why ~= "not_friendly_player" and why ~= "secret_unit" and 1 or 0)
 				if need then
@@ -556,7 +610,7 @@ function ns.NextNeed()
 					need.buffedWith, need.buffedAt = buffer.spellID, buffer.at
 					buffered = need
 				end
-				if unit == "player" then
+				if unit == "player" and need.why == "missing" then
 					mine = need
 				elseif need.why == "expiring" then
 					topUp = topUp or need
@@ -663,6 +717,7 @@ end
 -- One refresh per frame however many events arrive together.
 local function Refresh()
 	local need, why
+	wipe(far)
 	if InCombatLockdown() then
 		why = "combat"
 	elseif not anyKnown then
@@ -686,6 +741,7 @@ local function Refresh()
 	if need and need.flagsYou then
 		WarnFlag(need)
 	end
+	WatchRange()
 	TraceNext(need, why)
 	ns.ShowNeed(need)
 	ns.UpdateMacro(need)
@@ -817,6 +873,8 @@ local function Listen(inFight)
 		return
 	end
 	listening = want
+	-- Auras changed unheard while the events were off.
+	wipe(wearingOf)
 	for _, event in ipairs(SCAN_EVENTS) do
 		if want then
 			frame:RegisterEvent(event)
@@ -832,21 +890,48 @@ local function Scanned(unit)
 		or unit:find("^party%d") ~= nil or unit:find("^raid%d") ~= nil
 end
 
+-- Whether a unit may be a player you can buff; a hidden answer may be.
+local function MaybeFriend(unit)
+	local isPlayer, canAssist = UnitIsPlayer(unit), UnitCanAssist("player", unit)
+	return not (Readable(isPlayer) and Readable(canAssist)) or (isPlayer and canAssist)
+end
+
+-- A change on a token: its buffs are read again, and the scan runs only if a player you can buff is or was on it, so a
+-- crowd of hostile plates and their auras starts none.
+local function Changed(unit)
+	if not (Readable(unit) and Scanned(unit)) then
+		return
+	end
+	local was = wearingOf[unit]
+	wearingOf[unit] = nil
+	if was or MaybeFriend(unit) or (current and current.unit == unit) then
+		ns.RequestRefresh()
+	end
+end
+
 function ns.InitBuffs()
 	ns.InitNeedFrame()
 	local handlers = {}
 	for _, event in ipairs(SCAN_EVENTS) do
 		handlers[event] = ns.RequestRefresh
 	end
-	handlers.UNIT_AURA = function(unit)
-		if Readable(unit) and Scanned(unit) then
-			ns.RequestRefresh()
-		end
+	handlers.UNIT_AURA = Changed
+	handlers.UPDATE_MOUSEOVER_UNIT = function()
+		Changed("mouseover")
 	end
-	-- A plate coming or going can change who is next.
-	handlers.NAME_PLATE_UNIT_ADDED = function()
+	handlers.PLAYER_TARGET_CHANGED = function()
+		wearingOf.target = nil
+		ns.RequestRefresh()
+	end
+	-- Party and raid tokens move to other players.
+	handlers.GROUP_ROSTER_UPDATE = function()
+		wipe(wearingOf)
+		ns.RequestRefresh()
+	end
+	-- A plate coming or going can change who is next; plates stay heard in a fight, when nothing is read.
+	handlers.NAME_PLATE_UNIT_ADDED = function(unit)
 		if listening then
-			ns.RequestRefresh()
+			Changed(unit)
 		end
 	end
 	handlers.NAME_PLATE_UNIT_REMOVED = handlers.NAME_PLATE_UNIT_ADDED

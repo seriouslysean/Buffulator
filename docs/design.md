@@ -11,8 +11,8 @@ Buffulator's own rules and choices, each with the evidence behind it. What the g
 - Offer each buff to anyone missing it whom it can land on: a rank lands on a player at most 10 levels below the level it is learned at ([warcraft.wiki.gg, World buff](https://warcraft.wiki.gg/wiki/World_buff)). Mark of the Wild's ranks are learned at 1, 10, 20, 30, 40, 50, 60 (build 71139), so a level 29 druid's rank 3 needs a target of level 10 or more (seen).
 - Read each rank's learned level with `C_Spell.GetSpellLevelLearned`; ship only the rank spell IDs (`Data/Seed.lua`, [dev.md](dev.md), "Seeding").
 - Skip a player wearing the group buff that covers the single one (Gift of the Wild, Arcane Brilliance, the Prayers, the Greater Blessings).
-- Order: you, then someone who just buffed you, then your group, your target, then players around you. After those first two, a missing buff comes before one about to run out.
-- When your target is passed over, the working log says why once per target and reason (`target passed over ... reason=`): `out_of_range` is too far, `no_range_answer` is the game giving no range answer, `secret_identity` is a player whose GUID and name are both hidden. Target a player who is not offered to ask.
+- Order: you for a buff you have none of, then someone who just buffed you, then your group, your target, then players around you. After those, a missing buff comes before one about to run out, yours included.
+- When your target is passed over, the working log says why once per target and reason (`target passed over ... reason=`): `out_of_range` is too far, `no_range_answer` is the game giving no range answer, `secret_identity` is a player whose GUID and name are both hidden, `level_unknown` is a level the game has not given yet, `not_allowed` is a buff they lack that an option or rule keeps from them (Thorns for a stranger), and `has_buffs` is every buff they may have from you worn. Target a player who is not offered to ask.
 - A press whose cast fails or casts nothing sends that player behind everyone who can take a buff; when only they are left, they come back after 5, 10, 20, then 60 seconds. The working log shows `held back ... reason=failed` or `reason=no_cast`.
   - Not seen: whether 1.5 seconds is long enough for a cast to report back, and whether `UNIT_SPELLCAST_SENT`'s target name matches the name the macro used, with or without the realm.
 - Arcane Intellect and Divine Spirit go to players with mana before warriors and rogues; an option turns those two off for warriors and rogues.
@@ -23,7 +23,13 @@ Buffulator's own rules and choices, each with the evidence behind it. What the g
 ### Players outside your group
 
 - See them through friendly nameplates, your target and your mouseover; the frame says once when Friendly Player Nameplates are off. Not seen: how far away a nameplate shows their buffs.
-- Show a group member walking into range on `UNIT_IN_RANGE_UPDATE`. A player outside the group has no such event, so they show only when something else changes.
+- No event says when a player walks into your spell's range: a stranger has none, and a group member's `UNIT_IN_RANGE_UPDATE` follows `UnitInRange`, not a spell's range (`UnitDocumentation.lua`). While a player is passed over only for range, check their range alone every `TOOLTIP_UPDATE_TIME` (0.2 s) and scan again once one is in reach, as Blizzard checks a quest item's range only while it is shown (`Blizzard_ObjectiveTracker/Blizzard_ObjectiveTrackerShared.lua`). Check nothing with none left, in a fight, or for the mouseover.
+
+### Scan cost
+
+- Keep each player's buffs as last read and read them again only on a `UNIT_AURA` for that token, a plate, target or roster change, or the token naming another player, as Blizzard's raid frames read a unit's auras only once marked dirty (`Blizzard_UnitFrame/Shared/CompactUnitFrame.lua`, `CompactUnitFrame_CheckNeedsUpdate`). Reading every player's buffs on every scan took 4.0 ms a scan on average over 67 scans, up to 24.3 ms, with frames of 5 to 8 ms as plates came and went (Steam Deck, 2026-12-08, working builds 35bf2b0 and 594bd1e).
+- Scan only for a change on a player you can buff: a mob's aura or plate starts none.
+- Not seen: the scan's time with this in place, and whether `UNIT_AURA` comes for every nameplate token as its player's buffs change.
 - Name a player outside your group who buffs you with `C_UnitAuras.GetAuraCasterGUID`, which is secret when unit auras are restricted (source, `UnitAuraDocumentation.lua`). Not seen: whether a stranger is named the first time you see them; the working log shows `buffed by` or `aura skipped ... reason=caster_unnamed`.
 - Not seen: whether `UnitNameFromGUID`'s second return is the surname or the realm; the thanks targets the first name only.
 
