@@ -60,6 +60,9 @@ function ns.IncomingLanded()
 	C_Timer.After(ns.BUFFED_BY_SECONDS + 1, ns.RequestRefresh)
 end
 
+-- What the line shows, kept so a refresh with the same answer leaves it as it is.
+local shown = {}
+
 function ns.ShowNeed(need)
 	if InCombatLockdown() then
 		return
@@ -68,9 +71,18 @@ function ns.ShowNeed(need)
 		frame:Hide()
 		return
 	end
-	local incoming = need.buffedWith and GetTime() - need.buffedAt < INCOMING_SECONDS
-	frame.incoming:SetShown(incoming)
-	frame.incoming:SetTexture(incoming and C_Spell.GetSpellTexture(need.buffedWith) or nil)
+	local incoming = need.buffedWith and GetTime() - need.buffedAt < INCOMING_SECONDS and need.buffedWith or nil
+	local class = select(2, UnitClass(need.unit))
+	local color = GetCVarBool(CLASS_COLOR_CVAR) and ns.toolkit.Readable(class) and RAID_CLASS_COLORS[class] or nil
+	-- Below whatever Blizzard shows under the portrait, read again each time, since a pet or form comes and goes.
+	local under = CONTAINER and CONTAINER:IsShown() and CONTAINER:GetHeight() > EMPTY_HEIGHT or false
+	if frame:IsShown() and shown.spellID == need.spellID and shown.name == need.name and shown.incoming == incoming
+		and shown.color == color and shown.under == under then
+		return
+	end
+	shown.spellID, shown.name, shown.incoming, shown.color, shown.under = need.spellID, need.name, incoming, color, under
+	frame.incoming:SetShown(incoming ~= nil)
+	frame.incoming:SetTexture(incoming and C_Spell.GetSpellTexture(incoming) or nil)
 	frame.icon:ClearAllPoints()
 	if incoming then
 		frame.icon:SetPoint("LEFT", frame.incoming, "RIGHT", GAP, 0)
@@ -78,15 +90,13 @@ function ns.ShowNeed(need)
 		frame.icon:SetPoint("LEFT")
 	end
 	frame.icon:SetTexture(C_Spell.GetSpellTexture(need.spellID))
-	local class = select(2, UnitClass(need.unit))
-	local color = GetCVarBool(CLASS_COLOR_CVAR) and ns.toolkit.Readable(class) and RAID_CLASS_COLORS[class]
 	frame.name:SetText(color and color:WrapTextInColorCode(need.name) or need.name)
-	-- Below whatever Blizzard shows under the portrait, read again each time, since a pet or form comes and goes.
 	frame:ClearAllPoints()
-	if CONTAINER and CONTAINER:IsShown() and CONTAINER:GetHeight() > EMPTY_HEIGHT then
+	if under then
 		frame:SetPoint("TOPLEFT", CONTAINER, "BOTTOMLEFT", 0, -GAP)
 	else
 		frame:SetPoint("TOPLEFT", PlayerFrame, "BOTTOMLEFT", OFFSET_X, OFFSET_Y)
 	end
 	frame:Show()
 end
+
