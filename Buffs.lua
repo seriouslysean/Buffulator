@@ -455,9 +455,26 @@ end
 -- The nameplate tokens the game hands out (nameplate1 to nameplate40, UnitTokenRestrictedForAddOns in
 -- Blizzard_APIDocumentationGenerated).
 local MAX_PLATES = 40
-local PLATE_UNITS = {}
-for index = 1, MAX_PLATES do
-	PLATE_UNITS[index] = "nameplate" .. index
+-- Blizzard's MAX_PARTY_MEMBERS (Blizzard_UnitFrame/Shared/PartyFrame.lua) and MAX_RAID_MEMBERS
+-- (Blizzard_FrameXMLBase/Shared/Constants.lua).
+local MAX_PARTY, MAX_RAID = 4, 40
+-- Every token the scan reads, built once: true, or "plate" for a nameplate.
+local PARTY_UNITS, RAID_UNITS, PLATE_UNITS = {}, {}, {}
+local SCANNED = { player = true, target = true, mouseover = true }
+local function Tokens(list, prefix, count, kind)
+	for index = 1, count do
+		list[index] = prefix .. index
+		SCANNED[list[index]] = kind
+	end
+end
+Tokens(PARTY_UNITS, "party", MAX_PARTY, true)
+Tokens(RAID_UNITS, "raid", MAX_RAID, true)
+Tokens(PLATE_UNITS, "nameplate", MAX_PLATES, "plate")
+
+-- Whether a unit may be a player you can buff; a hidden answer may be.
+local function MaybeFriend(unit)
+	local isPlayer, canAssist = UnitIsPlayer(unit), UnitCanAssist("player", unit)
+	return not (Readable(isPlayer) and Readable(canAssist)) or (isPlayer and canAssist)
 end
 
 -- Units to look at, in the order they are offered: you and your group, your target, the friendly nameplates
@@ -465,13 +482,13 @@ end
 local units = {}
 local function Units()
 	wipe(units)
-	local prefix, count = "party", GetNumSubgroupMembers()
+	local group, count = PARTY_UNITS, GetNumSubgroupMembers()
 	if IsInRaid() then
-		prefix, count = "raid", GetNumGroupMembers()
+		group, count = RAID_UNITS, GetNumGroupMembers()
 	end
 	units[#units + 1] = "player"
 	for index = 1, count do
-		units[#units + 1] = prefix .. index
+		units[#units + 1] = group[index]
 	end
 	units[#units + 1] = "target"
 	-- Every nameplate token, read each scan: no plate event comes for a plate already up when the addon loads,
@@ -584,12 +601,13 @@ function ns.NextNeed()
 		exists = Readable(exists) and exists
 		local guid = exists and UnitGUID(unit)
 		guid = Readable(guid) and guid or nil
+		-- The name keys a player whose GUID is hidden and finds a failed cast by name; a mob's is never needed.
 		local ok, name = false, nil
-		if exists then
+		if exists and (not guid or MaybeFriend(unit)) then
 			ok, name = pcall(FullName, unit)
 		end
 		local key = guid or (ok and Readable(name) and name) or nil
-		local plate = unit:find("^nameplate") ~= nil
+		local plate = SCANNED[unit] == "plate"
 		local isYou = unit == "target" and UnitIsUnit("target", "player")
 		if unit == "target" and not (Readable(isYou) and isYou) then
 			targetKey, targetName, targetHidden = key, ok and Readable(name) and name or nil, exists and not key
@@ -911,22 +929,12 @@ local function Listen(inFight)
 	end
 end
 
--- A unit the scan reads: the update of any other unit (a pet, a hostile plate) cannot change who is next.
-local function Scanned(unit)
-	return unit == "player" or unit == "target" or unit == "mouseover" or unit:find("^nameplate%d") ~= nil
-		or unit:find("^party%d") ~= nil or unit:find("^raid%d") ~= nil
-end
-
--- Whether a unit may be a player you can buff; a hidden answer may be.
-local function MaybeFriend(unit)
-	local isPlayer, canAssist = UnitIsPlayer(unit), UnitCanAssist("player", unit)
-	return not (Readable(isPlayer) and Readable(canAssist)) or (isPlayer and canAssist)
-end
 
 -- A change on a token: its buffs are read again, and the scan runs only if a player you can buff is or was on it, so a
 -- crowd of hostile plates and their auras starts none.
 local function Changed(unit)
-	if not (Readable(unit) and Scanned(unit)) then
+	-- The update of any other unit (a pet, a hostile plate's target) cannot change who is next.
+	if not (Readable(unit) and SCANNED[unit]) then
 		return
 	end
 	if Forget(unit) or MaybeFriend(unit) or (current and current.unit == unit) then
