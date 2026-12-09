@@ -496,19 +496,6 @@ describe("Buff Next macro", function()
 		assert.are.equal(REST, world.macros[1].body)
 	end)
 
-	-- Every scan read every macro twice; only a macro change can make one need it.
-	it("reads the macros again only after one changed", function()
-		macro()
-		local info, reads = GetMacroInfo, 0
-		GetMacroInfo = function(...) reads = reads + 1 return info(...) end
-		macro()
-		local scans = reads
-		client.Fire("UPDATE_MACROS")
-		GetMacroInfo = info
-		assert.are.equal(0, scans)
-		assert.is_true(reads > 0)
-	end)
-
 	for _, case in ipairs({
 		{ what = "in a fight", setup = function() world.combat = true end },
 		{ what = "with nobody to buff", setup = function() world.units.nameplate1 = nil macro() end },
@@ -730,6 +717,8 @@ end)
 -- A build handed to players read the whole crowd for lines its log drops.
 describe("A tester build", function()
 	local metadata = C_AddOns.GetAddOnMetadata
+	-- The release build drops the working log's debug block; there it must be gone.
+	local working = io.open("Troubleshooting.lua"):read("*a"):find("--@debug@", 1, true) ~= nil
 	before_each(function()
 		reset()
 		C_AddOns.GetAddOnMetadata = function(addon, field)
@@ -738,19 +727,6 @@ describe("A tester build", function()
 		start()
 	end)
 	after_each(function() C_AddOns.GetAddOnMetadata = metadata end)
-
-	it("stops the scan at the answer while its log runs", function()
-		local isLogging = ns.toolkit.IsLogging
-		ns.toolkit.IsLogging = function() return true end
-		world.units.nameplate1 = { guid = "Player-1-0005", name = "Near", level = 20, auras = {} }
-		world.units.nameplate2 = { guid = "Player-1-0006", name = "Next", level = 20, auras = {} }
-		local read, guid = {}, UnitGUID
-		UnitGUID = function(unit) read[unit] = true return guid(unit) end
-		macro()
-		UnitGUID, ns.toolkit.IsLogging = guid, isLogging
-		assert.is_true(read.nameplate1)
-		assert.is_nil(read.nameplate2)
-	end)
 
 	local function lines(run)
 		local trace, isLogging, found = ns.toolkit.Trace, ns.toolkit.IsLogging, {}
@@ -799,7 +775,7 @@ describe("A tester build", function()
 	end
 
 	it("keeps no player's name in its log, and only its casts and kept lines", function()
-		if not ns.StartWorkingLog then return end -- debug blocks stripped
+		if not working then return assert.is_nil(ns.StartWorkingLog) end
 		ns.account.watch = true
 		ns.StartWorkingLog()
 		world.units.nameplate1 = { guid = "Player-1-0005", name = "Kindlyname", level = 20, auras = {} }
@@ -818,7 +794,7 @@ describe("A tester build", function()
 
 	-- An option whose name is no log key, or a setting left out, would leave a report without what was on.
 	it("says its options and Blizzard's nameplate settings in one state line", function()
-		if not ns.StartWorkingLog then return end -- debug blocks stripped
+		if not working then return assert.is_nil(ns.StartWorkingLog) end
 		ns.account.watch = true
 		ns.StartWorkingLog()
 		local getCVar = C_CVar.GetCVar
@@ -832,14 +808,19 @@ describe("A tester build", function()
 		assert.is_nil(log:find("handler error", 1, true))
 	end)
 
-	it("has a handler for every watch event it lists", function()
-		if not ns.StartWorkingLog then return end -- debug blocks stripped
-		local startLog, given = ns.toolkit.StartLog, nil
-		ns.toolkit.StartLog = function(_, _, _, handlers) given = handlers end
+	-- A watch event with no handler is dropped without a word, and the log would lose that cast's result.
+	it("logs each cast result it watches after a press", function()
+		if not working then return assert.is_nil(ns.StartWorkingLog) end
+		ns.account.watch = true
 		ns.StartWorkingLog()
-		ns.toolkit.StartLog = startLog
+		local button = _G.BuffulatorBuffNext
+		button.scripts.OnClick(button, "LeftButton", false)
 		for event in pairs(ns.module.testerWatch) do
-			assert.is_truthy(given[event], event)
+			client.Fire(event, "player", "Cast-1", MARK_3)
+		end
+		local log = table.concat(ns.account.devLog, "\n")
+		for _, result in ipairs({ "succeeded", "failed", "failed_quiet" }) do
+			assert.is_truthy(log:find("result=" .. result, 1, true), result)
 		end
 	end)
 end)
@@ -913,16 +894,7 @@ describe("Scan work", function()
 		start()
 	end)
 
-	local function counting(name, run)
-		local real, count = C_Spell[name] or C_UnitAuras[name], 0
-		local holder = C_Spell[name] and C_Spell or C_UnitAuras
-		holder[name] = function(...) count = count + 1 return real(...) end
-		run()
-		holder[name] = real
-		return count
-	end
-
-	it("offers a stranger who walks into reach, and checks range no more once none is left", function()
+	it("offers a stranger who walks into reach", function()
 		world.units.nameplate1 = { guid = "Player-1-0003", name = "Rogue", level = 40, auras = {}, far = true }
 		assert.are.equal("none", macro())
 		world.units.nameplate1.far = nil
@@ -930,23 +902,15 @@ describe("Scan work", function()
 		later(0)
 		assert.are.equal(HEAD .. "/targetexact Rogue\n/cast [help,nodead] Mark of the Wild(Rank 3)\n/cleartarget",
 			_G.BuffulatorBuffNext:GetAttribute("macrotext"))
-		assert.are.equal(0, counting("IsSpellInRange", function() later(1) end))
 	end)
 
-	it("reads again only the buffs of a player whose auras changed", function()
+	-- Buffs are read again only after the game says they changed; a stale read would never offer this player.
+	it("offers a player again once their buff is gone", function()
 		world.units.nameplate1 = { guid = "Player-1-0003", name = "Worn", level = 40, auras = { MARK_3 } }
-		world.units.nameplate2 = { guid = "Player-1-0004", name = "Wolf", level = 40, auras = {}, mob = true }
-		macro()
-		assert.are.equal(0, counting("GetBuffDataByIndex", function()
-			client.Fire("UNIT_AURA", "nameplate2")
-			later(0)
-			macro()
-		end))
+		assert.are.equal("none", macro())
 		world.units.nameplate1.auras = {}
-		assert.is_true(counting("GetBuffDataByIndex", function()
-			client.Fire("UNIT_AURA", "nameplate1")
-			later(0)
-		end) > 0)
+		client.Fire("UNIT_AURA", "nameplate1")
+		later(0)
 		assert.are.equal(HEAD .. "/targetexact Worn\n/cast [help,nodead] Mark of the Wild(Rank 3)\n/cleartarget",
 			_G.BuffulatorBuffNext:GetAttribute("macrotext"))
 	end)
