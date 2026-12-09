@@ -59,7 +59,7 @@ Buffulator's own rules and choices, each with the evidence behind it. What the g
   - Not seen: `/targetexact First Surname` finding a player whose name has a space; a `/targetexact` miss landing on a friendly player you had targeted; `/cast [@mouseover]` on a stranger.
 - Make the macro once, 10 seconds after login, the first time you know a buff; never again after you delete it. Press Make on the options page to make it again. Full general macros say so in the error area and in chat.
 - Undo a hand edit of the macro as it is saved, with one `macro set` line in the working log per change. Not seen in game.
-- Its icon: the buff the button will cast, or Spell_Nature_Sleep (136090) while nobody needs one, so a slot with nothing to cast does not look ready. Not seen in game.
+- Its icon: the buff the button will cast, or Spell_ChargeNegative (135768, a minus sign) while nobody needs one: it reads as none, no player spell uses it, and a slot with nothing to cast does not look ready. Not seen in game.
 - One cast per press: the key binding, the macro, or a tap or click on the line under the portrait. Nothing casts on its own.
   - Not seen: a press leaving no blocked-action line and Interact still working; the binding row under Keybindings reachable by d-pad; a press on you and a group member from a mouse and keyboard bar, with a target kept, and nothing in a fight.
 

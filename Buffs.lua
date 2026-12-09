@@ -100,9 +100,10 @@ local function LearnRanks()
 	return #known > 0
 end
 
--- The macro's icon while nobody needs a buff, once you know one: the game's sleep icon (Spell_Nature_Sleep), so a slot
+-- The macro's icon while nobody needs a buff, once you know one: the game's minus charge (Spell_ChargeNegative), which
+-- reads as none and sits on no player's bar (only a raid boss's charge uses it), so a slot
 -- with nothing to cast does not look like one ready to cast your buff.
-local IDLE_ICON = 136090
+local IDLE_ICON = 135768
 function ns.IdleIcon()
 	return known[1] and IDLE_ICON
 end

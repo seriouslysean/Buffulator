@@ -402,13 +402,13 @@ describe("Buff Next macro", function()
 
 	-- The macro at rest held the next player's cast, rewritten for each, and read as a one-off for one player; with
 	-- nobody to buff it kept your buff's icon and looked ready to cast.
-	it("keeps one fixed line in the macro at rest, with the next buff's icon or the sleep icon", function()
+	it("keeps one fixed line in the macro at rest, with the next buff's icon or the minus icon", function()
 		world.units.nameplate1 = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }
 		macro()
 		assert.are.same({ REST, MARK_2 }, { world.macros[1].body, world.macros[1].icon })
 		world.units.nameplate1 = nil
 		macro()
-		assert.are.same({ REST, 136090 }, { world.macros[1].body, world.macros[1].icon })
+		assert.are.same({ REST, 135768 }, { world.macros[1].body, world.macros[1].icon })
 	end)
 
 	it("writes the cast below the fixed line as the macro runs, and takes it out on the next frame", function()
