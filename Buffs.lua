@@ -6,8 +6,8 @@ local _, ns = ...
 local Readable = ns.toolkit.Readable
 
 -- The order the key offers buffs in, each with the class that casts it (its options row shows for that class).
--- "tanks" means you and your group's tanks, or a group member you target: Thorns adds threat, which other players do
--- not want, and a stranger never asked for it.
+-- "tanks" means you and your group's tanks: Thorns lasts 10 minutes and adds threat, which other players do not want.
+-- A druid casts their own Mark of the Wild and Thorns, so neither is offered to another druid.
 -- castersFirst goes to everyone, players with mana first: it does less for a warrior or a rogue.
 local BUFFS = {
 	{ key = "MARK_OF_THE_WILD", class = "DRUID" },
@@ -156,21 +156,26 @@ local CAMP = {
 	[1229513] = "Incense Candle", [1230124] = "First Aid Kit", [1229718] = "Faction Banner",
 	[1230653] = "Enchanted Lute", [1230172] = "Sharpening Wheel", [1229519] = "Camp Chair",
 }
+-- A group member wearing a tank's form or stance is a tank to Thorns: the only sign another player gives without an
+-- inspect, which the server drops when flooded (Blizzard_InspectUI/Camelot/Blizzard_InspectUI.lua). The spells taught to
+-- players under these names (SpellName and SkillLineAbility, build 1.60.1.71139).
+local TANK_AURAS = { [71] = true, [5487] = true, [9634] = true, [25780] = true, [407627] = true }
 local campRead = {}
 local function ReadBuffs(unit, has)
 	for buff, worn in pairs(has) do
 		pool[#pool + 1] = worn
 		has[buff] = nil
 	end
-	local hidden = 0
+	local hidden, tank = 0, false
 	for index = 1, MAX_BUFFS do
 		local aura = C_UnitAuras.GetBuffDataByIndex(unit, index)
 		if aura == nil then
-			return true, hidden
+			return true, hidden, tank
 		end
 		if not (Readable(aura) and Readable(aura.spellId)) then
-			return false, 0
+			return false, 0, false
 		end
+		tank = tank or TANK_AURAS[aura.spellId] == true
 		if CAMP[aura.spellId] and not campRead[aura.spellId] then
 			campRead[aura.spellId] = true
 			ns.toolkit:Trace(ns.module, "camp benefit read", "spell", aura.spellId, "camp", CAMP[aura.spellId], "unit", unit)
@@ -203,7 +208,7 @@ local function ReadBuffs(unit, has)
 			end
 		end
 	end
-	return true, hidden
+	return true, hidden, tank
 end
 
 -- Each unit's buffs as last read, by token, kept until the game says they changed: a UNIT_AURA for that token, a
@@ -217,11 +222,11 @@ local function Wearing(unit, key)
 	if not entry or entry.key ~= key or entry == hovered then
 		entry = entry or { has = {} }
 		entry.key = key
-		entry.readable, entry.hidden = ReadBuffs(unit, entry.has)
+		entry.readable, entry.hidden, entry.tank = ReadBuffs(unit, entry.has)
 		wearingOf[unit] = entry ~= hovered and entry or nil
 	end
 	timeHidden = timeHidden + entry.hidden
-	return entry.readable and entry.has or nil
+	return entry.readable and entry.has or nil, entry.tank
 end
 
 -- The soonest a worn buff of you or your group enters its window: nothing else changes then, so a refresh is
@@ -278,25 +283,31 @@ local function NoMana(unit)
 	return Readable(class) and NO_MANA[class] or false
 end
 
-local function Allowed(buff, unit)
+-- Tank is whether the unit wears a tank's form or stance.
+local function Allowed(buff, unit, tank)
 	if ns.db["buff" .. (buff.blessing and "BLESSINGS" or buff.key)] == false then
 		return false
 	end
 	if buff.castersFirst and not ns.db.buffNoMana and NoMana(unit) then
 		return false
 	end
-	if buff.who ~= "tanks" or unit == "player" then
+	if unit == "player" then
+		return true
+	end
+	if buff.class == "DRUID" then
+		local class = select(2, UnitClass(unit))
+		if Readable(class) and class == "DRUID" then
+			return false
+		end
+	end
+	if buff.who ~= "tanks" then
 		return true
 	end
 	if not InGroup(unit) then
 		return false
 	end
-	local isTarget = UnitIsUnit(unit, "target")
-	if Readable(isTarget) and isTarget then
-		return true
-	end
 	local role = UnitGroupRolesAssigned(unit)
-	return Readable(role) and role == "TANK"
+	return tank or (Readable(role) and role == "TANK")
 end
 
 -- The blessing that is this player's from you: the one they already wear from you, whichever it is, since another would
@@ -376,7 +387,7 @@ local function NeedFor(unit, guid, key)
 	if flagsYou and not ns.db.buffFlagged then
 		return nil, "flagged"
 	end
-	local wearing = Wearing(unit, key)
+	local wearing, tank = Wearing(unit, key)
 	if not wearing then
 		return nil, "secret_auras"
 	end
@@ -391,7 +402,7 @@ local function NeedFor(unit, guid, key)
 	for _, entry in ipairs(known) do
 		local buff = entry.buff
 		local offered = not buff.blessing or buff == blessing
-		local allowed = offered and Allowed(buff, unit)
+		local allowed = offered and Allowed(buff, unit, tank)
 		refused = refused or (offered and not allowed and not wearing[buff])
 		local spellID = allowed and RankFor(entry.ranks, level)
 		local why = spellID and Wants(wearing[buff], rankOf[spellID], close)

@@ -53,7 +53,11 @@ UnitIsConnected = function() return true end
 UnitLevel = function(unit) return U(unit) and U(unit).level or 0 end
 UnitGUID = function(unit) return U(unit) and U(unit).guid end
 GetUnitName = function(unit) return U(unit) and U(unit).name end
-UnitClass = function(unit) local class = U(unit) and U(unit).class or "DRUID" return class, class end
+-- You are a druid, and anyone else a priest, unless the world says otherwise.
+UnitClass = function(unit)
+	local class = U(unit) and U(unit).class or (same(unit, "player") and "DRUID" or "PRIEST")
+	return class, class
+end
 UnitIsUnit = function(a, b) return same(a, b) end
 UnitInParty = function(unit) return U(unit) and U(unit).party or false end
 UnitInRaid = function() return nil end
@@ -321,7 +325,7 @@ describe("Buff Next macro", function()
 		it("colors the name by class only when Blizzard's setting is " .. (case.on and "on" or "off"), function()
 			world.cvars.nameplateUseClassColorForFriendlyPlayerUnitNames = case.on
 			local stubColors = RAID_CLASS_COLORS
-			RAID_CLASS_COLORS = { DRUID = { WrapTextInColorCode = function(_, text) return "|cffff7c0a" .. text .. "|r" end } }
+			RAID_CLASS_COLORS = { PRIEST = { WrapTextInColorCode = function(_, text) return "|cffff7c0a" .. text .. "|r" end } }
 			world.units.nameplate1 = { guid = "Player-1-0003", name = "Near", level = 40, auras = {} }
 			macro()
 			RAID_CLASS_COLORS = stubColors
@@ -366,18 +370,25 @@ describe("Buff Next macro", function()
 		assert.are.equal("none", macro())
 	end)
 
-	-- In a group with no roles set, Thorns went to nobody, not even the player you targeted.
-	it("gives Thorns to a group member you target", function()
-		world.units.party1 = { guid = "Player-1-0002", name = "Friend", level = 40, party = true, auras = { MARK_3 } }
-		world.units.target = world.units.party1
-		assert.are.equal(HEAD .. "/cast [@party1] Thorns(Rank 3)", macro())
-	end)
-
-	-- Thorns went out to a stranger you had targeted, who never asked for its threat.
-	it("gives no Thorns to a stranger you target", function()
-		world.units.target = { guid = "Player-1-0003", name = "Stranger", level = 40, auras = { MARK_3 } }
-		assert.are.equal("none", macro())
-	end)
+	-- Thorns went to strangers and to any group member you targeted, though only a tank wants its threat; in a group
+	-- with no roles set it reached no tank at all. And a druid was offered the buffs they cast themselves.
+	local THORNS_3 = HEAD .. "/cast [@party1] Thorns(Rank 3)"
+	for _, case in ipairs({
+		{ what = "a group member in Defensive Stance", member = { auras = { MARK_3, 71 } }, macro = THORNS_3 },
+		{ what = "a group member whose role is tank", member = { auras = { MARK_3 }, role = "TANK" }, macro = THORNS_3 },
+		{ what = "a group member you target", member = { auras = { MARK_3 } }, targeted = true, macro = "none" },
+		{ what = "a stranger in Bear Form you target", member = { auras = { MARK_3, 5487 }, party = false },
+			targeted = true, macro = "none" },
+		{ what = "a druid in your group with nothing", member = { auras = {}, class = "DRUID" }, macro = "none" },
+	}) do
+		it("gives " .. (case.macro == "none" and "nothing to " or "Thorns to ") .. case.what, function()
+			local member = { guid = "Player-1-0002", name = "Friend", level = 40, party = true }
+			for field, value in pairs(case.member) do member[field] = value end
+			world.units.party1 = member.party and member or nil
+			world.units.target = case.targeted and member or nil
+			assert.are.equal(case.macro, macro())
+		end)
+	end
 
 	-- Without the rank text, /cast named no rank and cast the top one, which a low-level player cannot take.
 	it("arms nothing while the rank text is not loaded", function()
