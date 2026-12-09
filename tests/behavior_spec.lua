@@ -529,44 +529,6 @@ describe("Buff Next macro", function()
 		assert.is_truthy(macro():find("Lowbie", 1, true))
 	end)
 
-	-- An earlier build's macros, per character or holding one player's cast, are put right without the player.
-	it("puts the fixed line in macros made by an earlier build", function()
-		world.macros[1].body = "#showtooltip\n/stopmacro [combat]\n/cast [@player] Mark of the Wild(Rank 3)"
-		world.macros[121] = { name = "Buff Next", body = "/click BuffulatorBuffNext" }
-		macro()
-		assert.are.same({ REST, REST }, { world.macros[1].body, world.macros[121].body })
-	end)
-
-	-- Renaming moves macros in the list; an old index would then write over a macro of the player's.
-	it("renames an earlier build's macros and leaves the player's alone", function()
-		world.macros = {
-			{ name = "Buff Next", body = "/stopmacro [combat]" }, { name = "Buff Next", body = "/click BuffulatorBuffNext" },
-			{ name = "Buffaaa", body = "/wave" }, { name = "Zed", body = "/dance" },
-		}
-		world.macros[121] = { name = "Buff Next", body = REST }
-		macro()
-		local names, bodies = {}, {}
-		for _, index in ipairs({ 1, 2, 3, 4, 121 }) do
-			names[#names + 1], bodies[#bodies + 1] = world.macros[index].name, world.macros[index].body
-		end
-		assert.are.same({ "Buffaaa", "Buffulator", "Buffulator", "Zed", "Buffulator" }, names)
-		assert.are.same({ "/wave", REST, REST, "/dance", REST }, bodies)
-	end)
-
-	-- A rename the game refused was asked for again without end.
-	it("gives up on a rename that does not take", function()
-		world.macros = { { name = "Buff Next", body = REST } }
-		local edit, edits = EditMacro, 0
-		EditMacro = function()
-			edits = edits + 1
-			assert(edits < 20, "renamed without end")
-		end
-		-- The kit catches a handler's error, so the count says whether it stopped by itself.
-		client.Fire("UPDATE_MACROS")
-		EditMacro = edit
-		assert.is_true(edits > 0 and edits < 20)
-	end)
-
 	it("writes the macro again after the player edits it", function()
 		macro()
 		world.macros[1].body = "/dance\n" .. REST
@@ -589,10 +551,10 @@ describe("Buff Next macro", function()
 		assert.are.equal(1, edits)
 	end)
 
-	-- A routine refresh replaced an account macro named Buff Next holding /wave with the /click line.
+	-- A routine refresh replaced an account macro of our name holding /wave with the /click line.
 	it("leaves an account macro and the player's own character macro of the same name alone", function()
-		world.macros[1] = { name = "Buff Next", body = "/wave" }
-		world.macros[121] = { name = "Buff Next", body = "/dance" }
+		world.macros[1] = { name = "Buffulator", body = "/wave" }
+		world.macros[121] = { name = "Buffulator", body = "/dance" }
 		world.macros[122] = { name = "Buffulator", body = "#showtooltip\n/stopmacro [combat]\n/cast Heal" }
 		start()
 		macro()
@@ -623,7 +585,7 @@ describe("Buff Next macro made by itself", function()
 	for _, case in ipairs({
 		{ what = "you deleted it before", setup = function() ns.account.macroMade = true end },
 		{ what = "one of ours is there already", setup = function()
-			world.macros[121] = { name = "Buff Next", body = "/stopmacro [combat]" }
+			world.macros[1] = { name = "Buffulator", body = "/click BuffulatorMacro" }
 		end },
 		{ what = "your general macros are full", setup = function()
 			for index = 1, 120 do world.macros[index] = { name = "Mine", body = "/dance" } end
@@ -746,31 +708,8 @@ describe("Saved options", function()
 		client.unset[ADDON .. "CharDB"] = nil
 		return ns
 	end
-	local function oldAccount()
-		return { schema = 4, emoteNOD = true, emoteTHANK = false, thankInParty = true, buffTHORNS = false,
-			pvpAsked = true }
-	end
-
-	for _, case in ipairs({ { what = "the first character" }, { what = "a later character", later = true } }) do
-		it("starts " .. case.what .. " from the account's options", function()
-			local account = oldAccount()
-			if case.later then
-				loadSaved(account, nil)
-			end
-			loadSaved(account, nil)
-			assert.is_true(ns.db.emoteNOD)
-			assert.is_false(ns.db.emoteTHANK)
-			assert.is_true(ns.db.thankInParty)
-			assert.is_false(ns.db.buffTHORNS)
-			assert.are.equal("quick", ns.db.thankDelay)
-			assert.is_nil(account.emoteNOD)
-			assert.is_true(account.pvpAsked)
-		end)
-	end
-
 	it("keeps a character's own options apart from the account's", function()
-		local account = oldAccount()
-		loadSaved(account, { schema = 5, emoteNOD = false, emoteWAVE = true })
+		loadSaved({ schema = 5, emoteNOD = true }, { schema = 5, emoteNOD = false, emoteWAVE = true })
 		assert.is_false(ns.db.emoteNOD)
 		assert.is_true(ns.db.emoteWAVE)
 	end)

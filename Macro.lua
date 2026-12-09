@@ -8,17 +8,12 @@ local L = ns.L
 
 -- The macro is found by this name and its text, so the name is a fixed string rather than translated text.
 local MACRO_NAME = addonName
-local OLD_NAME = "Buff Next" -- an earlier build's, renamed where it is found
 ns.BUTTON_NAME = addonName .. "BuffNext"
 ns.BINDING = "CLICK " .. ns.BUTTON_NAME .. ":LeftButton"
 _G["BINDING_NAME_" .. ns.BINDING] = L["Buff Next"]
 -- The macro's one line at rest. It clicks a plain button of ours, whose code writes the cast below it; the game runs
 -- the rest of a macro edited while it runs in its new text (warcraft.wiki.gg, API EditMacro).
 local REST_BODY = "/click " .. addonName .. "Macro"
--- The texts earlier builds wrote, which are taken over: whole at rest, or how one with a cast began.
-local OLD_CLICK, OLD_REST = "/click " .. ns.BUTTON_NAME, "/stopmacro [combat]"
-local OLD_HEAD = "#showtooltip\n" .. OLD_REST
-local OLD_CASTS = { OLD_HEAD .. "\n/cast [@", OLD_HEAD .. "\n/target" }
 local EMPTY_ICON = 134400 -- the question mark the game gives a macro with no spell
 -- A general macro, so one serves every character.
 local PER_CHARACTER = false
@@ -39,60 +34,22 @@ local unread = true
 -- A press's cast was still in the macro when a fight began.
 local leftover = false
 
--- Ours are the macros of this name holding one of our texts, general or this character's (an earlier build made one per
--- character), each kept current since either may sit on a bar; the player's own macro of this name is never edited.
+-- Ours are the general macros of this name holding our line; the player's own macro of this name is never edited.
 local ours = {}
-local function OursText(body)
-	if body:find(REST_BODY, 1, true) or body:find(OLD_CLICK, 1, true) or body == OLD_REST or body == OLD_HEAD then
-		return true
-	end
-	for _, start in ipairs(OLD_CASTS) do
-		if body:sub(1, #start) == start then
-			return true
-		end
-	end
-	return false
-end
-
 local function Ours()
 	wipe(ours)
-	local accountCount, characterCount = GetNumMacros()
-	local first = Constants.MacroConsts.MAX_ACCOUNT_MACROS
-	local function Look(index)
+	for index = 1, (GetNumMacros()) do
 		local name, _, body = GetMacroInfo(index)
-		if (name == MACRO_NAME or name == OLD_NAME) and body and OursText(body) then
+		if name == MACRO_NAME and body and body:find(REST_BODY, 1, true) then
 			ours[#ours + 1] = index
 		end
 	end
-	for index = 1, accountCount do Look(index) end
-	for index = first + 1, first + characterCount do Look(index) end
 	return ours
-end
-
--- A rename re-sorts the macros, so their indexes are read again after each one: an old index may by then be a macro of
--- the player's. UPDATE_MACROS, fired inside the call, may already have done the rest.
-local function Rename()
-	-- One pass per macro at most: a rename the game refuses must not be asked for again and again.
-	for _ = 1, #Ours() do
-		local old
-		for _, index in ipairs(Ours()) do
-			if GetMacroInfo(index) ~= MACRO_NAME then
-				old = index
-				break
-			end
-		end
-		if not old then
-			return
-		end
-		wipe(held)
-		EditMacro(old, MACRO_NAME)
-	end
 end
 
 -- Writes body into our macros where it is not there already. EditMacro fires UPDATE_MACROS inside the call, whose handler
 -- comes back to UpdateMacro; held is set first, so that call matches and stops.
 local function Write(body, icon, force)
-	Rename()
 	for _, index in ipairs(Ours()) do
 		if force or GetMacroBody(index) ~= held[index] then
 			held[index] = body
