@@ -94,7 +94,11 @@ C_Secrets = {
 	ShouldAurasBeSecret = function() return world.aurasHidden == true end,
 	ShouldUnitIdentityBeSecret = function() return false end,
 }
-NameUtil = { GetUnmodifiedUnitFullName = function(unit) return U(unit) and U(unit).name end }
+NameUtil = { GetUnmodifiedUnitFullName = function(unit) return U(unit) and U(unit).name end,
+	-- Blizzard_FrameXMLUtil/Camelot/NameUtil.lua: first name and surname joined by a space.
+	GetFullNameWithoutRealm = function(first, surname)
+		return surname and surname ~= "" and first .. " " .. surname or first
+	end }
 -- Spell text loads when the world says so; a waiting callback runs then.
 Spell = { CreateFromSpellID = function(_, id)
 	return { ContinueOnSpellLoad = function(_, callback)
@@ -112,7 +116,7 @@ end
 GetPlayerInfoByGUID = function(guid)
 	local away = world.offscreen and world.offscreen[guid]
 	if away then
-		return away.class, away.class, "Human", "Human", 2, away.name, "", away.level
+		return away.class, away.class, "Human", "Human", 2, away.name, away.surname or "", away.level
 	end
 end
 C_Spell = {
@@ -1367,7 +1371,7 @@ describe("Rebuff", function()
 	it("offers someone who just buffed you first, then your own missing buff, and your top-up after a stranger", function()
 		world.units.player.auras = { 1075 }
 		stranger(nil)
-		ns.buffedBy["Player-1-0003"] = { name = "Passer", at = world.now, spellID = 1243, gave = {} }
+		ns.buffedBy["Player-1-0003"] = { name = "Passer", at = world.now, spellID = 1243 }
 		assert.are.equal(PASSER, macro())
 		ns.buffedBy["Player-1-0003"] = nil
 		assert.are.equal(HEAD .. "/cast [@player] Mark of the Wild(Rank 3)", macro())
@@ -1386,9 +1390,9 @@ describe("Rebuff", function()
 
 	-- A mage who buffed you from behind was never offered: no nameplate, so no unit to read (Steam Deck, 0d47a9a).
 	describe("someone who buffed you from off screen", function()
-		local AGON = HEAD .. "/targetexact Agon\n/cast [help,nodead] Mark of the Wild(Rank 3)\n/cleartarget"
+		local AGON = HEAD .. "/targetexact Agon Eilli\n/cast [help,nodead] Mark of the Wild(Rank 3)\n/cleartarget"
 		before_each(function()
-			world.offscreen = { ["Player-1-0007"] = { class = "MAGE", name = "Agon", level = 38 } }
+			world.offscreen = { ["Player-1-0007"] = { class = "MAGE", name = "Agon", surname = "Eilli", level = 38 } }
 			aura(1, 1461, "Player-1-0007")
 		end)
 
@@ -1400,8 +1404,28 @@ describe("Rebuff", function()
 			macro()
 			local button = _G.BuffulatorBuffNext
 			button.scripts.OnClick(button, "LeftButton", false)
-			client.Fire("UNIT_SPELLCAST_SENT", "player", "Agon", "Cast-1", MARK_3)
+			client.Fire("UNIT_SPELLCAST_SENT", "player", "Agon Eilli", "Cast-1", MARK_3)
 			client.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-1", MARK_3)
+			assert.are.equal("none", macro())
+		end)
+
+		it("is offered only while their buff's icon shows on the line", function()
+			later(30)
+			assert.are.equal("none", macro())
+		end)
+
+		-- You buffed a passer, they buffed you back and stepped behind you: offered the buff they already had.
+		it("is not offered a buff you gave them before they buffed you", function()
+			world.offscreen["Player-1-0007"] = nil
+			world.units.nameplate1 = { guid = "Player-1-0007", name = "Agon Eilli", level = 38, auras = {} }
+			assert.are.equal(AGON, macro())
+			local button = _G.BuffulatorBuffNext
+			button.scripts.OnClick(button, "LeftButton", false)
+			client.Fire("UNIT_SPELLCAST_SENT", "player", "Agon Eilli", "Cast-1", MARK_3)
+			client.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-1", MARK_3)
+			world.units.nameplate1 = nil
+			world.offscreen["Player-1-0007"] = { class = "MAGE", name = "Agon", surname = "Eilli", level = 38 }
+			aura(2, 1461, "Player-1-0007")
 			assert.are.equal("none", macro())
 		end)
 

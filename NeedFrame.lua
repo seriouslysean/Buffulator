@@ -12,6 +12,7 @@ local OFFSET_X, OFFSET_Y = 24, 4 -- below PlayerFrame, clear of the party frames
 local GAP = 4
 -- How long the incoming buff's icon shows; a guess (docs/design.md, "The line under the portrait").
 local INCOMING_SECONDS = 30
+ns.INCOMING_SECONDS = INCOMING_SECONDS
 local INCOMING_ALPHA = 0.6
 -- Blizzard lays out the pet frame, class bars and totems under the portrait in this container
 -- (Blizzard_UnitFrame/Mainline/PlayerFrame.xml); empty, it is this tall (PlayerFrameTemplates.xml, minimumHeight).

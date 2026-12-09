@@ -24,9 +24,10 @@ Buffulator's own rules and choices, each with the evidence behind it. What the g
 ### Players outside your group
 
 - See them through friendly nameplates, your target and your mouseover; the frame says once when Friendly Player Nameplates are off. Not seen: how far away a nameplate shows their buffs.
-- Offer a player who buffed you in the last 2 minutes by name even with no unit to read, as when they stand behind you with no nameplate (Steam Deck, 2026-12-09, 0d47a9a): their GUID gives class, name, realm and level (`GetPlayerInfoByGUID`, `PlayerScriptDocumentation.lua`); with no level, the level their own buff is learned at.
-  - Their buffs, range and PvP flag cannot be read: offer the first buff not given them since, and none while flagged players are skipped.
-  - Not seen: the offer by name in game.
+- Offer a player who buffed you by name even with no unit to read, as when they stand behind you with no nameplate (Steam Deck, 2026-12-09, 0d47a9a), for the 30 seconds their buff's icon shows on the line.
+  - Name them as the scan last read them, or as their GUID gives (`GetPlayerInfoByGUID`, `PlayerScriptDocumentation.lua`, joined as `NameUtil.GetFullNameWithoutRealm` does); rank by the level it gives, or with none, the level their own buff is learned at.
+  - Their buffs, range and PvP flag cannot be read: offer no buff the scan last saw on them or that you gave them, and none while flagged players are skipped.
+  - Not seen: the offer by name in game; whether `GetPlayerInfoByGUID` gives a stranger's level and surname; a `/targetexact` miss casting on your own friendly target.
 - No event says when a player walks into your spell's range: a stranger has none, and a group member's `UNIT_IN_RANGE_UPDATE` follows `UnitInRange`, not a spell's range (`UnitDocumentation.lua`). While a player is passed over only for range, check their range alone every `TOOLTIP_UPDATE_TIME` (0.2 s) and scan again once one is in reach, as Blizzard checks a quest item's range only while it is shown (`Blizzard_ObjectiveTracker/Blizzard_ObjectiveTrackerShared.lua`). Check nothing with none left, in a fight, or for the mouseover.
 
 ### Scan cost

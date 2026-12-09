@@ -584,34 +584,40 @@ local function WatchRange()
 	end
 end
 
--- A player who just buffed you but has no unit to read: off screen, with no nameplate. Their GUID still gives class,
--- name, realm and level (GetPlayerInfoByGUID, PlayerScriptDocumentation.lua); without a level, the level their own
--- buff is learned at is the least they can be. Their buffs and range cannot be read, so the first buff of yours not
--- given them since is offered by name, and a cast that fails holds them back as any other.
+-- A player who just buffed you but has no unit to read: off screen, with no nameplate. For as long as the line shows
+-- their buff's icon they are offered by name, the one the scan last read for them or the one their GUID gives
+-- (GetPlayerInfoByGUID, PlayerScriptDocumentation.lua, joined as NameUtil.GetFullNameWithoutRealm does), at the level
+-- it gives or, with none, the level their own buff is learned at. Their buffs, range and PvP flag cannot be read: a buff
+-- the scan last saw on them or that you gave them is not offered, none is while flagged players are skipped, and a
+-- cast that fails holds them back.
 local NOTHING_WORN = {}
+-- By GUID, for a player who buffed you: their name and buffs as the scan last read them.
+local lastSeen = {}
+-- By GUID: the buffs your presses landed on each player.
+local gaveTo = {}
 local function OffScreenNeed(guid, buffer)
-	if ns.db.buffFlagged == false then
+	if ns.db.buffFlagged == false or GetTime() - buffer.at >= ns.INCOMING_SECONDS then
 		return nil
 	end
-	local _, class, _, _, _, name, realm, level = GetPlayerInfoByGUID(guid)
+	local _, class, _, _, _, name, surname, level = GetPlayerInfoByGUID(guid)
 	if not (Readable(class) and Readable(name)) then
 		return nil
 	end
 	if not (Readable(level) and level > 0) then
 		level = buffer.spellID and C_Spell.GetSpellLevelLearned(buffer.spellID) or 0
 	end
-	if Readable(realm) and realm ~= "" then
-		name = name .. "-" .. realm
-	end
-	if level < 1 or Failure(guid, name) then
+	local last = lastSeen[guid]
+	name = last and last.name or NameUtil.GetFullNameWithoutRealm(name, Readable(surname) and surname or nil)
+	if level < 1 or seen[name] or Failure(guid, name) then
 		return nil
 	end
+	local worn, gave = last and last.worn or NOTHING_WORN, gaveTo[guid] or NOTHING_WORN
 	learned.unit, learned.class, learned.grouped, learned.tank = nil, class, false, false
-	local blessing = BlessingFor(learned, level, NOTHING_WORN)
+	local blessing = BlessingFor(learned, level, worn)
 	for _, entry in ipairs(known) do
 		local buff = entry.buff
-		local spellID = not buffer.gave[buff] and (not buff.blessing or buff == blessing) and Allowed(buff, learned)
-			and RankFor(entry.ranks, level)
+		local spellID = not (worn[buff] or gave[buff]) and (not buff.blessing or buff == blessing)
+			and Allowed(buff, learned) and RankFor(entry.ranks, level)
 		if spellID then
 			return { guid = guid, key = guid, name = name, scanName = name, buff = buff, spellID = spellID, why = "missing",
 				class = class, grouped = false, direct = false, buffedYou = true, buffedWith = buffer.spellID,
@@ -626,6 +632,7 @@ function ns.NextNeed()
 	for guid, entry in pairs(ns.buffedBy) do
 		if now - entry.at > BUFFED_BY_SECONDS then
 			ns.buffedBy[guid] = nil
+			lastSeen[guid] = nil
 		end
 	end
 	local lookForBuffer = next(ns.buffedBy) ~= nil
@@ -688,6 +695,16 @@ function ns.NextNeed()
 		elseif key and not seen[key] then
 			seen[key] = true
 			local need, why, farSpell = NeedFor(unit, guid, key)
+			local read = guid and ns.buffedBy[guid] and wearingOf[unit]
+			if read and read.readable and ok and Readable(name) then
+				local last = lastSeen[guid] or { worn = {} }
+				last.name = name
+				wipe(last.worn)
+				for buff in pairs(read.has) do
+					last.worn[buff] = true
+				end
+				lastSeen[guid] = last
+			end
 			if farSpell and unit ~= "mouseover" then
 				far[unit] = farSpell
 			end
@@ -730,14 +747,13 @@ function ns.NextNeed()
 		end
 	end
 	if not buffered then
+		local latest
 		for guid, buffer in pairs(ns.buffedBy) do
-			if not seen[guid] then
-				buffered = OffScreenNeed(guid, buffer)
-				if buffered then
-					break
-				end
+			if not seen[guid] and (not latest or buffer.at > ns.buffedBy[latest].at) then
+				latest = guid
 			end
 		end
+		buffered = latest and OffScreenNeed(latest, ns.buffedBy[latest])
 	end
 	local answer = buffered or mine or first or groupWaits or strangerWaits or topUp or retry
 	if counts and not (ns.TESTER and answer) then
@@ -956,10 +972,9 @@ local function CastEnded(failed)
 					for _, key in PressKeys(press) do
 						failures[key] = nil
 					end
-					-- A buffer off screen cannot be read, so what they were given is kept until their window ends.
-					local buffer = press.guid and ns.buffedBy[press.guid]
-					if buffer then
-						buffer.gave[press.buff] = true
+					if press.guid then
+						gaveTo[press.guid] = gaveTo[press.guid] or {}
+						gaveTo[press.guid][press.buff] = true
 					end
 					lastCastAt = GetTime()
 					-- The run's wider window opens now, and closes RUN_SECONDS later with nothing else changing.
