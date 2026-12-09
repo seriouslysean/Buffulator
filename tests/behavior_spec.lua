@@ -451,6 +451,17 @@ describe("Buff Next macro", function()
 		assert.are.equal(REST, world.macros[1].body)
 	end)
 
+	-- The macro list is kept between reads, so a macro the player adds ahead of ours must move ours in it.
+	it("writes the cast into our macro after the player adds one ahead of it", function()
+		world.units.nameplate1 = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }
+		macro()
+		world.macros[2], world.macros[1] = world.macros[1], { name = "Aaa", body = "/dance" }
+		client.Fire("UPDATE_MACROS")
+		run()
+		assert.are.equal("/dance", world.macros[1].body)
+		assert.is_truthy(world.macros[2].body:find("Lowbie", 1, true))
+	end)
+
 	-- A press as a fight ended, before the refresh, put the fixed line back inside its own edit, and cast nothing.
 	it("keeps the cast for a press that comes before the refresh after a fight", function()
 		world.units.nameplate1 = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }

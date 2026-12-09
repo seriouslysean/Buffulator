@@ -35,14 +35,18 @@ local unread = true
 local leftover = false
 
 -- Ours are the general macros of this name holding our line; the player's own macro of this name is never edited.
-local ours = {}
+-- The list is read again only after a change we did not make: our own edit keeps the name, so no index moves.
+local ours, listed, writing = {}, false, false
 local function Ours()
-	wipe(ours)
-	for index = 1, (GetNumMacros()) do
-		local name, _, body = GetMacroInfo(index)
-		if name == MACRO_NAME and body and body:find(REST_BODY, 1, true) then
-			ours[#ours + 1] = index
+	if not listed then
+		wipe(ours)
+		for index = 1, (GetNumMacros()) do
+			local name, _, body = GetMacroInfo(index)
+			if name == MACRO_NAME and body and body:find(REST_BODY, 1, true) then
+				ours[#ours + 1] = index
+			end
 		end
+		listed = true
 	end
 	return ours
 end
@@ -50,6 +54,7 @@ end
 -- Writes body into our macros where it is not there already. EditMacro fires UPDATE_MACROS inside the call, whose handler
 -- comes back to UpdateMacro; held is set first, so that call matches and stops.
 local function Write(body, icon, force)
+	writing = true
 	for _, index in ipairs(Ours()) do
 		if force or GetMacroBody(index) ~= held[index] then
 			held[index] = body
@@ -57,6 +62,7 @@ local function Write(body, icon, force)
 			held[index] = GetMacroBody(index)
 		end
 	end
+	writing = false
 end
 
 -- Sets the button's text, and the macro's icon to the spell it casts; nothing in combat, when the game refuses.
@@ -87,6 +93,7 @@ end
 -- UPDATE_MACROS: the game reports every macro change, ours included.
 function ns.MacrosChanged(need)
 	unread = true
+	listed = listed and writing
 	ns.UpdateMacro(need)
 end
 
@@ -115,6 +122,7 @@ local function Make()
 	ns.account.macroMade = true
 	ns.account.macroFullTold = nil
 	wantedIcon = nil
+	listed = false
 	wipe(held)
 	ns.RequestRefresh()
 	ns.toolkit:Print(L["%s macro created in General Macros. Drag it to an action bar."]:format(addonName))
