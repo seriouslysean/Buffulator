@@ -6,7 +6,8 @@ local _, ns = ...
 local Readable = ns.toolkit.Readable
 
 -- The order the key offers buffs in, each with the class that casts it (its options row shows for that class).
--- "tanks" means you, your group's tanks and your target: Thorns adds threat, which other players do not want.
+-- "tanks" means you and your group's tanks, or a group member you target: Thorns adds threat, which other players do
+-- not want, and a stranger never asked for it.
 -- castersFirst goes to everyone, players with mana first: it does less for a warrior or a rogue.
 local BUFFS = {
 	{ key = "MARK_OF_THE_WILD", class = "DRUID" },
@@ -267,11 +268,14 @@ local function Allowed(buff, unit)
 	if buff.who ~= "tanks" or unit == "player" then
 		return true
 	end
+	if not InGroup(unit) then
+		return false
+	end
 	local isTarget = UnitIsUnit(unit, "target")
 	if Readable(isTarget) and isTarget then
 		return true
 	end
-	local role = InGroup(unit) and UnitGroupRolesAssigned(unit)
+	local role = UnitGroupRolesAssigned(unit)
 	return Readable(role) and role == "TANK"
 end
 
@@ -377,7 +381,10 @@ local function NeedFor(unit, guid)
 	-- Nil means the game could not check (Blizzard's API docs), as for a group member too far away to see, so only
 	-- you count as in reach without an answer.
 	local inRange = unit == "player" or C_Spell.IsSpellInRange(pickSpell, unit)
-	if inRange == nil or inRange == false then
+	if inRange == nil then
+		return nil, "no_range_answer"
+	end
+	if inRange == false then
 		return nil, "out_of_range"
 	end
 	if not Readable(inRange) then
@@ -440,6 +447,9 @@ end
 -- The last scan for the working log, one line when it changes: how many units and friendly players it read, how many
 -- nameplates the game gave, how many players need a buff, and why the others were passed over.
 local skipped, lastScan, lastScanAt = {}, nil, nil
+-- Why each player read this scan was passed over, by key, and the last line said about your target: the working log
+-- says once per target and reason why the player you target is not offered, so a missed player can be asked about.
+local whyByKey, tracedTarget = {}, nil
 -- A crowd walking by changes the counts all the time, so a tester build's short log takes them this far apart.
 local TESTER_SCAN_SECONDS = 60
 local function TraceScan(counts)
@@ -478,6 +488,8 @@ function ns.NextNeed()
 	local counts = logging and { units = 0, friendly = 0, plates = 0, needs = 0 }
 	wipe(seen)
 	wipe(skipped)
+	wipe(whyByKey)
+	local targetKey, targetName, targetHidden
 	timeHidden = 0
 	for key, entry in pairs(failures) do
 		if now - entry.at > FORGET_SECONDS then
@@ -499,6 +511,10 @@ function ns.NextNeed()
 		local ok, name = pcall(FullName, unit)
 		local key = guid or (ok and Readable(name) and name) or nil
 		local plate = unit:find("^nameplate") ~= nil
+		local isYou = unit == "target" and UnitIsUnit("target", "player")
+		if unit == "target" and not (Readable(isYou) and isYou) then
+			targetKey, targetName, targetHidden = key, ok and Readable(name) and name or nil, exists and not key
+		end
 		if counts and exists then
 			counts.units = counts.units + 1
 			counts.plates = counts.plates + (plate and 1 or 0)
@@ -516,6 +532,7 @@ function ns.NextNeed()
 			end
 			if counts then
 				skipped.failed_before = (skipped.failed_before or 0) + 1
+				whyByKey[key] = "failed_before"
 			end
 		elseif key and not seen[key] then
 			seen[key] = true
@@ -526,6 +543,7 @@ function ns.NextNeed()
 					counts.needs = counts.needs + 1
 				else
 					skipped[why] = (skipped[why] or 0) + 1
+					whyByKey[key] = why
 				end
 			end
 			if need then
@@ -560,6 +578,14 @@ function ns.NextNeed()
 	local answer = mine or buffered or first or groupWaits or strangerWaits or topUp or retry
 	if counts and not (ns.TESTER and answer) then
 		TraceScan(counts)
+	end
+	if counts then
+		local why = targetHidden and "secret_identity" or (targetKey and whyByKey[targetKey])
+		local said = why and (targetKey or "?") .. why
+		if why and why ~= "not_friendly_player" and said ~= tracedTarget then
+			ns.toolkit:Trace(ns.module, "target passed over", "name", targetName or "-", "reason", why)
+		end
+		tracedTarget = said
 	end
 	return answer
 end

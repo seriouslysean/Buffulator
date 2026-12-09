@@ -361,6 +361,12 @@ describe("Buff Next macro", function()
 		assert.are.equal(HEAD .. "/cast [@party1] Thorns(Rank 3)", macro())
 	end)
 
+	-- Thorns went out to a stranger you had targeted, who never asked for its threat.
+	it("gives no Thorns to a stranger you target", function()
+		world.units.target = { guid = "Player-1-0003", name = "Stranger", level = 40, auras = { MARK_3 } }
+		assert.are.equal("none", macro())
+	end)
+
 	-- Without the rank text, /cast named no rank and cast the top one, which a low-level player cannot take.
 	it("arms nothing while the rank text is not loaded", function()
 		world.subtext = {}
@@ -882,6 +888,43 @@ describe("Scan with the working log on", function()
 			assert.are.equal(HEAD .. "/targetexact Kindly\n/cast [help,nodead] Mark of the Wild(Rank 3)\n/cleartarget", text)
 		end)
 	end
+end)
+
+-- A player in range went unoffered and the log could not say why: it counted the players passed over without naming them,
+-- and "out of range" also held the game giving no range answer.
+describe("Your target passed over", function()
+	before_each(function()
+		reset()
+		start()
+	end)
+
+	local function said(run)
+		local trace, isLogging, found = ns.toolkit.Trace, ns.toolkit.IsLogging, {}
+		ns.toolkit.IsLogging = function() return true end
+		ns.toolkit.Trace = function(_, _, event, ...)
+			if event == "target passed over" then found[#found + 1] = ns.toolkit.LogLine(event, ...) end
+		end
+		run()
+		ns.toolkit.Trace, ns.toolkit.IsLogging = trace, isLogging
+		return found
+	end
+
+	for _, case in ipairs({ { what = "too far", field = "far", reason = "out_of_range" },
+		{ what = "with no range answer from the game", field = "unchecked", reason = "no_range_answer" } }) do
+		it("says once why, " .. case.what, function()
+			world.units.target = { guid = "Player-1-0003", name = "Rogue", level = 40, auras = {}, [case.field] = true }
+			local lines = said(macro)
+			assert.are.equal(1, #lines)
+			assert.is_truthy(lines[1]:find("name=Rogue", 1, true))
+			assert.is_truthy(lines[1]:find("reason=" .. case.reason, 1, true))
+			assert.are.equal(0, #said(macro))
+		end)
+	end
+
+	it("says nothing about a target who is offered", function()
+		world.units.target = { guid = "Player-1-0003", name = "Rogue", level = 40, auras = {} }
+		assert.are.equal(0, #said(macro))
+	end)
 end)
 
 -- After one buff the line never switched: a press that cast nothing left the same

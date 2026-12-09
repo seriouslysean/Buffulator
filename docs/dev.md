@@ -27,7 +27,7 @@ Each also works as `/boltgrip buffulator <command>`.
 
 - `/buffulator help` lists them in a checkout, and the options page's Working Build section shows them as buttons. A beta or release has none.
 - `/boltgrip log` shows each addon's run.
-- The log records Blizzard's settings and the options at load, each scan, each press with its cast result or error, each thanks, and each camp benefit read.
+- The log records Blizzard's settings and the options at load, each scan, each press with its cast result or error, each thanks, each camp benefit read, and why your target is passed over.
 
 ## Working build
 

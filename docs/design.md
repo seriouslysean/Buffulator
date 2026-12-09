@@ -12,10 +12,11 @@ Buffulator's own rules and choices, each with the evidence behind it. What the g
 - Read each rank's learned level with `C_Spell.GetSpellLevelLearned`; ship only the rank spell IDs (`Data/Seed.lua`, [dev.md](dev.md), "Seeding").
 - Skip a player wearing the group buff that covers the single one (Gift of the Wild, Arcane Brilliance, the Prayers, the Greater Blessings).
 - Order: you, then someone who just buffed you, then your group, your target, then players around you. After those first two, a missing buff comes before one about to run out.
+- When your target is passed over, the working log says why once per target and reason (`target passed over ... reason=`): `out_of_range` is too far, `no_range_answer` is the game giving no range answer, `secret_identity` is a player whose GUID and name are both hidden. Target a player who is not offered to ask.
 - A press whose cast fails or casts nothing sends that player behind everyone who can take a buff; when only they are left, they come back after 5, 10, 20, then 60 seconds. The working log shows `held back ... reason=failed` or `reason=no_cast`.
   - Not seen: whether 1.5 seconds is long enough for a cast to report back, and whether `UNIT_SPELLCAST_SENT`'s target name matches the name the macro used, with or without the realm.
 - Arcane Intellect and Divine Spirit go to players with mana before warriors and rogues; an option turns those two off for warriors and rogues.
-- Thorns goes to you, your target or your group's tank, read with `UnitGroupRolesAssigned`. Not seen: whether it returns TANK in an ordinary party.
+- Thorns goes to you, your group's tank (read with `UnitGroupRolesAssigned`) or a group member you target; never to a player outside your group, targeted or not, since its threat is theirs to take. Not seen: whether `UnitGroupRolesAssigned` returns TANK in an ordinary party.
 - Buffing a PvP-flagged stranger flags you: allowed by default, said once in chat the first time, with an option to skip them.
 - Read every aura and unit field through the kit's `Readable` before use. In a fight `UNIT_AURA`'s update info has secret fields; a boolean test on `isFullUpdate` raised a Lua error (Steam Deck, 2026-11-26, build 1126.1655). Lua stand-ins cannot make a boolean test fail, so no offline spec guards it.
 
