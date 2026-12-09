@@ -433,15 +433,13 @@ local function NeedFor(unit, guid, key)
 	end
 	-- Nil means the game could not check (Blizzard's API docs), as for a group member too far away to see, so only
 	-- you count as in reach without an answer.
+	-- Its answer is never hidden (IsSpellInRange, SpellDocumentation.lua: no secret return).
 	local inRange = unit == "player" or C_Spell.IsSpellInRange(pickSpell, unit)
 	if inRange == nil then
 		return nil, "no_range_answer"
 	end
 	if inRange == false then
 		return nil, "out_of_range", pickSpell
-	end
-	if not Readable(inRange) then
-		return nil, "secret_range"
 	end
 	-- A macro names you, your target and your group in the cast; anyone else is reached by /targetexact and back
 	-- (docs/design.md, "Buff Next").
@@ -553,13 +551,24 @@ end
 -- a quest item's range only while it is shown (Blizzard_ObjectiveTracker/Blizzard_ObjectiveTrackerShared.lua), and the
 -- scan runs again once one is in reach. Nothing is checked with none left, or in a fight.
 local far, rangeTicker = {}, nil
-local function CheckRange()
+local function AnyInReach()
 	for unit, spellID in pairs(far) do
-		local inRange = C_Spell.IsSpellInRange(spellID, unit)
-		if Readable(inRange) and inRange then
-			ns.RequestRefresh()
-			return
+		if C_Spell.IsSpellInRange(spellID, unit) then
+			return true
 		end
+	end
+	return false
+end
+-- A ticker's step runs in pcall, so an error ends the watch until the next scan (kit docs/rules.md, "Resilience").
+local function CheckRange()
+	local ok, inReach = pcall(AnyInReach)
+	if not ok then
+		rangeTicker:Cancel()
+		rangeTicker = nil
+		wipe(far)
+		ns.toolkit:Trace(ns.module, "range check failed", "error", inReach)
+	elseif inReach then
+		ns.RequestRefresh()
 	end
 end
 local function WatchRange()
