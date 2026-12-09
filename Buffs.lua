@@ -907,7 +907,8 @@ end
 -- ours, as Blizzard keeps costly events off while they cannot matter (Blizzard_UnitFrame/Shared/CompactUnitFrame.lua).
 -- UNIT_IN_RANGE_UPDATE is a group member walking into or out of range; strangers have no such event.
 local SCAN_EVENTS = { "UNIT_AURA", "UPDATE_MOUSEOVER_UNIT", "UNIT_IN_RANGE_UPDATE", "GROUP_ROSTER_UPDATE",
-	"PLAYER_TARGET_CHANGED", "UNIT_LEVEL", "PLAYER_ROLES_ASSIGNED" }
+	"PLAYER_TARGET_CHANGED", "UNIT_LEVEL", "PLAYER_ROLES_ASSIGNED", "NAME_PLATE_UNIT_ADDED",
+	"NAME_PLATE_UNIT_REMOVED" }
 
 local frame
 local listening = false
@@ -961,13 +962,9 @@ function ns.InitBuffs()
 		ForgetAll()
 		ns.RequestRefresh()
 	end
-	-- A plate coming or going can change who is next; plates stay heard in a fight, when nothing is read.
-	handlers.NAME_PLATE_UNIT_ADDED = function(unit)
-		if listening then
-			Changed(unit)
-		end
-	end
-	handlers.NAME_PLATE_UNIT_REMOVED = handlers.NAME_PLATE_UNIT_ADDED
+	-- A plate coming or going can change who is next.
+	handlers.NAME_PLATE_UNIT_ADDED = Changed
+	handlers.NAME_PLATE_UNIT_REMOVED = Changed
 	-- Well after login, so the game has read its macros and a duplicate is not made. From then on, whatever kept the macro
 	-- from being made (a fight, no buff known yet) is asked about again as it ends.
 	local macrosRead = false
