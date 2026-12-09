@@ -10,13 +10,13 @@
 - **Players outside your group** are seen through their nameplates, your target or your mouseover: turn on Always Show Nameplates and Friendly Player Nameplates (Options, Nameplates) to see everyone around you. Without Always Show Nameplates, the game shows plates only in combat, so out of combat only your target has one.
 - **Thanks**: on by default with `/thank`, an emote of your choice at a player when their buff lands on you, after a short delay, once for each buff a player gives you. In a party or a raid it is off until you check Thank in a Party or Thank in a Raid, and it is skipped while you are away or stealthed.
 
-- **Druid**: Mark of the Wild, and Thorns to you and your group's tanks. Neither goes to another druid, who casts their own.
+- **Druid**: Mark of the Wild, and Thorns to you and your group's tanks; neither to another druid, who casts their own.
 - **Mage**: Arcane Intellect.
-- **Priest**: Fortitude, Divine Spirit and Shadow Protection.
+- **Priest**: Fortitude, Divine Spirit, Shadow Protection.
 - **Paladin**: one of Blessing of Kings, Might or Wisdom for each player, by class, and Wisdom for your group's healer.
   - A blessing of yours they already wear stays.
   - Primary Blessing on the options page picks the one to give first.
-- Each buff goes to anyone missing it. The options page has a switch for each buff your class casts, all on; a paladin's blessings share one.
+- Each goes to anyone missing it. The options page has a switch for each buff your class casts, all on; a paladin's blessings share one.
 
 ## Bugs, Suggestions?
 

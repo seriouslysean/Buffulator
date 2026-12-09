@@ -1,15 +1,15 @@
 # Data
 
+Both tables keep `schema`, the saved data's version.
+
 ## Account, `BuffulatorDB`
 
-- `schema`: the saved data's version.
 - `pvpAsked`, `plateSettingsTold`, `macroMade`, `macroFullTold`: what has been said or made once.
 - `characters`: how many characters were numbered for the log.
 - `devLog`, `watch`: the log.
 
 ## Character, `BuffulatorCharDB`
 
-- `schema`: the saved data's version.
 - The options.
 - `character`: the character's number in the log.
 

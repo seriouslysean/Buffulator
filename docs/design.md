@@ -29,8 +29,10 @@ Buffulator's own rules and choices, each with the evidence behind it. What the g
 ### Scan cost
 
 - Keep each player's buffs as last read and read them again only on a `UNIT_AURA` for that token, a plate, target or roster change, or the token naming another player, as Blizzard's raid frames read a unit's auras only once marked dirty (`Blizzard_UnitFrame/Shared/CompactUnitFrame.lua`, `CompactUnitFrame_CheckNeedsUpdate`). Reading every player's buffs on every scan took 4.0 ms a scan on average over 67 scans, up to 24.3 ms, with frames of 5 to 8 ms as plates came and went (Steam Deck, 2026-12-08, working builds 35bf2b0 and 594bd1e).
-- Scan only for a change on a player you can buff: a mob's aura or plate starts none, and a mob whose GUID reads has no name read.
-- Read a player's class and group once a scan; draw the line again only when its icon, name, color or place changes.
+- Scan only for a change on a player you can buff: a mob's aura or plate starts none.
+- Read no name for a mob whose GUID reads.
+- Read a player's class and group once a scan.
+- Draw the line again only when it was hidden, or its buff icon, incoming icon, name, color or place changed.
 - Not seen: the scan's time with this in place, and whether `UNIT_AURA` comes for every nameplate token as its player's buffs change.
 
 ### Blessings
@@ -63,7 +65,9 @@ Buffulator's own rules and choices, each with the evidence behind it. What the g
 - Cast with `[@unit]` on you, your target and your group. Cast on anyone else with `/targetexact` and their full name, `/cast [help,nodead]`, then `/targetlasttarget` (or `/cleartarget`).
   - Never on a nameplate token: a `/click` on a secure spell button cast on "player" and nothing on "nameplateN" (24 presses on six strangers; builds 7eca742 and 55a283d). A nameplate token "cannot be targeted by spells" ([warcraft.wiki.gg, UnitToken](https://warcraft.wiki.gg/wiki/UnitToken)).
   - Not seen: `/targetexact First Surname` finding a player whose name has a space; a `/targetexact` miss landing on a friendly player you had targeted; `/cast [@mouseover]` on a stranger.
-- Find the macro by its name and `/click` line; read the list again only after a macro change Buffulator did not make, and check each listed macro before an edit, so a stale list never writes over the player's.
+- Find the macro by its name and `/click` line.
+- Read the macro list again after a macro change Buffulator did not make, before making the macro, and when a listed macro no longer matches.
+- Check each listed macro just before its edit, so a stale list never writes over a macro of the player's.
 - Make the macro once, 10 seconds after login, the first time you know a buff; never again after you delete it. Press Make on the options page to make it again. Full general macros say so in the error area and in chat.
 - Undo a hand edit of the macro as it is saved, with one `macro set` line in the working log per change. Not seen in game.
 - Its icon: the buff the button will cast, or Spell_ChargeNegative (135768, a minus sign) while nobody needs one: it reads as none, no player spell uses it, and a slot with nothing to cast does not look ready. Not seen in game.
