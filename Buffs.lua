@@ -229,6 +229,22 @@ local function Wearing(unit, key)
 	return entry.readable and entry.has or nil, entry.tank
 end
 
+-- A token's buffs are read again at its next scan; its tables are kept for that read. True if it held a player's.
+local function Forget(unit)
+	local entry = wearingOf[unit]
+	local held = entry ~= nil and entry.key ~= nil
+	if entry then
+		entry.key = nil
+	end
+	return held
+end
+
+local function ForgetAll()
+	for unit in pairs(wearingOf) do
+		Forget(unit)
+	end
+end
+
 -- The soonest a worn buff of you or your group enters its window: nothing else changes then, so a refresh is
 -- asked for at that time (one timer, the earliest).
 local windowTimer, windowAt
@@ -885,7 +901,7 @@ local function Listen(inFight)
 	end
 	listening = want
 	-- Auras changed unheard while the events were off.
-	wipe(wearingOf)
+	ForgetAll()
 	for _, event in ipairs(SCAN_EVENTS) do
 		if want then
 			frame:RegisterEvent(event)
@@ -913,9 +929,7 @@ local function Changed(unit)
 	if not (Readable(unit) and Scanned(unit)) then
 		return
 	end
-	local was = wearingOf[unit]
-	wearingOf[unit] = nil
-	if was or MaybeFriend(unit) or (current and current.unit == unit) then
+	if Forget(unit) or MaybeFriend(unit) or (current and current.unit == unit) then
 		ns.RequestRefresh()
 	end
 end
@@ -931,12 +945,12 @@ function ns.InitBuffs()
 		Changed("mouseover")
 	end
 	handlers.PLAYER_TARGET_CHANGED = function()
-		wearingOf.target = nil
+		Forget("target")
 		ns.RequestRefresh()
 	end
 	-- Party and raid tokens move to other players.
 	handlers.GROUP_ROSTER_UPDATE = function()
-		wipe(wearingOf)
+		ForgetAll()
 		ns.RequestRefresh()
 	end
 	-- A plate coming or going can change who is next; plates stay heard in a fight, when nothing is read.
