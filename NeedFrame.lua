@@ -71,24 +71,27 @@ function ns.ShowNeed(need)
 		frame:Hide()
 		return
 	end
-	local incoming = need.buffedWith and GetTime() - need.buffedAt < INCOMING_SECONDS and need.buffedWith or nil
+	local incoming = need.buffedWith and GetTime() - need.buffedAt < INCOMING_SECONDS
+		and C_Spell.GetSpellTexture(need.buffedWith) or nil
+	-- The icon itself, not only the spell, since a texture may arrive after the spell's first read.
+	local icon = C_Spell.GetSpellTexture(need.spellID)
 	local color = GetCVarBool(CLASS_COLOR_CVAR) and need.class and RAID_CLASS_COLORS[need.class] or nil
 	-- Below whatever Blizzard shows under the portrait, read again each time, since a pet or form comes and goes.
 	local under = CONTAINER and CONTAINER:IsShown() and CONTAINER:GetHeight() > EMPTY_HEIGHT or false
-	if frame:IsShown() and shown.spellID == need.spellID and shown.name == need.name and shown.incoming == incoming
+	if frame:IsShown() and shown.icon == icon and shown.name == need.name and shown.incoming == incoming
 		and shown.color == color and shown.under == under then
 		return
 	end
-	shown.spellID, shown.name, shown.incoming, shown.color, shown.under = need.spellID, need.name, incoming, color, under
+	shown.icon, shown.name, shown.incoming, shown.color, shown.under = icon, need.name, incoming, color, under
 	frame.incoming:SetShown(incoming ~= nil)
-	frame.incoming:SetTexture(incoming and C_Spell.GetSpellTexture(incoming) or nil)
+	frame.incoming:SetTexture(incoming)
 	frame.icon:ClearAllPoints()
 	if incoming then
 		frame.icon:SetPoint("LEFT", frame.incoming, "RIGHT", GAP, 0)
 	else
 		frame.icon:SetPoint("LEFT")
 	end
-	frame.icon:SetTexture(C_Spell.GetSpellTexture(need.spellID))
+	frame.icon:SetTexture(icon)
 	frame.name:SetText(color and color:WrapTextInColorCode(need.name) or need.name)
 	frame:ClearAllPoints()
 	if under then
