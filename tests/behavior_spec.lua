@@ -151,6 +151,7 @@ C_Timer = {
 	end,
 }
 TOOLTIP_UPDATE_TIME = 0.2 -- Blizzard_SharedXML/SharedConstants.lua
+C_PlayerInfo = { GUIDIsPlayer = function(guid) return guid:sub(1, 7) == "Player-" end }
 C_ChatInfo = { PerformEmote = function(emote, name)
 	table.insert(world.emotes, emote .. " " .. tostring(name))
 	return not world.emoteRefusedButSent

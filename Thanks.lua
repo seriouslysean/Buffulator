@@ -8,7 +8,6 @@ local _, ns = ...
 local MIN_DURATION = 60
 -- In a stream of buffs each one restarts the wait, but a thanks never waits longer than this.
 local MAX_WAIT = 10
-local PLAYER_GUID_PREFIX = "Player-"
 
 -- The emotes offered, the default first, then in the order of the game's chat menu (docs/design.md, "Emotes"), each with the
 -- number of its game strings (EMOTEnn_CMD1 is its slash command in the player's language). aimedOnly: its line at
@@ -75,8 +74,7 @@ end
 -- for the working log only: PerformEmote also returns false for an emote that went out (docs/design.md, "Thanks").
 local function Emote(name, token)
 	lastEmote = token
-	local perform = C_ChatInfo.PerformEmote or DoEmote
-	return perform(token, name) ~= false
+	return C_ChatInfo.PerformEmote(token, name) ~= false
 end
 
 local function Delay()
@@ -125,11 +123,12 @@ local function Landed(aura)
 	if not ns.toolkit.Readable(aura.duration) or aura.duration < MIN_DURATION then
 		return Skip(aura, "short")
 	end
-	local guid = C_UnitAuras.GetAuraCasterGUID("player", aura.auraInstanceID)
+	local guid = ns.toolkit.Readable(aura.auraInstanceID) and C_UnitAuras.GetAuraCasterGUID("player", aura.auraInstanceID)
+		or nil
 	if not ns.toolkit.Readable(guid) then
 		return Skip(aura, "caster_hidden")
 	end
-	if guid == UnitGUID("player") or guid:sub(1, #PLAYER_GUID_PREFIX) ~= PLAYER_GUID_PREFIX then
+	if guid == UnitGUID("player") or not C_PlayerInfo.GUIDIsPlayer(guid) then
 		return Skip(aura, "not_player")
 	end
 	local name = UnitNameFromGUID(guid)
