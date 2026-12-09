@@ -180,7 +180,7 @@ function ns.InitThanks()
 		end,
 		-- Dying takes every buff off: the players who buff you again are thanked again.
 		PLAYER_DEAD = function()
-			thankedUntil = {}
+			wipe(thankedUntil)
 		end,
 	}, { unit = { UNIT_AURA = "player" } })
 end

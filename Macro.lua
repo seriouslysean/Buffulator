@@ -12,7 +12,7 @@ ns.BUTTON_NAME = addonName .. "BuffNext"
 ns.BINDING = "CLICK " .. ns.BUTTON_NAME .. ":LeftButton"
 _G["BINDING_NAME_" .. ns.BINDING] = L["Buff Next"]
 -- The macro's one line at rest. It clicks a plain button of ours, whose code writes the cast below it; the game runs
--- the rest of a macro edited while it runs in its new text (warcraft.wiki.gg, API EditMacro).
+-- the rest of a macro edited while it runs in its new text (kit decision 0094).
 local REST_BODY = "/click " .. addonName .. "Macro"
 local EMPTY_ICON = 134400 -- the question mark the game gives a macro with no spell
 -- A general macro, so one serves every character.

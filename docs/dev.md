@@ -32,7 +32,7 @@ Each also works as `/boltgrip buffulator <command>`.
 ## Working build
 
 - Code between `--@debug@` and `--@end-debug@` runs in a checkout and in every beta and release, which are tester builds (toolkit `docs/rules.md`, "Tester build").
-- A tester build's log keeps only the lines `Troubleshooting.lua` lists, and writes labels in place of names: options, Blizzard's nameplate settings, why a press did nothing, how its cast ended, counts from a scan that found nobody (at most one a minute), and why the macro was not made.
+- A tester build's log keeps only the lines `Core.lua` lists (`testerKeep`), and writes labels in place of names: options, Blizzard's nameplate settings, why a press did nothing, how its cast ended, counts from a scan that found nobody (at most one a minute), and why the macro was not made.
 
 ## Seeding
 

@@ -7,7 +7,7 @@ Voiced lines show Buffulator at work. Each opens "Boltgrip's Buffulator", then a
 Every line lives in `Voice.lua`.
 
 - "Boltgrip's Buffulator buzzes. Caution! Buffing Kindly will flag you for PvP! Disable the "Buff PvP-Flagged Players" setting to skip flagged players!": once ever, the first time the next player to buff would flag you.
-- "Boltgrip's Buffulator beeps twice. Scanning range limited to your group and target! Please enable the "Always Show Nameplates" and "Friendly Player Nameplates" settings!": once ever, out of combat, while those nameplates are off.
+- "Boltgrip's Buffulator beeps twice. Scanning range limited to your group, target and mouseover! Please enable the "Always Show Nameplates" and "Friendly Player Nameplates" settings!": once ever, out of combat, while those nameplates are off.
 
 ## Plain lines
 

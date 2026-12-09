@@ -50,6 +50,11 @@ local function ThanksRows()
 end
 
 -- A paladin's blessings are one to a player, so they share one switch, with the one given first below it.
+-- An option that changes who is offered a buff; ns.RequestRefresh is looked up when it runs, as Buffs.lua sets it.
+local function Refresh()
+	ns.RequestRefresh()
+end
+
 local function BlessingRows(rows)
 	local values = { { value = "class", label = L["Best for Class"],
 		description = L["Gives each player the blessing that suits their class."] } }
@@ -61,12 +66,12 @@ local function BlessingRows(rows)
 		end
 	end
 	rows[#rows + 1] = { kind = "checkbox", key = "buffBLESSINGS", label = L["Blessings"], default = true,
-		tooltip = L["Offers one of your blessings to each player."], onChange = function() ns.RequestRefresh() end }
+		tooltip = L["Offers one of your blessings to each player."], onChange = Refresh }
 	rows[#rows + 1] = { kind = "choice", key = "primaryBlessing", label = L["Primary Blessing"],
 		default = DEFAULTS.primaryBlessing, values = values, under = "buffBLESSINGS",
 		tooltip = L["Choose the blessing to give first."],
 		note = L["Players it does not suit get the next best for their class."],
-		onChange = function() ns.RequestRefresh() end }
+		onChange = Refresh }
 end
 
 -- One checkbox per buff your class casts, all on: each buff goes to anyone missing it, Thorns to you and your
@@ -83,14 +88,14 @@ local function BuffRows()
 		if name then
 			rows[#rows + 1] = { kind = "checkbox", key = "buff" .. buff.key, label = name, default = true,
 				tooltip = buff.who == "tanks" and L["Offers this buff to you and your group's tanks."]
-					or L["Offers this buff to players who need it."], onChange = function() ns.RequestRefresh() end }
+					or L["Offers this buff to players who need it."], onChange = Refresh }
 			if buff.castersFirst then
 				-- The stat, not the buff's name: a child repeats its parent's noun, in five words at most.
 				local stat = buff.key == "ARCANE_INTELLECT" and SPELL_STAT4_NAME or SPELL_STAT5_NAME
 				rows[#rows + 1] = { kind = "checkbox", key = "buffNoMana", label = L["%s for Warriors and Rogues"]:format(stat),
 					default = DEFAULTS.buffNoMana, under = "buff" .. buff.key,
 					tooltip = L["Offers this buff to warriors and rogues, after players with mana."],
-					onChange = function() ns.RequestRefresh() end }
+					onChange = Refresh }
 			end
 		end
 	end
@@ -101,7 +106,7 @@ end
 local function BuffSectionRows()
 	local rows = {
 		{ kind = "checkbox", key = "showNeed", label = L["Show Who Needs a Buff"], default = DEFAULTS.showNeed,
-			tooltip = L["Shows the next player to buff under your portrait."], onChange = function() ns.RequestRefresh() end },
+			tooltip = L["Shows the next player to buff under your portrait."], onChange = Refresh },
 		{ kind = "checkbox", key = "buffFlagged", label = L["Buff PvP-Flagged Players"], default = DEFAULTS.buffFlagged,
 			tooltip = L["Buffs players outside your group whose PvP is on, which turns yours on too."],
 			onChange = function() ns.FlaggedChanged() end },
@@ -134,7 +139,7 @@ local function Logged(rows)
 	return rows
 end
 
--- Called at login.
+-- Called once the saved data has loaded.
 function ns.InitSettings()
 	local toolkit = ns.toolkit
 	local module = toolkit:RegisterModule(addonName)

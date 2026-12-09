@@ -88,7 +88,7 @@ local function LearnRanks()
 		local ranks = {}
 		for _, spellID in ipairs(buff.ranks) do
 			if C_SpellBook.IsSpellKnown(spellID, PLAYER_BANK) then
-				ranks[#ranks + 1] = { spellID = spellID, learned = C_Spell.GetSpellLevelLearned(spellID) or 0 }
+				ranks[#ranks + 1] = { spellID = spellID, learned = C_Spell.GetSpellLevelLearned(spellID) }
 				-- The rank text the macro names may not be loaded yet; the scan runs again once it is, as
 				-- Blizzard's spellbook does (Blizzard_UIPanels_Game/Vanilla/SpellBookFrame.lua).
 				Spell:CreateFromSpellID(spellID):ContinueOnSpellLoad(ns.RequestRefresh)
@@ -150,19 +150,21 @@ local pool = {}
 -- How many of our buffs in the last scan had their time left hidden, for the working log: if the client hides
 -- it, no top-up is ever offered (counted as plenty left), and the log is how that shows.
 local timeHidden = 0
+--@debug@
 -- Each camp benefit is "mutually exclusive with" one of our buffs (spell text, client 1.60.1.71139), so a cast would
--- wipe it. Whether a player's camp benefits read by spell ID is unmeasured (docs/design.md, "Blessings"); until it is,
--- the working log says once per spell ID that one was read, and decides nothing.
+-- wipe it. Whether a player's camp benefits read by spell ID is unmeasured (docs/design.md, "Blessings"): the working
+-- log says once per spell ID that one was read, and decides nothing.
 local CAMP = {
 	[1229741] = "Camp Benefits", [1230098] = "Fish Bowl", [1230164] = "Lodestone", [1230587] = "Mana Well",
 	[1229513] = "Incense Candle", [1230124] = "First Aid Kit", [1229718] = "Faction Banner",
-	[1230653] = "Enchanted Lute", [1230172] = "Sharpening Wheel", [1229519] = "Camp Chair",
+	[1230653] = "Enchanted Lute",
 }
+local campRead = {}
+--@end-debug@
 -- A group member wearing a tank's form or stance is a tank to Thorns: the only sign another player gives without an
 -- inspect, which the server drops when flooded (Blizzard_InspectUI/Camelot/Blizzard_InspectUI.lua). The spells taught to
 -- players under these names (SpellName and SkillLineAbility, build 1.60.1.71139).
 local TANK_AURAS = { [71] = true, [5487] = true, [9634] = true, [25780] = true, [407627] = true }
-local campRead = {}
 local function ReadBuffs(unit, has)
 	for buff, worn in pairs(has) do
 		pool[#pool + 1] = worn
@@ -178,10 +180,12 @@ local function ReadBuffs(unit, has)
 			return false, 0, false
 		end
 		tank = tank or TANK_AURAS[aura.spellId] == true
+		--@debug@
 		if CAMP[aura.spellId] and not campRead[aura.spellId] then
 			campRead[aura.spellId] = true
 			ns.toolkit:Trace(ns.module, "camp benefit read", "spell", aura.spellId, "camp", CAMP[aura.spellId], "unit", unit)
 		end
+		--@end-debug@
 		local buff = coveredBy[aura.spellId]
 		if buff then
 			local worn = has[buff]
@@ -358,7 +362,7 @@ local function BlessingFor(them, level, wearing)
 		for _, entry in ipairs(known) do
 			local buff = entry.buff
 			if buff.key == key and not wearing[buff] and Allowed(buff, them) and RankFor(entry.ranks, level) then
-				-- Your primary comes first for a class it suits; "class" is no blessing's key, so the table stands.
+				-- Your primary comes first where the class's order has it; the "class" choice is no blessing's key.
 				if key == primary then
 					return buff
 				end
@@ -958,9 +962,9 @@ end
 
 function ns.InitBuffs()
 	ns.InitNeedFrame()
-	local handlers = {}
+	local handlers, later = {}, {}
 	for _, event in ipairs(SCAN_EVENTS) do
-		handlers[event] = ns.RequestRefresh
+		handlers[event], later[event] = ns.RequestRefresh, true
 	end
 	handlers.UNIT_AURA = Changed
 	handlers.UPDATE_MOUSEOVER_UNIT = function()
@@ -1004,10 +1008,6 @@ function ns.InitBuffs()
 	-- Only the macro is checked, not the scan.
 	handlers.UPDATE_MACROS = function()
 		ns.MacrosChanged(current)
-	end
-	local later = {}
-	for _, event in ipairs(SCAN_EVENTS) do
-		later[event] = true
 	end
 	handlers.UNIT_SPELLCAST_SENT = CastSent
 	handlers.UNIT_SPELLCAST_SUCCEEDED = CastEnded(false)
