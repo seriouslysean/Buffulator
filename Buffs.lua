@@ -556,8 +556,8 @@ function ns.NextNeed()
 			failures[key] = nil
 		end
 	end
-	-- A buff someone has none of comes before a top-up, across players too; a player whose cast failed comes last.
-	-- You come first for a buff you have none of; your own top-up waits with the others.
+	-- A buff someone has none of comes before an upgrade or a top-up, across players too; a player whose cast failed
+	-- comes last. You come first for a buff you have none of; your own upgrade or top-up waits with the others.
 	-- Those who can wait come after the others of your group, or of the strangers, never after both.
 	local mine, first, groupWaits, strangerWaits, buffered, topUp, retry, retryAt
 	arming = true
@@ -623,7 +623,7 @@ function ns.NextNeed()
 				end
 				if unit == "player" and need.why == "missing" then
 					mine = need
-				elseif need.why == "expiring" then
+				elseif need.why ~= "missing" then
 					topUp = topUp or need
 				elseif not CanWait(need) then
 					first = first or (not InGroup(unit) and groupWaits) or need

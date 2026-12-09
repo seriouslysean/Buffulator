@@ -1436,6 +1436,14 @@ describe("Rebuff", function()
 		assert.are.equal(PASSER, macro())
 	end)
 
+	-- A weaker rank, yours or a group member's, came before a stranger who had nothing.
+	it("offers a stranger with no buff before your own or a member's weaker rank", function()
+		world.units.player.auras = { wearing(HOUR, MARK), 1075 }
+		party(wearing(HOUR, MARK))
+		stranger(nil)
+		assert.are.equal(PASSER, macro())
+	end)
+
 	-- Ahead of the plates, the player under the cursor took the line, and the name changed as the cursor crossed a crowd.
 	it("offers a player on a nameplate before one only under the cursor", function()
 		stranger(nil)
