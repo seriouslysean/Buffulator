@@ -37,12 +37,16 @@ local leftover = false
 -- Ours are the general macros of this name holding our line; the player's own macro of this name is never edited.
 -- The list is read again only after a change we did not make: our own edit keeps the name, so no index moves.
 local ours, listed, writing = {}, false, false
+local function IsOurs(index)
+	local name, _, body = GetMacroInfo(index)
+	return name == MACRO_NAME and body ~= nil and body:find(REST_BODY, 1, true) ~= nil
+end
+
 local function Ours()
 	if not listed then
 		wipe(ours)
 		for index = 1, (GetNumMacros()) do
-			local name, _, body = GetMacroInfo(index)
-			if name == MACRO_NAME and body and body:find(REST_BODY, 1, true) then
+			if IsOurs(index) then
 				ours[#ours + 1] = index
 			end
 		end
@@ -54,15 +58,25 @@ end
 -- Writes body into our macros where it is not there already. EditMacro fires UPDATE_MACROS inside the call, whose handler
 -- comes back to UpdateMacro; held is set first, so that call matches and stops.
 local function Write(body, icon, force)
+	local was = writing
 	writing = true
-	for _, index in ipairs(Ours()) do
-		if force or GetMacroBody(index) ~= held[index] then
-			held[index] = body
-			EditMacro(index, MACRO_NAME, icon, body)
-			held[index] = GetMacroBody(index)
+	-- Each index is checked before its edit, so a list gone stale never writes over a macro of the player's; a stale
+	-- list is read again once and the write repeated.
+	for _ = 1, 2 do
+		for _, index in ipairs(Ours()) do
+			if not IsOurs(index) then
+				listed = false
+			elseif force or GetMacroBody(index) ~= held[index] then
+				held[index] = body
+				EditMacro(index, MACRO_NAME, icon, body)
+				held[index] = GetMacroBody(index)
+			end
+		end
+		if listed then
+			break
 		end
 	end
-	writing = false
+	writing = was
 end
 
 -- Sets the button's text, and the macro's icon to the spell it casts; nothing in combat, when the game refuses.
@@ -142,6 +156,8 @@ end
 
 -- Made once for you, for any character that has a buff to give; a macro you delete is never made again here.
 function ns.AutoMakeMacro()
+	-- Read afresh: a list taken before the game had read its macros would be empty.
+	listed = false
 	if InCombatLockdown() or ns.account.macroMade or #Ours() > 0 or not ns.IdleIcon() then
 		return
 	end

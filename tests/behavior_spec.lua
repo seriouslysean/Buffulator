@@ -463,6 +463,18 @@ describe("Buff Next macro", function()
 		assert.is_truthy(world.macros[2].body:find("Lowbie", 1, true))
 	end)
 
+	-- A list kept from before the macros moved, with no report of the move, wrote the cast over the player's macro.
+	it("never writes over the player's macro when ours moved unreported", function()
+		world.units.nameplate1 = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }
+		world.macros[2], world.macros[1] = world.macros[1], { name = "Aaa", body = "/dance" }
+		client.Fire("UPDATE_MACROS")
+		macro()
+		world.macros[1], world.macros[2] = world.macros[2], { name = "Zzz", body = "/wave" }
+		run()
+		assert.are.equal("/wave", world.macros[2].body)
+		assert.is_truthy(world.macros[1].body:find("Lowbie", 1, true))
+	end)
+
 	-- A press as a fight ended, before the refresh, put the fixed line back inside its own edit, and cast nothing.
 	it("keeps the cast for a press that comes before the refresh after a fight", function()
 		world.units.nameplate1 = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }
@@ -718,7 +730,9 @@ end)
 describe("A tester build", function()
 	local metadata = C_AddOns.GetAddOnMetadata
 	-- The release build drops the working log's debug block; there it must be gone.
-	local working = io.open("Troubleshooting.lua"):read("*a"):find("--@debug@", 1, true) ~= nil
+	local file = io.open("Troubleshooting.lua")
+	local working = file:read("*a"):find("--@debug@", 1, true) ~= nil
+	file:close()
 	before_each(function()
 		reset()
 		C_AddOns.GetAddOnMetadata = function(addon, field)
