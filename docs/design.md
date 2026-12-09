@@ -11,7 +11,7 @@ Buffulator's own rules and choices, each with the evidence behind it. What the g
 - Offer each buff to anyone missing it whom it can land on: a rank lands on a player at most 10 levels below the level it is learned at ([warcraft.wiki.gg, World buff](https://warcraft.wiki.gg/wiki/World_buff)). Mark of the Wild's ranks are learned at 1, 10, 20, 30, 40, 50, 60 (build 71139), so a level 29 druid's rank 3 needs a target of level 10 or more (seen).
 - Read each rank's learned level with `C_Spell.GetSpellLevelLearned`; ship only the rank spell IDs (`Data/Seed.lua`, [dev.md](dev.md), "Seeding").
 - Skip a player wearing the group buff that covers the single one (Gift of the Wild, Arcane Brilliance, the Prayers, the Greater Blessings).
-- Order: you for a buff you have none of, then someone who just buffed you, then your group, your target, then players around you. After those, a missing buff comes before a weaker rank or one about to run out, yours included.
+- Order: someone who just buffed you, then you for a buff you have none of, then your group, your target, then players around you. After those, a missing buff comes before a weaker rank or one about to run out, yours included.
 - When your target is passed over, the working log says why once per target and reason (`target passed over ... reason=`): `out_of_range` is too far, `no_range_answer` is the game giving no range answer, `secret_identity` is a player whose GUID and name are both hidden, `level_unknown` is a level the game has not given yet, `not_allowed` is a buff they lack that an option or rule keeps from them (Thorns for a stranger, either druid buff for a druid), and `has_buffs` is every buff they may have from you worn. Target a player who is not offered to ask.
 - A press whose cast fails or casts nothing sends that player behind everyone who can take a buff; when only they are left, they come back after 5, 10, 20, then 60 seconds. The working log shows `held back ... reason=failed` or `reason=no_cast`.
   - Not seen: whether 1.5 seconds is long enough for a cast to report back, and whether `UNIT_SPELLCAST_SENT`'s target name matches the name the macro used, with or without the realm.
@@ -24,6 +24,9 @@ Buffulator's own rules and choices, each with the evidence behind it. What the g
 ### Players outside your group
 
 - See them through friendly nameplates, your target and your mouseover; the frame says once when Friendly Player Nameplates are off. Not seen: how far away a nameplate shows their buffs.
+- Offer a player who buffed you in the last 2 minutes by name even with no unit to read, as when they stand behind you with no nameplate (Steam Deck, 2026-12-09, 0d47a9a): their GUID gives class, name, realm and level (`GetPlayerInfoByGUID`, `PlayerScriptDocumentation.lua`); with no level, the level their own buff is learned at.
+  - Their buffs, range and PvP flag cannot be read: offer the first buff not given them since, and none while flagged players are skipped.
+  - Not seen: the offer by name in game.
 - No event says when a player walks into your spell's range: a stranger has none, and a group member's `UNIT_IN_RANGE_UPDATE` follows `UnitInRange`, not a spell's range (`UnitDocumentation.lua`). While a player is passed over only for range, check their range alone every `TOOLTIP_UPDATE_TIME` (0.2 s) and scan again once one is in reach, as Blizzard checks a quest item's range only while it is shown (`Blizzard_ObjectiveTracker/Blizzard_ObjectiveTrackerShared.lua`). Check nothing with none left, in a fight, or for the mouseover.
 
 ### Scan cost

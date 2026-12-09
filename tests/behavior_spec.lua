@@ -105,6 +105,15 @@ UnitNameFromGUID = function(guid)
 	for _, unit in pairs(world.units) do
 		if unit.guid == guid then return unit.name end
 	end
+	local away = world.offscreen and world.offscreen[guid]
+	return away and away.name
+end
+-- A player the client knows by GUID with no unit to read: off screen, with no nameplate.
+GetPlayerInfoByGUID = function(guid)
+	local away = world.offscreen and world.offscreen[guid]
+	if away then
+		return away.class, away.class, "Human", "Human", 2, away.name, "", away.level
+	end
 end
 C_Spell = {
 	GetSpellLevelLearned = function(id) return LEARNED[id] or 0 end,
@@ -1354,13 +1363,14 @@ describe("Rebuff", function()
 		end)
 	end
 
-	-- You come first only for a buff you have none of: your own top-up came before a stranger who had nothing.
-	it("offers your own missing buff before anyone else, and your top-up after a stranger with nothing", function()
+	-- Your own top-up came before a stranger who had nothing; someone who buffed you waited behind your own buff.
+	it("offers someone who just buffed you first, then your own missing buff, and your top-up after a stranger", function()
 		world.units.player.auras = { 1075 }
 		stranger(nil)
-		ns.buffedBy["Player-1-0003"] = { name = "Passer", at = world.now, spellID = 1243 }
-		assert.are.equal(HEAD .. "/cast [@player] Mark of the Wild(Rank 3)", macro())
+		ns.buffedBy["Player-1-0003"] = { name = "Passer", at = world.now, spellID = 1243, gave = {} }
+		assert.are.equal(PASSER, macro())
 		ns.buffedBy["Player-1-0003"] = nil
+		assert.are.equal(HEAD .. "/cast [@player] Mark of the Wild(Rank 3)", macro())
 		world.units.player.auras = { wearing(60), 1075 }
 		client.Fire("UNIT_AURA", "player")
 		assert.are.equal(PASSER, macro())
@@ -1372,6 +1382,33 @@ describe("Rebuff", function()
 		party(wearing(HOUR, MARK))
 		stranger(nil)
 		assert.are.equal(PASSER, macro())
+	end)
+
+	-- A mage who buffed you from behind was never offered: no nameplate, so no unit to read (Steam Deck, 0d47a9a).
+	describe("someone who buffed you from off screen", function()
+		local AGON = HEAD .. "/targetexact Agon\n/cast [help,nodead] Mark of the Wild(Rank 3)\n/cleartarget"
+		before_each(function()
+			world.offscreen = { ["Player-1-0007"] = { class = "MAGE", name = "Agon", level = 38 } }
+			aura(1, 1461, "Player-1-0007")
+		end)
+
+		it("is offered by name", function()
+			assert.are.equal(AGON, macro())
+		end)
+
+		it("is not offered the same buff again once it landed", function()
+			macro()
+			local button = _G.BuffulatorBuffNext
+			button.scripts.OnClick(button, "LeftButton", false)
+			client.Fire("UNIT_SPELLCAST_SENT", "player", "Agon", "Cast-1", MARK_3)
+			client.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-1", MARK_3)
+			assert.are.equal("none", macro())
+		end)
+
+		it("is not offered while you skip PvP-flagged players, since their flag cannot be read", function()
+			ns.db.buffFlagged = false
+			assert.are.equal("none", macro())
+		end)
 	end)
 
 	-- Ahead of the plates, the player under the cursor took the line, and the name changed as the cursor crossed a crowd.

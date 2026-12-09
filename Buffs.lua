@@ -584,6 +584,43 @@ local function WatchRange()
 	end
 end
 
+-- A player who just buffed you but has no unit to read: off screen, with no nameplate. Their GUID still gives class,
+-- name, realm and level (GetPlayerInfoByGUID, PlayerScriptDocumentation.lua); without a level, the level their own
+-- buff is learned at is the least they can be. Their buffs and range cannot be read, so the first buff of yours not
+-- given them since is offered by name, and a cast that fails holds them back as any other.
+local NOTHING_WORN = {}
+local function OffScreenNeed(guid, buffer)
+	if ns.db.buffFlagged == false then
+		return nil
+	end
+	local _, class, _, _, _, name, realm, level = GetPlayerInfoByGUID(guid)
+	if not (Readable(class) and Readable(name)) then
+		return nil
+	end
+	if not (Readable(level) and level > 0) then
+		level = buffer.spellID and C_Spell.GetSpellLevelLearned(buffer.spellID) or 0
+	end
+	if Readable(realm) and realm ~= "" then
+		name = name .. "-" .. realm
+	end
+	if level < 1 or Failure(guid, name) then
+		return nil
+	end
+	learned.unit, learned.class, learned.grouped, learned.tank = nil, class, false, false
+	local blessing = BlessingFor(learned, level, NOTHING_WORN)
+	for _, entry in ipairs(known) do
+		local buff = entry.buff
+		local spellID = not buffer.gave[buff] and (not buff.blessing or buff == blessing) and Allowed(buff, learned)
+			and RankFor(entry.ranks, level)
+		if spellID then
+			return { guid = guid, key = guid, name = name, scanName = name, buff = buff, spellID = spellID, why = "missing",
+				class = class, grouped = false, direct = false, buffedYou = true, buffedWith = buffer.spellID,
+				buffedAt = buffer.at }
+		end
+	end
+	return nil
+end
+
 function ns.NextNeed()
 	local now = GetTime()
 	for guid, entry in pairs(ns.buffedBy) do
@@ -606,8 +643,8 @@ function ns.NextNeed()
 			failures[key] = nil
 		end
 	end
-	-- A buff someone has none of comes before an upgrade or a top-up, across players too; a player whose cast failed
-	-- comes last. You come first for a buff you have none of; your own upgrade or top-up waits with the others.
+	-- Someone who just buffed you comes first, then you for a buff you have none of. A buff someone has none of comes
+	-- before an upgrade or a top-up, across players too, yours included; a player whose cast failed comes last.
 	-- Those who can wait come after the others of your group, or of the strangers, never after both.
 	local mine, first, groupWaits, strangerWaits, buffered, topUp, retry, retryAt
 	arming = true
@@ -683,7 +720,7 @@ function ns.NextNeed()
 				else
 					strangerWaits = strangerWaits or need
 				end
-				if mine or buffered or (first and not lookForBuffer) then
+				if buffered or ((mine or first) and not lookForBuffer) then
 					if ns.TESTER or not counts then
 						break
 					end
@@ -692,7 +729,17 @@ function ns.NextNeed()
 			end
 		end
 	end
-	local answer = mine or buffered or first or groupWaits or strangerWaits or topUp or retry
+	if not buffered then
+		for guid, buffer in pairs(ns.buffedBy) do
+			if not seen[guid] then
+				buffered = OffScreenNeed(guid, buffer)
+				if buffered then
+					break
+				end
+			end
+		end
+	end
+	local answer = buffered or mine or first or groupWaits or strangerWaits or topUp or retry
 	if counts and not (ns.TESTER and answer) then
 		TraceScan(counts)
 	end
@@ -859,7 +906,7 @@ local function OnPress(_, _, down)
 	-- A press during the global cooldown casts nothing through no fault of the player, so it holds no one back.
 	local cooldown = C_Spell.GetSpellCooldown(current.spellID)
 	local press = { key = current.key, guid = current.guid, scanName = current.scanName, name = current.name,
-		spellID = current.spellID, waiting = cooldown and cooldown.isActive }
+		spellID = current.spellID, buff = current.buff, waiting = cooldown and cooldown.isActive }
 	presses[#presses + 1] = press
 	C_Timer.After(CAST_WAIT, function()
 		-- A sent cast is settled by its own result, however long it takes.
@@ -908,6 +955,11 @@ local function CastEnded(failed)
 					Settle(press)
 					for _, key in PressKeys(press) do
 						failures[key] = nil
+					end
+					-- A buffer off screen cannot be read, so what they were given is kept until their window ends.
+					local buffer = press.guid and ns.buffedBy[press.guid]
+					if buffer then
+						buffer.gave[press.buff] = true
 					end
 					lastCastAt = GetTime()
 					-- The run's wider window opens now, and closes RUN_SECONDS later with nothing else changing.
