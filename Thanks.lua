@@ -173,21 +173,23 @@ end
 local wornAtFight
 local hiddenInFight = 0
 
+-- The buffs on you now, by aura instance, and their spell IDs for the log; nil while they read hidden.
 local function WornNow()
-	local ids = {}
+	local ids, spells = {}, {}
 	for index = 1, ns.MAX_BUFFS do
 		local aura = C_UnitAuras.GetBuffDataByIndex("player", index)
 		if aura == nil then
-			return ids
+			break
 		end
-		if not ns.toolkit.Readable(aura) or Hidden(aura.auraInstanceID) then
-			return nil
+		if not ns.toolkit.Readable(aura) or Hidden(aura.auraInstanceID) or Hidden(aura.spellId) then
+			return nil, "hidden"
 		end
 		if aura.auraInstanceID ~= nil then
 			ids[aura.auraInstanceID] = true
 		end
+		spells[#spells + 1] = aura.spellId
 	end
-	return ids
+	return ids, table.concat(spells, ",")
 end
 
 -- After a fight, once the client shows buffs again: each buff that landed in it goes through Landed as if it had just. One
@@ -221,18 +223,29 @@ function ns.InitThanks()
 				return CatchUp()
 			end
 			CatchUp()
-			-- A full update is the client listing every aura again (login, zoning), not a buff landing.
-			if info.isFullUpdate or not info.addedAuras then
+			-- A full update is the client listing every aura again (login, zoning), not a buff landing. The log lists your
+			-- buffs then, so a buff that came in one shows.
+			if info.isFullUpdate then
+				return ns.toolkit:Trace(ns.module, "aura full update", "buffs", (select(2, WornNow())))
+			end
+			if not info.addedAuras then
 				return
 			end
 			for _, aura in ipairs(info.addedAuras) do
 				Landed(aura)
 			end
 		end,
+		-- The log lists your buffs as each fight starts and ends, so a buff that landed in one shows.
 		PLAYER_REGEN_DISABLED = function()
-			wornAtFight, hiddenInFight = WornNow(), 0
+			local spells
+			wornAtFight, spells = WornNow()
+			hiddenInFight = 0
+			ns.toolkit:Trace(ns.module, "fight start", "buffs", spells)
 		end,
-		PLAYER_REGEN_ENABLED = CatchUp,
+		PLAYER_REGEN_ENABLED = function()
+			ns.toolkit:Trace(ns.module, "fight end", "buffs", (select(2, WornNow())))
+			CatchUp()
+		end,
 		-- Dying takes every buff off: the players who buff you again are thanked again.
 		PLAYER_DEAD = function()
 			wipe(thankedUntil)

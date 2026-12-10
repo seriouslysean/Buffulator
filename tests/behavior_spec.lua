@@ -1726,6 +1726,20 @@ describe("Thanks", function()
 			assert.are.same({ "THANK Kindly" }, world.emotes)
 		end)
 
+		it("lists your buffs in the log as the fight starts and ends", function()
+			local trace, isLogging, said = ns.toolkit.Trace, ns.toolkit.IsLogging, {}
+			ns.toolkit.IsLogging = function() return true end
+			ns.toolkit.Trace = function(_, _, event, ...)
+				if event == "fight start" or event == "fight end" then said[#said + 1] = ns.toolkit.LogLine(event, ...) end
+			end
+			world.aurasHidden = false
+			client.Fire("PLAYER_REGEN_DISABLED")
+			table.insert(world.units.player.auras, blessing)
+			client.Fire("PLAYER_REGEN_ENABLED")
+			ns.toolkit.Trace, ns.toolkit.IsLogging = trace, isLogging
+			assert.are.same({ "fight start buffs=" .. MARK_3 .. ",1075", "fight end buffs=" .. MARK_3 .. ",1075,1243" }, said)
+		end)
+
 		it("thanks no buff worn before the fight", function()
 			table.insert(world.units.player.auras, blessing)
 			fight(function() end)
