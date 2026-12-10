@@ -126,8 +126,9 @@ C_UnitAuras = {
 		local aura = U(unit) and U(unit).auras[index]
 		if aura == nil then return nil end
 		-- A plain spell ID is a buff with no time shown; { id, expires = time, duration = seconds } runs out.
-		if type(aura) ~= "table" then return { spellId = aura } end
-		return { spellId = aura[1], duration = aura.duration, expirationTime = aura.expires, auraInstanceID = aura }
+		if type(aura) ~= "table" then return { spellId = aura, isHelpful = true } end
+		return { spellId = aura[1], duration = aura.duration, expirationTime = aura.expires, auraInstanceID = aura,
+			isHelpful = true }
 	end,
 	GetAuraCasterGUID = function(_, auraInstanceID)
 		if type(auraInstanceID) == "table" then return auraInstanceID.caster end
@@ -1693,6 +1694,53 @@ describe("Thanks", function()
 		world.stealthed = true
 		later(11)
 		assert.are.same({}, world.emotes)
+	end)
+
+	-- A paladin's blessing landed in a fight on the Steam Deck and was never thanked: the game hides an update's fields then.
+	describe("for a buff that lands in a fight", function()
+		local SECRET, baseSecret = {}, nil
+		local blessing
+		before_each(function()
+			baseSecret = issecretvalue
+			issecretvalue = function(value) return value == SECRET or baseSecret(value) end
+			blessing = { 1243, expires = world.now + 1800, duration = 1800, caster = "Player-1-0005" }
+		end)
+		after_each(function() issecretvalue = baseSecret end)
+
+		local function fight(during)
+			world.combat, world.aurasHidden = true, true
+			client.Fire("PLAYER_REGEN_DISABLED")
+			during()
+			later(11)
+			world.combat, world.aurasHidden = false, false
+			client.Fire("PLAYER_REGEN_ENABLED")
+			later(11)
+		end
+
+		it("thanks them once the fight ends", function()
+			fight(function()
+				table.insert(world.units.player.auras, blessing)
+				client.Fire("UNIT_AURA", "player", { isFullUpdate = SECRET, addedAuras = SECRET })
+				assert.are.same({}, world.emotes)
+			end)
+			assert.are.same({ "THANK Kindly" }, world.emotes)
+		end)
+
+		it("thanks no buff worn before the fight", function()
+			table.insert(world.units.player.auras, blessing)
+			fight(function() end)
+			assert.are.same({}, world.emotes)
+		end)
+
+		it("thanks once a buff read as it landed in the fight", function()
+			fight(function()
+				table.insert(world.units.player.auras, blessing)
+				client.Fire("UNIT_AURA", "player", { addedAuras = { { auraInstanceID = blessing, spellId = 1243,
+					isHelpful = true, duration = 1800 } } })
+			end)
+			later(60)
+			assert.are.same({ "THANK Kindly" }, world.emotes)
+		end)
 	end)
 
 	it("still thanks in combat", function()

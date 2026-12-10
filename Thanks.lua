@@ -161,23 +161,78 @@ local function Landed(aura)
 	waiting.timer = C_Timer.NewTimer(math.max(wait, 0), SendThanks)
 end
 
--- In a fight the client hides an update's fields; a hidden one cannot be read, so nothing is thanked.
+-- In a fight the client hides an update's fields (C_Secrets.ShouldAurasBeSecret), so a buff that lands then cannot be
+-- read as it lands (docs/design.md, "Thanks").
 local function Hidden(value)
 	return value ~= nil and not ns.toolkit.Readable(value)
+end
+
+-- The buffs on you as a fight starts, by aura instance; once it ends, a buff not among them landed in the fight and is
+-- thanked then, as Blizzard's own frames wait for PLAYER_REGEN_ENABLED to do what a fight blocks. Nil while no fight is
+-- waiting, or when they could not be read.
+local wornAtFight
+local hiddenInFight = 0
+
+local function WornNow()
+	local ids = {}
+	for index = 1, ns.MAX_BUFFS do
+		local aura = C_UnitAuras.GetBuffDataByIndex("player", index)
+		if aura == nil then
+			return ids
+		end
+		if not ns.toolkit.Readable(aura) or Hidden(aura.auraInstanceID) then
+			return nil
+		end
+		if aura.auraInstanceID ~= nil then
+			ids[aura.auraInstanceID] = true
+		end
+	end
+	return ids
+end
+
+-- After a fight, once the client shows buffs again: each buff that landed in it goes through Landed as if it had just. One
+-- already read as it landed is not thanked twice: its player counts as thanked, or is already in the waiting thanks.
+local function CatchUp()
+	if not wornAtFight or C_Secrets.ShouldAurasBeSecret() then
+		return
+	end
+	local before = wornAtFight
+	wornAtFight = nil
+	if hiddenInFight > 0 then
+		ns.toolkit:Trace(ns.module, "fight auras hidden", "updates", hiddenInFight)
+	end
+	hiddenInFight = 0
+	for index = 1, ns.MAX_BUFFS do
+		local aura = C_UnitAuras.GetBuffDataByIndex("player", index)
+		if aura == nil or not ns.toolkit.Readable(aura) then
+			return
+		end
+		if ns.toolkit.Readable(aura.auraInstanceID) and not before[aura.auraInstanceID] then
+			Landed(aura)
+		end
+	end
 end
 
 function ns.InitThanks()
 	ns.toolkit:EventFrame(ns.module, {
 		UNIT_AURA = function(_, info)
+			if not info or Hidden(info.isFullUpdate) or Hidden(info.addedAuras) then
+				hiddenInFight = hiddenInFight + 1
+				return CatchUp()
+			end
+			CatchUp()
 			-- A full update is the client listing every aura again (login, zoning), not a buff landing.
-			if not info or Hidden(info.isFullUpdate) or Hidden(info.addedAuras) or info.isFullUpdate
-				or not info.addedAuras then
+			if info.isFullUpdate or not info.addedAuras then
 				return
 			end
 			for _, aura in ipairs(info.addedAuras) do
 				Landed(aura)
 			end
 		end,
+		PLAYER_REGEN_DISABLED = function()
+			wornAtFight, hiddenInFight = WornNow(), 0
+		end,
+		PLAYER_REGEN_ENABLED = CatchUp,
 		-- Dying takes every buff off: the players who buff you again are thanked again.
 		PLAYER_DEAD = function()
 			wipe(thankedUntil)

@@ -38,6 +38,7 @@ local BLESSINGS_HEALER = { WISDOM, KINGS }
 local RANK_REACH = 10
 -- A bound on the walk over a unit's buffs; it stops at the first empty index long before this.
 local MAX_BUFFS = 40
+ns.MAX_BUFFS = MAX_BUFFS
 -- How long someone who buffed you stays first in line.
 local BUFFED_BY_SECONDS = 120
 ns.BUFFED_BY_SECONDS = BUFFED_BY_SECONDS
