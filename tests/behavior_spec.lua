@@ -744,7 +744,7 @@ describe("A tester build", function()
 	before_each(function()
 		reset()
 		C_AddOns.GetAddOnMetadata = function(addon, field)
-			-- A beta: a tag with "beta" in it (toolkit Work.lua, IsRelease); a release keeps only the kit's own lines.
+			-- A beta: a tag with "beta" in it (toolkit Work.lua, IsRelease); a release keeps fewer lines.
 			if field == "Version" then return "v1.0.0-beta1" end
 			return field == "X-Toolkit-Build" and "tester" or metadata(addon, field)
 		end

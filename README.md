@@ -4,7 +4,7 @@
 [![Version](https://img.shields.io/github/v/tag/seriouslysean/Buffulator?label=version&sort=semver)](https://github.com/seriouslysean/Buffulator/releases)
 [![GitHub stars](https://img.shields.io/github/stars/seriouslysean/Buffulator?style=social)](https://github.com/seriouslysean/Buffulator)
 
-Buff players who need it and thank those who buff you.
+Ever lose a buff in a crowd, or forget who just buffed you? Buffulator finds who needs yours, buffs them one press at a time, and thanks whoever buffs you back.
 
 > The name's Jig Boltgrip! I make gadgets to make my life easier. Why, you ask? It's simple. I may be smart, but I'm a warrior at heart. Every second saved is another for smashing!
 

@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: Buffulator
-## Notes: Buff players who need it and thank those who buff you.
+## Notes: Ever lose a buff in a crowd, or forget who just buffed you? Buffulator finds who needs yours, buffs them one press at a time, and thanks whoever buffs you back.
 ## Category: Jig Boltgrip's Toolkit
 ## Author: Jig Boltgrip
 ## Version: @project-version@
