@@ -1386,6 +1386,14 @@ describe("The player on the line", function()
 		assert.are.equal(TWO, macro())
 	end)
 
+	-- Their plate's token, now someone else's, is read in its place in the order, not first.
+	it("moves on to your group once they are gone, ahead of whoever took their plate", function()
+		assert.are.equal(ONE, macro())
+		world.units.nameplate1, world.units.nameplate2 = world.units.nameplate2, nil
+		world.units.party1 = { guid = "Player-1-0002", name = "Pal", level = 40, party = true, auras = {} }
+		assert.are.equal(HEAD .. "/cast [@party1] Mark of the Wild(Rank 3)", macro())
+	end)
+
 	it("counts on the working log's scan line the strangers whose distance the game measured", function()
 		world.units.nameplate1.measured = true
 		local trace, isLogging, line = ns.toolkit.Trace, ns.toolkit.IsLogging, nil

@@ -506,17 +506,13 @@ end
 -- Units to look at, in the order they are offered: you and your group, your target, the friendly nameplates
 -- around you, then mouseover, last so the name holds still as the cursor crosses a crowd. Reused each scan.
 local units = {}
-local function Units(shown)
+local function Units()
 	wipe(units)
 	local group, count = PARTY_UNITS, GetNumSubgroupMembers()
 	if IsInRaid() then
 		group, count = RAID_UNITS, GetNumGroupMembers()
 	end
 	units[#units + 1] = "player"
-	-- The player on the line is looked at next, by the token they were read under.
-	if shown and shown.unit ~= "player" then
-		units[#units + 1] = shown.unit
-	end
 	for index = 1, count do
 		units[#units + 1] = group[index]
 	end
@@ -694,7 +690,7 @@ function ns.NextNeed(shown)
 	local mine, first, groupWaits, strangerWaits, buffered, topUp, retry, retryAt, kept
 	local shownKey = shown and shown.key
 	arming = true
-	for _, unit in ipairs(Units(shown)) do
+	for _, unit in ipairs(Units()) do
 		-- A nameplate player's GUID can be hidden from addons while their name, buffs and range are not, so a
 		-- player is told apart by GUID when it reads and by name when it does not.
 		local exists = UnitExists(unit)
