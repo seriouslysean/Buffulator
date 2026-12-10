@@ -77,17 +77,6 @@ TargetFrameAuraContainerDefaults = { SmallAuraSize = 17 } -- Blizzard_UnitFrame/
 UnitIsPVP = function(unit) return U(unit) ~= nil and U(unit).pvp == true end
 -- A distance and whether the game measured it (UnitDocumentation.lua, UnitDistanceSquared).
 UnitDistanceSquared = function(unit) return 100, U(unit) ~= nil and U(unit).measured == true end
--- Blizzard's addon setting writes the saved table and calls back on a change (Blizzard_Settings_Shared/Blizzard_Setting.lua).
-local baseRegister = _G.Settings.RegisterAddOnSetting
-_G.Settings.RegisterAddOnSetting = function(category, variable, key, db, ...)
-	local setting = baseRegister(category, variable, key, db, ...)
-	function setting:SetValueChangedCallback(callback) self.changed = callback end
-	function setting:SetValue(value)
-		db[key] = value
-		if self.changed then self.changed(self, value) end
-	end
-	return setting
-end
 -- No IsPlayerSpell: it is a deprecated shim, gone when loadDeprecationFallbacks is off (Deprecated_SpellBook.lua).
 IsPlayerSpell = nil
 Enum.SpellBookSpellBank = { Player = 0 }
@@ -755,6 +744,8 @@ describe("A tester build", function()
 	before_each(function()
 		reset()
 		C_AddOns.GetAddOnMetadata = function(addon, field)
+			-- A beta: a tag with "beta" in it (toolkit Work.lua, IsRelease); a release keeps only the kit's own lines.
+			if field == "Version" then return "v1.0.0-beta1" end
 			return field == "X-Toolkit-Build" and "tester" or metadata(addon, field)
 		end
 		start()

@@ -1,5 +1,3 @@
--- GPL-3.0 with additional terms under section 7: README.md, "License".
-
 -- A one-line frame under your portrait, shown only while someone needs a buff of yours: your buff's icon and
 -- the player's name in their class color. When that player just buffed you, their buff's icon shows first,
 -- greyed, for a short while, which says why they come first. Out of combat only; it hides in a fight.

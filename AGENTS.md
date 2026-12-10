@@ -40,7 +40,7 @@ A module of Jig Boltgrip's Toolkit. Every module follows the toolkit's shared [s
 | File | What it holds |
 |---|---|
 | [Toolkit `docs/decisions/`](https://github.com/seriouslysean/JigBoltgripToolkit/blob/main/docs/decisions/README.md) | Every decision, one file each, Buffulator's marked by scope, with dates, reasons, versions, tests and what would reopen each |
-| `docs/using.md` | What a player does with it: Buff Next, the line under the portrait, thanks |
+| `README.md` | The player page: what it does, Buff Next, the line under the portrait, thanks, settings |
 | `docs/design.md` | Buffulator's rules and choices with their evidence: who needs a buff, blessings, Buff Next, the line, thanks and its emotes, departures from Blizzard |
 | `docs/data.md` | Saved data and the wire |
 | `docs/voice.md` | The chat lines |

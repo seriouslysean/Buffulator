@@ -1,5 +1,3 @@
--- GPL-3.0 with additional terms under section 7: README.md, "License".
-
 -- Buff Next is a secure button (key binding, a tap on the line) and a general macro for any bar slot. The button holds
 -- the cast for the next player, set out of combat; the macro gets it as it is pressed, since a macro cannot /click a
 -- button that runs macro text (docs/design.md, "Buff Next").
