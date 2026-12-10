@@ -586,10 +586,10 @@ end
 
 -- A player who just buffed you but has no unit to read: off screen, with no nameplate. For as long as the line shows
 -- their buff's icon they are offered by name, the one the scan last read for them or the one their GUID gives
--- (GetPlayerInfoByGUID, PlayerScriptDocumentation.lua, joined as NameUtil.GetFullNameWithoutRealm does), at the level
--- it gives or, with none, the level their own buff is learned at. Their buffs, range and PvP flag cannot be read: a buff
+-- (GetPlayerInfoByGUID, PlayerScriptDocumentation.lua; its second name is the surname, as Blizzard_FrameXMLUtil/Camelot/
+-- NameUtil.lua reads UnitNameUnmodified's), at the level it gives or, with none, the least level their own buff lands on. Their buffs, range and PvP flag cannot be read: a buff
 -- the scan last saw on them or that you gave them is not offered, none is while flagged players are skipped, and a
--- cast that fails holds them back.
+-- cast that fails holds them back until its retry.
 local NOTHING_WORN = {}
 -- By GUID, for a player who buffed you: their name and buffs as the scan last read them.
 local lastSeen = {}
@@ -604,11 +604,15 @@ local function OffScreenNeed(guid, buffer)
 		return nil
 	end
 	if not (Readable(level) and level > 0) then
-		level = buffer.spellID and C_Spell.GetSpellLevelLearned(buffer.spellID) or 0
+		-- Their buff lands up to RANK_REACH levels below the level it is learned at.
+		local castAt = buffer.spellID and C_Spell.GetSpellLevelLearned(buffer.spellID) or 0
+		level = castAt > 0 and math.max(castAt - RANK_REACH, 1) or 0
 	end
 	local last = lastSeen[guid]
 	name = last and last.name or NameUtil.GetFullNameWithoutRealm(name, Readable(surname) and surname or nil)
-	if level < 1 or seen[name] or Failure(guid, name) then
+	-- A failed cast holds them back until its retry is due, as for any other player.
+	local failure = Failure(guid, name)
+	if level < 1 or seen[name] or (failure and failure.retryAt > GetTime()) then
 		return nil
 	end
 	local worn, gave = last and last.worn or NOTHING_WORN, gaveTo[guid] or NOTHING_WORN
