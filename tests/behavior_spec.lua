@@ -855,7 +855,6 @@ describe("A tester build", function()
 			assert.is_truthy(log:find("result=" .. result, 1, true), result)
 		end
 	end)
-
 end)
 
 -- While logging the scan reads every unit to count them, instead of stopping at the answer; the answer must
@@ -882,11 +881,16 @@ describe("Scan with the working log on", function()
 	it("times each step of the scan for the log's timing lines", function()
 		start()
 		world.units.nameplate1 = { guid = "Player-1-0005", name = "Kindly", level = 40, auras = {} }
+		-- A clock that moves 1 ms each read, so a step that is timed is never 0.
+		local clock, ticks = _G.debugprofilestop, 0
+		_G.debugprofilestop = function() ticks = ticks + 1 return ticks end
 		macro()
+		_G.debugprofilestop = clock
 		-- The lines the log writes at logout (toolkit Work.lua, WriteTimings).
 		local timings = table.concat(ns.toolkit:TimingLines(ns.module), "\n")
-		for _, step in ipairs({ "scan to answer", "scan auras", "scan range", "scan names" }) do
-			assert.are.equal(working, timings:find("timing name=\"" .. step .. "\"", 1, true) ~= nil, step)
+		for _, step in ipairs({ "scan", "scan to answer", "scan auras", "scan range", "scan names" }) do
+			local total = timings:match("timing name=\"?" .. step .. "\"? runs=%d+ avg_ms=[%d.]+ max_ms=[%d.]+ total_ms=([%d.]+)")
+			assert.are.equal(working, total ~= nil and tonumber(total) > 0, step)
 		end
 	end)
 end)

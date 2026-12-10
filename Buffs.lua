@@ -653,7 +653,7 @@ end
 
 function ns.NextNeed()
 	--@debug@
-	local scanStarted, answeredMs = debugprofilestop(), nil
+	local scanStarted, answered = debugprofilestop(), nil
 	spent.auras, spent.range, spent.names = 0, 0, 0
 	--@end-debug@
 	local now = GetTime()
@@ -773,7 +773,8 @@ function ns.NextNeed()
 				end
 				if buffered or ((mine or first) and not lookForBuffer) then
 					--@debug@
-					answeredMs = answeredMs or debugprofilestop() - scanStarted
+					answered = answered or { ms = debugprofilestop() - scanStarted, auras = spent.auras, range = spent.range,
+						names = spent.names }
 					--@end-debug@
 					if ns.TESTER or not counts then
 						break
@@ -794,13 +795,15 @@ function ns.NextNeed()
 	end
 	local answer = buffered or mine or first or groupWaits or strangerWaits or topUp or retry
 	--@debug@
-	-- While logging, the scan reads every unit; "scan to answer" is what it costs where it would stop otherwise.
-	local scanMs = debugprofilestop() - scanStarted
-	ns.toolkit:TimeMs(ns.module, "scan", scanMs)
-	ns.toolkit:TimeMs(ns.module, "scan to answer", answeredMs or scanMs)
-	ns.toolkit:TimeMs(ns.module, "scan auras", spent.auras)
-	ns.toolkit:TimeMs(ns.module, "scan range", spent.range)
-	ns.toolkit:TimeMs(ns.module, "scan names", spent.names)
+	-- While logging, the scan reads every unit; "scan to answer" and its steps are what it costs where it would stop
+	-- otherwise. The rest of "scan to answer" is the other per-unit reads: who the unit is, and the checks in NeedFor.
+	spent.ms = debugprofilestop() - scanStarted
+	ns.toolkit:TimeMs(ns.module, "scan", spent.ms)
+	answered = answered or spent
+	ns.toolkit:TimeMs(ns.module, "scan to answer", answered.ms)
+	ns.toolkit:TimeMs(ns.module, "scan auras", answered.auras)
+	ns.toolkit:TimeMs(ns.module, "scan range", answered.range)
+	ns.toolkit:TimeMs(ns.module, "scan names", answered.names)
 	--@end-debug@
 	if counts and not (ns.TESTER and answer) then
 		TraceScan(counts)
