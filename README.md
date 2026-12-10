@@ -10,25 +10,41 @@ Ever lose a buff in a crowd, or forget who just buffed you? Buffulator finds who
 
 ## Features
 
-- **Buff Next**: set a key under Keybindings on the options page, or put the Buffulator macro on any action bar or controller bar.
-  - Buffulator makes it for you in General Macros, shared by every character, the first time you have a buff to give, out of combat; if you delete it, or your general macros were full, press Make on the Buffulator Macro row.
-  - Each press buffs the next player who needs a buff of yours, at the best rank they can take. Its icon is that buff, or a minus sign while nobody needs one.
-  - Someone who just buffed you comes first, even out of sight, then you for a buff you have none of, then your group, your target, then players around you; after those, a missing buff comes before a weaker rank or one about to run out, yours included; a player whose cast failed goes to the back of the line.
-  - Arcane Intellect and Divine Spirit go to players with mana before warriors and rogues; Intellect (or Spirit) for Warriors and Rogues on the options page turns those two off.
-  - Buffing a stranger whose PvP is on turns yours on too: it is allowed by default, a chat line says so once the first time, and Buff PvP-Flagged Players in the options turns it off.
-- **Who needs a buff**: one line under your portrait, out of combat only: your buff's icon and that player's name, in class color when Blizzard's Use Class Color for Names is on. If they just buffed you, their buff's icon shows first, dimmed, for 30 seconds. Tap or click the line to buff them, the same as Buff Next.
-- **Players outside your group** are seen through their nameplates, your target or your mouseover: turn on Always Show Nameplates and Friendly Player Nameplates (Options, Nameplates) to see everyone around you. Without Always Show Nameplates, the game shows plates only in combat, so out of combat only your target has one.
-- **Thanks**: on by default with `/thank`, an emote of your choice at a player when their buff lands on you, after a short delay, once for each buff a player gives you. In a party or a raid it is off until you check Thank in a Party or Thank in a Raid, and it is skipped while you are away or stealthed.
+- **Buff Next**: one press buffs the next player who needs a buff of yours, at the best rank they can take.
+  - Bind a key under Keybindings, or put the Buffulator macro on any bar; it is made for you in General Macros.
+  - Its icon is the buff it will cast, or a minus sign while nobody needs one.
+- **Who goes first**:
+  1. Someone who just buffed you, even out of sight.
+  2. You, for a buff you have none of.
+  3. The player already on the line, until their buff lands.
+  4. Your group, then your target, then players around you.
+  - A missing buff comes before a weaker rank or one about to run out.
+  - Players with mana get Arcane Intellect and Divine Spirit before warriors and rogues.
+  - A player your cast failed on goes to the back.
+- **The line under your portrait**: the next player's name and your buff, out of combat. Tap or click it to buff them.
+  - Someone who just buffed you shows their buff's icon first, dimmed, for 30 seconds.
+- **Players outside your group**: seen through their nameplates, your target and your mouseover. Turn on Always Show Nameplates and Friendly Player Nameplates (Options, Nameplates) to see everyone around you.
+- **Thanks**: an emote at a player when their buff lands on you, once for each buff.
+- **Buffs**:
+  - **Druid**: Mark of the Wild; Thorns to you and your group's tanks. Neither to another druid.
+  - **Mage**: Arcane Intellect.
+  - **Priest**: Fortitude, Divine Spirit, Shadow Protection.
+  - **Paladin**: one blessing for each player, by class; Wisdom for your group's healer. A blessing of yours they wear stays.
 
 ## Settings
 
-- **Druid**: Mark of the Wild, and Thorns to you and your group's tanks; neither to another druid, who casts their own.
-- **Mage**: Arcane Intellect.
-- **Priest**: Fortitude, Divine Spirit, Shadow Protection.
-- **Paladin**: one of Blessing of Kings, Might or Wisdom for each player, by class, and Wisdom for your group's healer.
-  - A blessing of yours they already wear stays.
-  - Primary Blessing on the options page picks the one to give first.
-- Each goes to anyone missing it. The options page has a switch for each buff your class casts, all on; a paladin's blessings share one.
+You'll find these under AddOns, in Jig Boltgrip's Toolkit.
+
+- **Buffs**: a switch for each buff your class casts; a paladin's blessings share one.
+- **Primary Blessing**: the blessing to give first.
+- **Intellect (or Spirit) for Warriors and Rogues**: on by default, after players with mana; off, never.
+- **Buff PvP-Flagged Players**: on by default. Buffing a stranger whose PvP is on turns yours on too; a chat line says so the first time.
+- **Show Who Needs a Buff**: the line under your portrait.
+- **Buffulator Macro**: Make puts the macro back in General Macros.
+- **Thank Players Who Buff You**: on by default, with `/thank`. Skipped while you are away or stealthed.
+  - **Thank in a Party**, **Thank in a Raid**: off until checked.
+  - **Thank Delay**: Quick or Relaxed.
+  - The emotes a thanks picks from at random.
 
 ## Install
 
