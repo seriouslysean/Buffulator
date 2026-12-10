@@ -125,6 +125,10 @@ C_UnitAuras = {
 	GetBuffDataByIndex = function(unit, index)
 		local aura = U(unit) and U(unit).auras[index]
 		if aura == nil then return nil end
+		-- In a fight every field reads secret (UnitAuraDocumentation.lua, SecretWhenUnitAuraRestricted).
+		if world.aurasHidden and world.secret then
+			return { auraInstanceID = world.secret, spellId = world.secret, isHelpful = world.secret }
+		end
 		-- A plain spell ID is a buff with no time shown; { id, expires = time, duration = seconds } runs out.
 		if type(aura) ~= "table" then return { spellId = aura, isHelpful = true } end
 		return { spellId = aura[1], duration = aura.duration, expirationTime = aura.expires, auraInstanceID = aura,
@@ -1703,13 +1707,23 @@ describe("Thanks", function()
 		before_each(function()
 			baseSecret = issecretvalue
 			issecretvalue = function(value) return value == SECRET or baseSecret(value) end
+			world.secret = SECRET
 			blessing = { 1243, expires = world.now + 1800, duration = 1800, caster = "Player-1-0005" }
 		end)
 		after_each(function() issecretvalue = baseSecret end)
 
-		local function fight(during)
-			world.combat, world.aurasHidden = true, true
+		local function hiddenUpdate()
+			client.Fire("UNIT_AURA", "player", { isFullUpdate = SECRET, addedAuras = SECRET })
+		end
+		local function landsHidden()
+			table.insert(world.units.player.auras, blessing)
+			hiddenUpdate()
+		end
+		-- hiddenFirst: buffs already read hidden as the fight starts.
+		local function fight(during, hiddenFirst)
+			world.combat, world.aurasHidden = true, hiddenFirst == true
 			client.Fire("PLAYER_REGEN_DISABLED")
+			world.aurasHidden = true
 			during()
 			later(11)
 			world.combat, world.aurasHidden = false, false
@@ -1717,10 +1731,53 @@ describe("Thanks", function()
 			later(11)
 		end
 
+		it("thanks them when buffs read hidden as the fight starts, from the buffs last read", function()
+			client.Fire("UNIT_AURA", "player", { addedAuras = {} })
+			fight(landsHidden, true)
+			assert.are.same({ "THANK Kindly" }, world.emotes)
+		end)
+
+		it("thanks them after a second fight that starts before buffs read again", function()
+			world.combat, world.aurasHidden = true, false
+			client.Fire("PLAYER_REGEN_DISABLED")
+			world.aurasHidden = true
+			landsHidden()
+			world.combat = false
+			client.Fire("PLAYER_REGEN_ENABLED")
+			fight(function() end)
+			assert.are.same({ "THANK Kindly" }, world.emotes)
+		end)
+
+		it("thanks them at the next update when buffs still read hidden as the fight ends", function()
+			world.combat = true
+			client.Fire("PLAYER_REGEN_DISABLED")
+			world.aurasHidden = true
+			landsHidden()
+			world.combat = false
+			client.Fire("PLAYER_REGEN_ENABLED")
+			world.aurasHidden = false
+			client.Fire("UNIT_AURA", "player", { addedAuras = {} })
+			later(11)
+			assert.are.same({ "THANK Kindly" }, world.emotes)
+		end)
+
+		-- A full update may give every aura a new instance, so one before it was taken as new.
+		it("thanks nothing worn before the fight across a full update", function()
+			table.insert(world.units.player.auras, blessing)
+			world.combat = true
+			client.Fire("PLAYER_REGEN_DISABLED")
+			world.combat = false
+			world.units.player.auras[#world.units.player.auras] = { 1243, expires = blessing.expires, duration = 1800,
+				caster = "Player-1-0005" }
+			client.Fire("UNIT_AURA", "player", { isFullUpdate = true })
+			client.Fire("PLAYER_REGEN_ENABLED")
+			later(11)
+			assert.are.same({}, world.emotes)
+		end)
+
 		it("thanks them once the fight ends", function()
 			fight(function()
-				table.insert(world.units.player.auras, blessing)
-				client.Fire("UNIT_AURA", "player", { isFullUpdate = SECRET, addedAuras = SECRET })
+				landsHidden()
 				assert.are.same({}, world.emotes)
 			end)
 			assert.are.same({ "THANK Kindly" }, world.emotes)
