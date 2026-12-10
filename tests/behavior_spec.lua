@@ -1704,20 +1704,25 @@ describe("Thanks", function()
 	-- A paladin's blessing landed in a fight on the Steam Deck and was never thanked: the game hides an update's fields then.
 	describe("for a buff that lands in a fight", function()
 		local SECRET, baseSecret = {}, nil
-		local blessing
 		before_each(function()
 			baseSecret = issecretvalue
 			issecretvalue = function(value) return value == SECRET or baseSecret(value) end
 			world.secret = SECRET
-			blessing = { 1243, expires = world.now + 1800, duration = 1800, caster = "Player-1-0005" }
 		end)
 		after_each(function() issecretvalue = baseSecret end)
 
+		-- Kindly's blessing, put on you `ago` seconds back.
+		local function blessing(ago, duration)
+			duration = duration or 1800
+			local aura = { 1243, expires = world.now - (ago or 0) + duration, duration = duration, caster = "Player-1-0005" }
+			table.insert(world.units.player.auras, aura)
+			return aura
+		end
 		local function hiddenUpdate()
 			client.Fire("UNIT_AURA", "player", { isFullUpdate = SECRET, addedAuras = SECRET })
 		end
 		local function landsHidden()
-			table.insert(world.units.player.auras, blessing)
+			blessing()
 			hiddenUpdate()
 		end
 		-- hiddenFirst: buffs already read hidden as the fight starts.
@@ -1725,65 +1730,13 @@ describe("Thanks", function()
 			world.combat, world.aurasHidden = true, hiddenFirst == true
 			client.Fire("PLAYER_REGEN_DISABLED")
 			world.aurasHidden = true
+			later(1)
 			during()
 			later(11)
 			world.combat, world.aurasHidden = false, false
 			client.Fire("PLAYER_REGEN_ENABLED")
 			later(11)
 		end
-
-		it("thanks them when buffs read hidden as the fight starts, from the buffs last read", function()
-			client.Fire("UNIT_AURA", "player", { addedAuras = {} })
-			fight(landsHidden, true)
-			assert.are.same({ "THANK Kindly" }, world.emotes)
-		end)
-
-		it("thanks them after a second fight that starts before buffs read again", function()
-			world.combat, world.aurasHidden = true, false
-			client.Fire("PLAYER_REGEN_DISABLED")
-			world.aurasHidden = true
-			landsHidden()
-			world.combat = false
-			client.Fire("PLAYER_REGEN_ENABLED")
-			fight(function() end)
-			assert.are.same({ "THANK Kindly" }, world.emotes)
-		end)
-
-		it("thanks them at the next update when buffs still read hidden as the fight ends", function()
-			world.combat = true
-			client.Fire("PLAYER_REGEN_DISABLED")
-			world.aurasHidden = true
-			landsHidden()
-			world.combat = false
-			client.Fire("PLAYER_REGEN_ENABLED")
-			world.aurasHidden = false
-			client.Fire("UNIT_AURA", "player", { addedAuras = {} })
-			later(11)
-			assert.are.same({ "THANK Kindly" }, world.emotes)
-		end)
-
-		-- Hidden buffs may read as none at all, which would take every buff worn for new.
-		it("thanks nothing worn before a fight when hidden buffs read as none as it starts", function()
-			table.insert(world.units.player.auras, blessing)
-			client.Fire("UNIT_AURA", "player", { addedAuras = {} })
-			world.secret = "none"
-			fight(function() end, true)
-			assert.are.same({}, world.emotes)
-		end)
-
-		-- A full update may give every aura a new instance, so one before it was taken as new.
-		it("thanks nothing worn before the fight across a full update", function()
-			table.insert(world.units.player.auras, blessing)
-			world.combat = true
-			client.Fire("PLAYER_REGEN_DISABLED")
-			world.combat = false
-			world.units.player.auras[#world.units.player.auras] = { 1243, expires = blessing.expires, duration = 1800,
-				caster = "Player-1-0005" }
-			client.Fire("UNIT_AURA", "player", { isFullUpdate = true })
-			client.Fire("PLAYER_REGEN_ENABLED")
-			later(11)
-			assert.are.same({}, world.emotes)
-		end)
 
 		it("thanks them once the fight ends", function()
 			fight(function()
@@ -1793,34 +1746,110 @@ describe("Thanks", function()
 			assert.are.same({ "THANK Kindly" }, world.emotes)
 		end)
 
+		it("thanks no buff worn before the fight", function()
+			blessing(60)
+			fight(function() end)
+			assert.are.same({}, world.emotes)
+		end)
+
+		it("thanks them when buffs read hidden as the fight starts", function()
+			fight(landsHidden, true)
+			assert.are.same({ "THANK Kindly" }, world.emotes)
+		end)
+
+		-- Hidden buffs may read as none at all, which would take every buff worn for new.
+		it("thanks nothing worn before a fight when hidden buffs read as none as it starts", function()
+			blessing(60)
+			world.secret = "none"
+			fight(function() end, true)
+			assert.are.same({}, world.emotes)
+		end)
+
+		-- An update may give every aura a new instance, so one worn before was taken as new.
+		it("thanks nothing worn before the fight when an update in it gives buffs new instances", function()
+			local worn = blessing(60)
+			fight(function()
+				local auras = world.units.player.auras
+				auras[#auras] = { 1243, expires = worn.expires, duration = 1800, caster = "Player-1-0005" }
+				hiddenUpdate()
+			end)
+			assert.are.same({}, world.emotes)
+		end)
+
+		it("thanks them when they land after a full update in the fight", function()
+			fight(function()
+				world.aurasHidden = false
+				client.Fire("UNIT_AURA", "player", { isFullUpdate = true })
+				world.aurasHidden = true
+				landsHidden()
+			end)
+			assert.are.same({ "THANK Kindly" }, world.emotes)
+		end)
+
+		it("thanks them after a second fight that starts before buffs read again", function()
+			world.combat = true
+			client.Fire("PLAYER_REGEN_DISABLED")
+			world.aurasHidden = true
+			later(1)
+			landsHidden()
+			world.combat = false
+			client.Fire("PLAYER_REGEN_ENABLED")
+			later(5)
+			fight(function() end)
+			assert.are.same({ "THANK Kindly" }, world.emotes)
+		end)
+
+		it("thanks them at the next update when buffs still read hidden as the fight ends", function()
+			world.combat = true
+			client.Fire("PLAYER_REGEN_DISABLED")
+			world.aurasHidden = true
+			later(1)
+			landsHidden()
+			world.combat = false
+			client.Fire("PLAYER_REGEN_ENABLED")
+			world.aurasHidden = false
+			client.Fire("UNIT_AURA", "player", { addedAuras = {} })
+			later(11)
+			assert.are.same({ "THANK Kindly" }, world.emotes)
+		end)
+
+		it("thanks once a buff read as it landed in the fight", function()
+			fight(function()
+				local aura = blessing()
+				world.aurasHidden = false
+				client.Fire("UNIT_AURA", "player", { addedAuras = { { auraInstanceID = aura, spellId = 1243,
+					isHelpful = true, duration = 1800, expirationTime = aura.expires } } })
+				world.aurasHidden = true
+			end)
+			later(60)
+			assert.are.same({ "THANK Kindly" }, world.emotes)
+		end)
+
+		-- Counted as thanked from the catch-up for the buff's whole length, their next buff went unthanked.
+		it("thanks them again for a buff after the one caught up runs out", function()
+			fight(function()
+				blessing(0, 300)
+				hiddenUpdate()
+				later(290)
+			end)
+			table.remove(world.units.player.auras)
+			later(10)
+			aura(9, 1243, "Player-1-0005")
+			later(11)
+			assert.are.same({ "THANK Kindly", "THANK Kindly" }, world.emotes)
+		end)
+
 		it("lists your buffs in the log as the fight starts and ends", function()
 			local trace, isLogging, said = ns.toolkit.Trace, ns.toolkit.IsLogging, {}
 			ns.toolkit.IsLogging = function() return true end
 			ns.toolkit.Trace = function(_, _, event, ...)
 				if event == "fight start" or event == "fight end" then said[#said + 1] = ns.toolkit.LogLine(event, ...) end
 			end
-			world.aurasHidden = false
 			client.Fire("PLAYER_REGEN_DISABLED")
-			table.insert(world.units.player.auras, blessing)
+			blessing()
 			client.Fire("PLAYER_REGEN_ENABLED")
 			ns.toolkit.Trace, ns.toolkit.IsLogging = trace, isLogging
 			assert.are.same({ "fight start buffs=" .. MARK_3 .. ",1075", "fight end buffs=" .. MARK_3 .. ",1075,1243" }, said)
-		end)
-
-		it("thanks no buff worn before the fight", function()
-			table.insert(world.units.player.auras, blessing)
-			fight(function() end)
-			assert.are.same({}, world.emotes)
-		end)
-
-		it("thanks once a buff read as it landed in the fight", function()
-			fight(function()
-				table.insert(world.units.player.auras, blessing)
-				client.Fire("UNIT_AURA", "player", { addedAuras = { { auraInstanceID = blessing, spellId = 1243,
-					isHelpful = true, duration = 1800 } } })
-			end)
-			later(60)
-			assert.are.same({ "THANK Kindly" }, world.emotes)
 		end)
 	end)
 

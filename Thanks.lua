@@ -170,54 +170,59 @@ local function Hidden(value)
 	return value ~= nil and not ns.toolkit.Readable(value)
 end
 
--- The buffs on you now: their aura instances, the auras, and their spell IDs for the log; nil while they read hidden.
-local function WornNow()
-	-- While hidden, an empty slot can read as the end of the list, which would take every buff for new.
+-- Your buffs' spell IDs for the log, or "hidden".
+local function BuffList()
 	if C_Secrets.ShouldAurasBeSecret() then
-		return nil, nil, "hidden"
+		return "hidden"
 	end
-	local ids, auras, spells = {}, {}, {}
+	local spells = {}
 	for index = 1, ns.MAX_BUFFS do
 		local aura = C_UnitAuras.GetBuffDataByIndex("player", index)
 		if aura == nil then
 			break
 		end
-		if not ns.toolkit.Readable(aura) or Hidden(aura.auraInstanceID) or Hidden(aura.spellId) then
-			return nil, nil, "hidden"
+		if not ns.toolkit.Readable(aura) or Hidden(aura.spellId) then
+			return "hidden"
 		end
-		if aura.auraInstanceID ~= nil then
-			ids[aura.auraInstanceID] = true
-		end
-		auras[#auras + 1] = aura
 		spells[#spells + 1] = aura.spellId
 	end
-	return ids, auras, table.concat(spells, ",")
+	return table.concat(spells, ",")
 end
 
--- The buffs on you as last read, and as a fight began: Blizzard's aura frames read every aura again as a fight starts
--- and ends (Blizzard_AuraContainer/Blizzard_CustomAuraContainer.lua, FullAuraRefreshEvents). Once buffs read again after
--- it, a buff not worn as it began landed in it and is thanked then. A second fight before that keeps the first's buffs.
-local wornLast, wornAtFight
+-- When the fight not yet caught up began. Blizzard's aura frames read every aura again as a fight starts and ends
+-- (Blizzard_AuraContainer/Blizzard_CustomAuraContainer.lua, FullAuraRefreshEvents). Once buffs read again, a buff that
+-- began after this, by its end less its duration, landed in the fight and is thanked then. Its start is the client's
+-- own time, so it holds when buffs were hidden as the fight began or an update gave them new instances.
+local fightAt
 local hiddenInFight = 0
 
--- After a fight, once buffs read again: each buff that landed in it goes through Landed as if it had just. One already
+-- After a fight, once buffs read again: each buff that began in it goes through Landed as if it had just. One already
 -- read as it landed is not thanked twice: its player counts as thanked, or is already in the waiting thanks.
 local function CatchUp()
-	if not wornAtFight or C_Secrets.ShouldAurasBeSecret() then
+	-- In the fight a buff that reads goes through Landed as it lands; one hidden waits for the fight's end.
+	if not fightAt or InCombatLockdown() or C_Secrets.ShouldAurasBeSecret() then
 		return
 	end
-	local ids, auras = WornNow()
-	if not ids then
-		return
+	local auras = {}
+	for index = 1, ns.MAX_BUFFS do
+		local aura = C_UnitAuras.GetBuffDataByIndex("player", index)
+		if aura == nil then
+			break
+		end
+		if not ns.toolkit.Readable(aura) or Hidden(aura.duration) or Hidden(aura.expirationTime) then
+			return
+		end
+		auras[#auras + 1] = aura
 	end
-	local before = wornAtFight
-	wornAtFight, wornLast = nil, ids
+	local began = fightAt
+	fightAt = nil
 	if hiddenInFight > 0 then
 		ns.toolkit:Trace(ns.module, "fight auras hidden", "updates", hiddenInFight)
 	end
 	hiddenInFight = 0
 	for _, aura in ipairs(auras) do
-		if aura.auraInstanceID ~= nil and not before[aura.auraInstanceID] then
+		local duration, ends = aura.duration, aura.expirationTime
+		if duration and ends and duration > 0 and ends > 0 and ends - duration >= began then
 			Landed(aura)
 		end
 	end
@@ -230,33 +235,31 @@ function ns.InitThanks()
 				hiddenInFight = hiddenInFight + 1
 				return CatchUp()
 			end
-			-- A full update is the client listing every aura again (login, zoning), not a buff landing, and may give
-			-- each aura a new instance, so a fight's buffs are not compared across it. The log lists your buffs then,
-			-- so a buff that came in one shows.
-			if info.isFullUpdate then
-				local spells
-				wornLast, _, spells = WornNow()
-				wornAtFight = nil
-				return ns.toolkit:Trace(ns.module, "aura full update", "buffs", spells)
+			-- Every buff that began in a fight, the ones this update adds too.
+			if fightAt then
+				CatchUp()
+				if not fightAt then
+					return
+				end
 			end
-			CatchUp()
+			-- A full update is the client listing every aura again (login, zoning), not a buff landing. The log lists your
+			-- buffs then, so a buff that came in one shows.
+			if info.isFullUpdate then
+				return ns.toolkit:Trace(ns.module, "aura full update", "buffs", (BuffList()))
+			end
 			for _, aura in ipairs(info.addedAuras or {}) do
 				Landed(aura)
-			end
-			if not wornAtFight then
-				wornLast = WornNow() or wornLast
 			end
 		end,
 		-- The log lists your buffs as each fight starts and ends, so a buff that landed in one shows.
 		PLAYER_REGEN_DISABLED = function()
-			local ids, _, spells = WornNow()
-			if not wornAtFight then
-				wornAtFight, hiddenInFight = ids or wornLast, 0
+			if not fightAt then
+				fightAt, hiddenInFight = GetTime(), 0
 			end
-			ns.toolkit:Trace(ns.module, "fight start", "buffs", spells)
+			ns.toolkit:Trace(ns.module, "fight start", "buffs", (BuffList()))
 		end,
 		PLAYER_REGEN_ENABLED = function()
-			ns.toolkit:Trace(ns.module, "fight end", "buffs", (select(3, WornNow())))
+			ns.toolkit:Trace(ns.module, "fight end", "buffs", (BuffList()))
 			CatchUp()
 		end,
 		-- Dying takes every buff off: the players who buff you again are thanked again.
