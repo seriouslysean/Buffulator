@@ -35,10 +35,7 @@ You'll find these under AddOns, in Jig Boltgrip's Toolkit.
 - **Buff PvP-Flagged Players** buffs strangers whose PvP is on, which turns yours on too
 - **Show Who Needs a Buff** shows the line under your portrait
 - **Buffulator Macro** has Make, which puts the macro back
-- **Thank Players Who Buff You** does an emote at them, `/thank` to start
-- **Thank in a Party** and **Thank in a Raid** thank players in a group
-- **Thank Delay** waits Quick or Relaxed before the emote
-- Each emote you check is one a thanks can pick
+- **Thank Players Who Buff You** does an emote at players whose buff lands on you. Choose the emotes, the delay, and whether it thanks in a party or raid.
 
 ## Install
 
