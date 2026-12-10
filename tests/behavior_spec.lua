@@ -75,6 +75,8 @@ GetCVarBool = function(name) return world.cvars[name] == true end
 RegisterStateDriver = function() end
 TargetFrameAuraContainerDefaults = { SmallAuraSize = 17 } -- Blizzard_UnitFrame/Shared/TargetFrameAuraShared.lua
 UnitIsPVP = function(unit) return U(unit) ~= nil and U(unit).pvp == true end
+-- A distance and whether the game measured it (UnitDocumentation.lua, UnitDistanceSquared).
+UnitDistanceSquared = function(unit) return 100, U(unit) ~= nil and U(unit).measured == true end
 -- Blizzard's addon setting writes the saved table and calls back on a change (Blizzard_Settings_Shared/Blizzard_Setting.lua).
 local baseRegister = _G.Settings.RegisterAddOnSetting
 _G.Settings.RegisterAddOnSetting = function(category, variable, key, db, ...)
@@ -1049,17 +1051,16 @@ describe("A press that does not cast", function()
 	end)
 
 	it("tries the player who failed longest ago first", function()
-		world.units.nameplate1, world.units.nameplate2 = world.units.nameplate2, world.units.nameplate1
-		assert.are.equal(SECOND, macro())
+		assert.are.equal(FIRST, macro())
 		press()
 		cast("UNIT_SPELLCAST_FAILED")
 		later(2)
-		assert.are.equal(FIRST, macro())
+		assert.are.equal(SECOND, macro())
 		press()
 		cast("UNIT_SPELLCAST_FAILED")
 		world.units.nameplate1, world.units.nameplate2 = world.units.nameplate2, world.units.nameplate1
 		later(20)
-		assert.are.equal(SECOND, macro())
+		assert.are.equal(FIRST, macro())
 	end)
 
 	-- One burst of presses counted as a failure each, so seven quick presses put a player on the 60 second wait.
@@ -1353,6 +1354,51 @@ end)
 
 -- A buff running out is offered to you and your group in its last
 -- 2 minutes, 5 while you are already buffing; strangers only once it is gone; a weaker rank is upgraded.
+-- In a crowd the line moved to another player at each press with no cast landing: the order tokens are read in
+-- changes at each refresh (docs/design.md, "Who needs a buff").
+describe("The player on the line", function()
+	local ONE = HEAD .. "/targetexact One\n/cast [help,nodead] Mark of the Wild(Rank 3)\n/cleartarget"
+	local TWO = HEAD .. "/targetexact Two\n/cast [help,nodead] Mark of the Wild(Rank 3)\n/cleartarget"
+	before_each(function()
+		reset()
+		world.units.player = { guid = "Player-1-0001", name = "Me", level = 40, auras = { MARK_3, 1075 } }
+		world.units.nameplate1 = { guid = "Player-1-0011", name = "One", level = 40, auras = {} }
+		world.units.nameplate2 = { guid = "Player-1-0012", name = "Two", level = 40, auras = {} }
+		start()
+	end)
+
+	it("stays while the plates are read in another order", function()
+		assert.are.equal(ONE, macro())
+		world.units.nameplate1, world.units.nameplate2 = world.units.nameplate2, world.units.nameplate1
+		assert.are.equal(ONE, macro())
+	end)
+
+	it("gives way to your own missing buff", function()
+		assert.are.equal(ONE, macro())
+		world.units.player.auras = { 1075 }
+		client.Fire("UNIT_AURA", "player")
+		assert.are.equal(HEAD .. "/cast [@player] Mark of the Wild(Rank 3)", macro())
+	end)
+
+	it("moves on once they are gone", function()
+		assert.are.equal(ONE, macro())
+		world.units.nameplate1, world.units.nameplate2 = world.units.nameplate2, nil
+		assert.are.equal(TWO, macro())
+	end)
+
+	it("counts on the working log's scan line the strangers whose distance the game measured", function()
+		world.units.nameplate1.measured = true
+		local trace, isLogging, line = ns.toolkit.Trace, ns.toolkit.IsLogging, nil
+		ns.toolkit.IsLogging = function() return true end
+		ns.toolkit.Trace = function(_, _, event, ...)
+			if event == "scan" then line = ns.toolkit.LogLine(event, ...) end
+		end
+		macro()
+		ns.toolkit.Trace, ns.toolkit.IsLogging = trace, isLogging
+		assert.are.equal(working, line:find("distance_strangers=1", 1, true) ~= nil)
+	end)
+end)
+
 describe("Rebuff", function()
 	local HOUR = 3600
 	local function wearing(left, spell, duration)

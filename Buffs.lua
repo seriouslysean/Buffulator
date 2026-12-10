@@ -506,13 +506,17 @@ end
 -- Units to look at, in the order they are offered: you and your group, your target, the friendly nameplates
 -- around you, then mouseover, last so the name holds still as the cursor crosses a crowd. Reused each scan.
 local units = {}
-local function Units()
+local function Units(shown)
 	wipe(units)
 	local group, count = PARTY_UNITS, GetNumSubgroupMembers()
 	if IsInRaid() then
 		group, count = RAID_UNITS, GetNumGroupMembers()
 	end
 	units[#units + 1] = "player"
+	-- The player on the line is looked at next, by the token they were read under.
+	if shown and shown.unit ~= "player" then
+		units[#units + 1] = shown.unit
+	end
 	for index = 1, count do
 		units[#units + 1] = group[index]
 	end
@@ -528,6 +532,8 @@ end
 
 -- The next player in range to buff. Someone who buffed you comes first while they are in sight; with nobody
 -- waiting on that, the first need found is the answer. A player seen under two tokens is read once.
+-- The player on the line (shown) stays there while they need the same buff for the same reason, since the order tokens
+-- are read in changes at each refresh in a crowd (docs/design.md, "Who needs a buff").
 local seen = {}
 -- Players whose cast failed (out of sight, a stronger buff, a /targetexact miss), by GUID, name and key: they go
 -- behind everyone who can take a buff, and when only they are left, are tried again after a wait that doubles with
@@ -561,6 +567,10 @@ local function TraceScan(counts)
 	for _, reason in ipairs(reasons) do
 		fields[#fields + 1] = reason
 		fields[#fields + 1] = skipped[reason]
+	end
+	if counts.distance then
+		fields[#fields + 1] = "distance_strangers"
+		fields[#fields + 1] = counts.distance
 	end
 	local summary = table.concat(fields, " ")
 	if summary ~= lastScan then
@@ -651,7 +661,7 @@ local function OffScreenNeed(guid, buffer)
 	return nil
 end
 
-function ns.NextNeed()
+function ns.NextNeed(shown)
 	--@debug@
 	local scanStarted, answered = debugprofilestop(), nil
 	spent.auras, spent.range, spent.names = 0, 0, 0
@@ -681,9 +691,10 @@ function ns.NextNeed()
 	-- Someone who just buffed you comes first, then you for a buff you have none of. A buff someone has none of comes
 	-- before an upgrade or a top-up, across players too, yours included; a player whose cast failed comes last.
 	-- Those who can wait come after the others of your group, or of the strangers, never after both.
-	local mine, first, groupWaits, strangerWaits, buffered, topUp, retry, retryAt
+	local mine, first, groupWaits, strangerWaits, buffered, topUp, retry, retryAt, kept
+	local shownKey = shown and shown.key
 	arming = true
-	for _, unit in ipairs(Units()) do
+	for _, unit in ipairs(Units(shown)) do
 		-- A nameplate player's GUID can be hidden from addons while their name, buffs and range are not, so a
 		-- player is told apart by GUID when it reads and by name when it does not.
 		local exists = UnitExists(unit)
@@ -743,7 +754,15 @@ function ns.NextNeed()
 				far[unit] = farSpell
 			end
 			if counts then
-				counts.friendly = counts.friendly + (why ~= "not_friendly_player" and why ~= "secret_unit" and 1 or 0)
+				local friendly = why ~= "not_friendly_player" and why ~= "secret_unit"
+				counts.friendly = counts.friendly + (friendly and 1 or 0)
+				--@debug@
+				-- Whether the game measures a stranger's distance, to decide whether to offer the nearest first.
+				if friendly and unit ~= "player" and not InGroup(unit) then
+					local measured, _, checked = pcall(UnitDistanceSquared, unit)
+					counts.distance = (counts.distance or 0) + (measured and Readable(checked) and checked and 1 or 0)
+				end
+				--@end-debug@
 				if need then
 					counts.needs = counts.needs + 1
 				else
@@ -760,6 +779,9 @@ function ns.NextNeed()
 					need.buffedWith, need.buffedAt = buffer.spellID, buffer.at
 					buffered = need
 				end
+				if key == shownKey and need.buff == shown.buff and need.why == shown.why then
+					kept = need
+				end
 				if unit == "player" and need.why == "missing" then
 					mine = need
 				elseif need.why ~= "missing" then
@@ -771,7 +793,9 @@ function ns.NextNeed()
 				else
 					strangerWaits = strangerWaits or need
 				end
-				if buffered or ((mine or first) and not lookForBuffer) then
+				-- Until the player on the line is read, the first need found may not be the answer.
+				local settled = kept or not shownKey or seen[shownKey]
+				if buffered or ((mine or first or kept) and settled and not lookForBuffer) then
 					--@debug@
 					answered = answered or { ms = debugprofilestop() - scanStarted, auras = spent.auras, range = spent.range,
 						names = spent.names }
@@ -793,7 +817,7 @@ function ns.NextNeed()
 		end
 		buffered = latest and OffScreenNeed(latest, ns.buffedBy[latest])
 	end
-	local answer = buffered or mine or first or groupWaits or strangerWaits or topUp or retry
+	local answer = buffered or mine or kept or first or groupWaits or strangerWaits or topUp or retry
 	--@debug@
 	-- While logging, the scan reads every unit; "scan to answer" and its steps are what it costs where it would stop
 	-- otherwise. The rest of "scan to answer" is the other per-unit reads: who the unit is, and the checks in NeedFor.
@@ -899,7 +923,7 @@ local function Refresh()
 	elseif C_Secrets.ShouldAurasBeSecret() then
 		why = "auras_secret"
 	else
-		need = ns.NextNeed()
+		need = ns.NextNeed(current)
 		why = "nobody_needs"
 		if not PlatesShown() and ns.toolkit:SayOnce(ns.module, ns.account, "plateSettingsTold", ns.voice.plates) then
 			ns.toolkit:Trace(ns.module, "plates told")

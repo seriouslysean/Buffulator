@@ -12,6 +12,7 @@ Buffulator's own rules and choices, each with the evidence behind it. What the g
 - Read each rank's learned level with `C_Spell.GetSpellLevelLearned`; ship only the rank spell IDs (`Data/Seed.lua`, [dev.md](dev.md), "Seeding").
 - Skip a player wearing the group buff that covers the single one (Gift of the Wild, Arcane Brilliance, the Prayers, the Greater Blessings).
 - Order: someone who just buffed you, then you for a buff you have none of, then your group, your target, then players around you. After those, a missing buff comes before a weaker rank or one about to run out, yours included.
+- Keep the player on the line while they need the same buff for the same reason; only someone who just buffed you, your own missing buff, or a failed cast moves it on. The order tokens are read in changes at each refresh in a crowd (plates come and go, the mouseover moves, each press changes your target): the line moved between players at a press 59 times in 112 with no cast landing and nobody held back (Steam Deck, Stormwind, 2026-12-09, 0d47a9a).
 - When your target is passed over, the working log says why once per target and reason (`target passed over ... reason=`): `out_of_range` is too far, `no_range_answer` is the game giving no range answer, `secret_identity` is a player whose GUID and name are both hidden, `level_unknown` is a level the game has not given yet, `not_allowed` is a buff they lack that an option or rule keeps from them (Thorns for a stranger, either druid buff for a druid), and `has_buffs` is every buff they may have from you worn. Target a player who is not offered to ask.
 - A press whose cast fails or casts nothing sends that player behind everyone who can take a buff; when only they are left, they come back after 5, 10, 20, then 60 seconds. The working log shows `held back ... reason=failed` or `reason=no_cast`.
   - Not seen: whether 1.5 seconds is long enough for a cast to report back, and whether `UNIT_SPELLCAST_SENT`'s target name matches the name the macro used, with or without the realm.
@@ -38,6 +39,8 @@ Buffulator's own rules and choices, each with the evidence behind it. What the g
 - Read a player's class and group once a scan.
 - Draw the line again only when it was hidden, or its buff icon, incoming icon, name, color or place changed.
 - Not seen: the scan's time with this in place, and whether `UNIT_AURA` comes for every nameplate token as its player's buffs change.
+- A crowd of about 40 plates took 5 to 14 ms in 33 frames with the working log on, which reads every unit (Steam Deck, Stormwind, 2026-12-09, 0d47a9a). The working build's timing lines split the scan ([dev.md](dev.md)) for the next crowd.
+- Not seen: whether `UnitDistanceSquared`, which Blizzard's raid frames read (`CompactUnitFrame.lua`), measures a stranger; the working build's scan line counts those it measured (`distance_strangers`), to decide whether to offer the nearest first.
 
 ### Blessings
 
