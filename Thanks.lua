@@ -172,6 +172,10 @@ end
 
 -- The buffs on you now: their aura instances, the auras, and their spell IDs for the log; nil while they read hidden.
 local function WornNow()
+	-- While hidden, an empty slot can read as the end of the list, which would take every buff for new.
+	if C_Secrets.ShouldAurasBeSecret() then
+		return nil, nil, "hidden"
+	end
 	local ids, auras, spells = {}, {}, {}
 	for index = 1, ns.MAX_BUFFS do
 		local aura = C_UnitAuras.GetBuffDataByIndex("player", index)

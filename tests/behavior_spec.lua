@@ -126,6 +126,7 @@ C_UnitAuras = {
 		local aura = U(unit) and U(unit).auras[index]
 		if aura == nil then return nil end
 		-- In a fight every field reads secret (UnitAuraDocumentation.lua, SecretWhenUnitAuraRestricted).
+		if world.aurasHidden and world.secret == "none" then return nil end
 		if world.aurasHidden and world.secret then
 			return { auraInstanceID = world.secret, spellId = world.secret, isHelpful = world.secret }
 		end
@@ -1759,6 +1760,15 @@ describe("Thanks", function()
 			client.Fire("UNIT_AURA", "player", { addedAuras = {} })
 			later(11)
 			assert.are.same({ "THANK Kindly" }, world.emotes)
+		end)
+
+		-- Hidden buffs may read as none at all, which would take every buff worn for new.
+		it("thanks nothing worn before a fight when hidden buffs read as none as it starts", function()
+			table.insert(world.units.player.auras, blessing)
+			client.Fire("UNIT_AURA", "player", { addedAuras = {} })
+			world.secret = "none"
+			fight(function() end, true)
+			assert.are.same({}, world.emotes)
 		end)
 
 		-- A full update may give every aura a new instance, so one before it was taken as new.
