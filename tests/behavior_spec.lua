@@ -740,12 +740,16 @@ describe("Saved options", function()
 end)
 
 -- A build handed to players read the whole crowd for lines its log drops.
+-- The release build drops the working log's debug block; there it must be gone.
+local working
+do
+	local file = io.open("Troubleshooting.lua")
+	working = file:read("*a"):find("--@debug@", 1, true) ~= nil
+	file:close()
+end
+
 describe("A tester build", function()
 	local metadata = C_AddOns.GetAddOnMetadata
-	-- The release build drops the working log's debug block; there it must be gone.
-	local file = io.open("Troubleshooting.lua")
-	local working = file:read("*a"):find("--@debug@", 1, true) ~= nil
-	file:close()
 	before_each(function()
 		reset()
 		C_AddOns.GetAddOnMetadata = function(addon, field)
@@ -851,6 +855,7 @@ describe("A tester build", function()
 			assert.is_truthy(log:find("result=" .. result, 1, true), result)
 		end
 	end)
+
 end)
 
 -- While logging the scan reads every unit to count them, instead of stopping at the answer; the answer must
@@ -871,6 +876,19 @@ describe("Scan with the working log on", function()
 			assert.are.equal(HEAD .. "/targetexact Kindly\n/cast [help,nodead] Mark of the Wild(Rank 3)\n/cleartarget", text)
 		end)
 	end
+
+	-- A crowd's slow frames could not say whether buffs, range or names took the time, or what the scan costs where a
+	-- release stops at the answer.
+	it("times each step of the scan for the log's timing lines", function()
+		start()
+		world.units.nameplate1 = { guid = "Player-1-0005", name = "Kindly", level = 40, auras = {} }
+		macro()
+		-- The lines the log writes at logout (toolkit Work.lua, WriteTimings).
+		local timings = table.concat(ns.toolkit:TimingLines(ns.module), "\n")
+		for _, step in ipairs({ "scan to answer", "scan auras", "scan range", "scan names" }) do
+			assert.are.equal(working, timings:find("timing name=\"" .. step .. "\"", 1, true) ~= nil, step)
+		end
+	end)
 end)
 
 -- A player in range went unoffered and the log could not say why: it counted the players passed over without naming them,

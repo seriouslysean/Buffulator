@@ -151,6 +151,8 @@ local pool = {}
 -- it, no top-up is ever offered (counted as plenty left), and the log is how that shows.
 local timeHidden = 0
 --@debug@
+-- Where a scan's time goes, for the working log's timing lines: reading buffs, checking range and reading names.
+local spent = { auras = 0, range = 0, names = 0 }
 -- Each camp benefit is "mutually exclusive with" one of our buffs (spell text, client 1.60.1.71139), so a cast would
 -- wipe it. Whether a player's camp benefits read by spell ID is unmeasured (docs/design.md, "Blessings"): the working
 -- log says once per spell ID that one was read, and decides nothing.
@@ -228,7 +230,13 @@ local function Wearing(unit, key)
 	if not entry or entry.key ~= key or entry == hovered then
 		entry = entry or { has = {} }
 		entry.key = key
+		--@debug@
+		local started = debugprofilestop()
+		--@end-debug@
 		entry.readable, entry.hidden, entry.tank = ReadBuffs(unit, entry.has)
+		--@debug@
+		spent.auras = spent.auras + debugprofilestop() - started
+		--@end-debug@
 		wearingOf[unit] = entry ~= hovered and entry or nil
 	end
 	timeHidden = timeHidden + entry.hidden
@@ -438,7 +446,13 @@ local function NeedFor(unit, guid, key)
 	-- Nil means the game could not check (Blizzard's API docs), as for a group member too far away to see, so only
 	-- you count as in reach without an answer.
 	-- Its answer is never hidden (IsSpellInRange, SpellDocumentation.lua: no secret return).
+	--@debug@
+	local started = debugprofilestop()
+	--@end-debug@
 	local inRange = unit == "player" or C_Spell.IsSpellInRange(pickSpell, unit)
+	--@debug@
+	spent.range = spent.range + debugprofilestop() - started
+	--@end-debug@
 	if inRange == nil then
 		return nil, "no_range_answer"
 	end
@@ -448,7 +462,13 @@ local function NeedFor(unit, guid, key)
 	-- A macro names you, your target and your group in the cast; anyone else is reached by /targetexact and back
 	-- (docs/design.md, "Buff Next").
 	local direct = unit == "player" or unit == "target" or them.grouped
+	--@debug@
+	started = debugprofilestop()
+	--@end-debug@
 	local name = direct and GetUnitName(unit, true) or FullName(unit)
+	--@debug@
+	spent.names = spent.names + debugprofilestop() - started
+	--@end-debug@
 	if not Readable(name) then
 		return nil, "secret_name"
 	end
@@ -632,6 +652,10 @@ local function OffScreenNeed(guid, buffer)
 end
 
 function ns.NextNeed()
+	--@debug@
+	local scanStarted, answeredMs = debugprofilestop(), nil
+	spent.auras, spent.range, spent.names = 0, 0, 0
+	--@end-debug@
 	local now = GetTime()
 	for guid, entry in pairs(ns.buffedBy) do
 		if now - entry.at > BUFFED_BY_SECONDS then
@@ -669,7 +693,13 @@ function ns.NextNeed()
 		-- The name keys a player whose GUID is hidden and finds a failed cast by name; a mob's is never needed.
 		local ok, name = false, nil
 		if exists and (not guid or MaybeFriend(unit)) then
+			--@debug@
+			local started = debugprofilestop()
+			--@end-debug@
 			ok, name = pcall(FullName, unit)
+			--@debug@
+			spent.names = spent.names + debugprofilestop() - started
+			--@end-debug@
 		end
 		local key = guid or (ok and Readable(name) and name) or nil
 		local plate = SCANNED[unit] == "plate"
@@ -742,6 +772,9 @@ function ns.NextNeed()
 					strangerWaits = strangerWaits or need
 				end
 				if buffered or ((mine or first) and not lookForBuffer) then
+					--@debug@
+					answeredMs = answeredMs or debugprofilestop() - scanStarted
+					--@end-debug@
 					if ns.TESTER or not counts then
 						break
 					end
@@ -760,6 +793,15 @@ function ns.NextNeed()
 		buffered = latest and OffScreenNeed(latest, ns.buffedBy[latest])
 	end
 	local answer = buffered or mine or first or groupWaits or strangerWaits or topUp or retry
+	--@debug@
+	-- While logging, the scan reads every unit; "scan to answer" is what it costs where it would stop otherwise.
+	local scanMs = debugprofilestop() - scanStarted
+	ns.toolkit:TimeMs(ns.module, "scan", scanMs)
+	ns.toolkit:TimeMs(ns.module, "scan to answer", answeredMs or scanMs)
+	ns.toolkit:TimeMs(ns.module, "scan auras", spent.auras)
+	ns.toolkit:TimeMs(ns.module, "scan range", spent.range)
+	ns.toolkit:TimeMs(ns.module, "scan names", spent.names)
+	--@end-debug@
 	if counts and not (ns.TESTER and answer) then
 		TraceScan(counts)
 	end

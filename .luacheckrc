@@ -11,7 +11,7 @@ read_globals = {
 	"InCombatLockdown", "RegisterStateDriver", "TargetFrameAuraContainerDefaults", "GetCVarBool", "C_CVar", "UIErrorsFrame", "SPELL_STAT4_NAME", "SPELL_STAT5_NAME", "IsStealthed", "UnitIsAFK", "IsInGroup", "IsInRaid", "issecretvalue", "LibStub", "PlayerFrame",
 	"RAID_CLASS_COLORS", "SETTINGS_KEYBINDINGS_LABEL", "UIParent", "UnitCanAssist", "UnitClass",
 	"UnitExists", "UnitGroupRolesAssigned", "UnitGUID", "UnitInParty", "UnitInRaid", "UnitIsConnected",
-	"TOOLTIP_UPDATE_TIME", "UnitIsDeadOrGhost", "UnitIsPlayer", "UnitIsPVP", "UnitIsUnit", "UnitLevel", "UnitNameFromGUID", "GetPlayerInfoByGUID", "UNIT_NAMEPLATES_AUTOMODE", "UNIT_NAMEPLATES_SHOW_FRIENDS",
+	"TOOLTIP_UPDATE_TIME", "UnitIsDeadOrGhost", "UnitIsPlayer", "UnitIsPVP", "UnitIsUnit", "UnitLevel", "UnitNameFromGUID", "GetPlayerInfoByGUID", "debugprofilestop", "UNIT_NAMEPLATES_AUTOMODE", "UNIT_NAMEPLATES_SHOW_FRIENDS",
 }
 files["tests"] = { std = "+busted", ignore = { "111", "112", "121", "122", "211", "212", "213", "431", "542" } }
 
