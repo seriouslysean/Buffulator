@@ -189,12 +189,40 @@ local function BuffList()
 	return table.concat(spells, ",")
 end
 
--- When the fight not yet caught up began. Blizzard's aura frames read every aura again as a fight starts and ends
--- (Blizzard_AuraContainer/Blizzard_CustomAuraContainer.lua, FullAuraRefreshEvents). Once buffs read again, a buff that
--- began after this, by its end less its duration, landed in the fight and is thanked then. Its start is the client's
--- own time, so it holds when buffs were hidden as the fight began or an update gave them new instances.
-local fightAt
+-- When the fight not yet caught up began, and the aura instances worn then. Blizzard's aura frames read every aura again
+-- as a fight starts and ends (Blizzard_AuraContainer/Blizzard_CustomAuraContainer.lua, FullAuraRefreshEvents). Once buffs
+-- read again, a buff that began after this, by its end less its duration, landed in the fight and is thanked then, unless
+-- its instance was worn as it began: a refresh in place moves its end but keeps its instance. The start alone decides
+-- when the instances could not be read as it began.
+local fightAt, wornAtFight
 local hiddenInFight = 0
+
+-- The aura instances on you now, or nil while they read hidden.
+local function Instances()
+	if C_Secrets.ShouldAurasBeSecret() then
+		return nil
+	end
+	local ids = {}
+	for index = 1, ns.MAX_BUFFS do
+		local aura = C_UnitAuras.GetBuffDataByIndex("player", index)
+		if aura == nil then
+			return ids
+		end
+		if not ns.toolkit.Readable(aura) or Hidden(aura.auraInstanceID) then
+			return nil
+		end
+		if aura.auraInstanceID ~= nil then
+			ids[aura.auraInstanceID] = true
+		end
+	end
+	return ids
+end
+
+-- The log lists your buffs at a fight's edges and a full update, so a buff that came then shows; the walk is skipped
+-- while nothing is logged.
+local function Logging()
+	return ns.toolkit:IsLogging(ns.module)
+end
 
 -- After a fight, once buffs read again: each buff that began in it goes through Landed as if it had just. One already
 -- read as it landed is not thanked twice: its player counts as thanked, or is already in the waiting thanks.
@@ -214,15 +242,16 @@ local function CatchUp()
 		end
 		auras[#auras + 1] = aura
 	end
-	local began = fightAt
-	fightAt = nil
+	local began, worn = fightAt, wornAtFight
+	fightAt, wornAtFight = nil, nil
 	if hiddenInFight > 0 then
 		ns.toolkit:Trace(ns.module, "fight auras hidden", "updates", hiddenInFight)
 	end
 	hiddenInFight = 0
 	for _, aura in ipairs(auras) do
 		local duration, ends = aura.duration, aura.expirationTime
-		if duration and ends and duration > 0 and ends > 0 and ends - duration >= began then
+		local kept = worn and ns.toolkit.Readable(aura.auraInstanceID) and worn[aura.auraInstanceID]
+		if duration and ends and duration > 0 and ends > 0 and ends - duration >= began and not kept then
 			Landed(aura)
 		end
 	end
@@ -245,21 +274,27 @@ function ns.InitThanks()
 			-- A full update is the client listing every aura again (login, zoning), not a buff landing. The log lists your
 			-- buffs then, so a buff that came in one shows.
 			if info.isFullUpdate then
-				return ns.toolkit:Trace(ns.module, "aura full update", "buffs", (BuffList()))
+				if Logging() then
+					ns.toolkit:Trace(ns.module, "aura full update", "buffs", (BuffList()))
+				end
+				return
 			end
 			for _, aura in ipairs(info.addedAuras or {}) do
 				Landed(aura)
 			end
 		end,
-		-- The log lists your buffs as each fight starts and ends, so a buff that landed in one shows.
 		PLAYER_REGEN_DISABLED = function()
 			if not fightAt then
-				fightAt, hiddenInFight = GetTime(), 0
+				fightAt, wornAtFight, hiddenInFight = GetTime(), Instances(), 0
 			end
-			ns.toolkit:Trace(ns.module, "fight start", "buffs", (BuffList()))
+			if Logging() then
+				ns.toolkit:Trace(ns.module, "fight start", "buffs", (BuffList()))
+			end
 		end,
 		PLAYER_REGEN_ENABLED = function()
-			ns.toolkit:Trace(ns.module, "fight end", "buffs", (BuffList()))
+			if Logging() then
+				ns.toolkit:Trace(ns.module, "fight end", "buffs", (BuffList()))
+			end
 			CatchUp()
 		end,
 		-- Dying takes every buff off: the players who buff you again are thanked again.

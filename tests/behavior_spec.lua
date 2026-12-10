@@ -127,6 +127,10 @@ C_UnitAuras = {
 		if aura == nil then return nil end
 		-- In a fight every field reads secret (UnitAuraDocumentation.lua, SecretWhenUnitAuraRestricted).
 		if world.aurasHidden and world.secret == "none" then return nil end
+		if world.timesHidden and type(aura) == "table" then
+			return { spellId = aura[1], duration = world.timesHidden, expirationTime = world.timesHidden,
+				auraInstanceID = aura, isHelpful = true }
+		end
 		if world.aurasHidden and world.secret then
 			return { auraInstanceID = world.secret, spellId = world.secret, isHelpful = world.secret }
 		end
@@ -1774,6 +1778,29 @@ describe("Thanks", function()
 				hiddenUpdate()
 			end)
 			assert.are.same({}, world.emotes)
+		end)
+
+		-- A refresh moves a buff's end but keeps its instance; out of a fight it is never thanked either.
+		it("thanks no buff worn before the fight and refreshed in it", function()
+			local worn = blessing(600)
+			fight(function()
+				worn.expires = world.now + 1800
+				hiddenUpdate()
+			end)
+			assert.are.same({}, world.emotes)
+		end)
+
+		-- With buffs readable again but their times still hidden, the catch-up waits for the next update.
+		it("thanks them once their times read after the fight", function()
+			fight(function()
+				landsHidden()
+				world.timesHidden = SECRET
+			end)
+			assert.are.same({}, world.emotes)
+			world.timesHidden = nil
+			client.Fire("UNIT_AURA", "player", { addedAuras = {} })
+			later(11)
+			assert.are.same({ "THANK Kindly" }, world.emotes)
 		end)
 
 		it("thanks them when they land after a full update in the fight", function()
