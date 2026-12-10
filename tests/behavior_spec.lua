@@ -840,13 +840,37 @@ describe("A tester build", function()
 		ns.StartWorkingLog()
 		local button = _G.BuffulatorBuffNext
 		button.scripts.OnClick(button, "LeftButton", false)
-		for event in pairs(ns.module.testerWatch) do
+		for event in pairs(ns.module.releaseWatch) do
 			client.Fire(event, "player", "Cast-1", MARK_3)
 		end
 		local log = table.concat(ns.account.devLog, "\n")
 		for _, result in ipairs({ "succeeded", "failed", "failed_quiet" }) do
 			assert.is_truthy(log:find("result=" .. result, 1, true), result)
 		end
+	end)
+
+	-- A release's log keeps only the kit's own lines unless a module lists more; a player's report could not say why a
+	-- press did nothing.
+	it("keeps in a release how a cast ended and who it held back, and no scan", function()
+		if not working then return assert.is_nil(ns.StartWorkingLog) end
+		local beta = C_AddOns.GetAddOnMetadata
+		C_AddOns.GetAddOnMetadata = function(addon, field)
+			if field == "Version" then return "v1.0.0" end
+			return beta(addon, field)
+		end
+		ns.account.watch = true
+		ns.StartWorkingLog()
+		world.units.nameplate1 = { guid = "Player-1-0005", name = "Kindlyname", level = 20, auras = {} }
+		macro()
+		local button = _G.BuffulatorBuffNext
+		button.scripts.OnClick(button, "LeftButton", false)
+		client.Fire("UNIT_SPELLCAST_FAILED", "player", "Cast-1", MARK_3)
+		later(2)
+		local log = table.concat(ns.account.devLog, "\n")
+		assert.is_truthy(log:find("result=failed", 1, true))
+		assert.is_truthy(log:find("held back", 1, true))
+		assert.is_nil(log:find(" scan ", 1, true))
+		assert.is_nil(log:find("Kindlyname", 1, true))
 	end)
 end)
 

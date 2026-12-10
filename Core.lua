@@ -8,11 +8,12 @@ ns.L = LibStub("AceLocale-3.0"):GetLocale(addonName)
 ns.module = toolkit:NewModule(addonName, "WARLOCK")
 -- A build handed to players: its log takes few lines, so no work is done for the others.
 ns.TESTER = toolkit.IsTester(ns.module)
--- What a beta's log answers: why a press did nothing, why nobody is offered, why there is no macro. The kit writes a
--- label for a player's name, and runs only the listed watch events; a release lists none (its docs/rules.md, "Tester build").
-ns.module.testerKeep = { ["held back"] = true, cast = true, scan = true, ["macro not made"] = true,
-	["range check failed"] = true }
-ns.module.testerWatch = { UNIT_SPELLCAST_SUCCEEDED = true, UNIT_SPELLCAST_FAILED = true, UNIT_SPELLCAST_FAILED_QUIET = true }
+-- What a tagged build's log answers. The kit writes a label for a player's name, and runs only the listed watch events
+-- (its docs/rules.md, "Tester build"). A release: how each cast ended and why a press held a player back. A beta, those
+-- too: why nobody is offered, why there is no macro, why the range check stopped.
+ns.module.releaseKeep = { ["held back"] = true, cast = true }
+ns.module.releaseWatch = { UNIT_SPELLCAST_SUCCEEDED = true, UNIT_SPELLCAST_FAILED = true, UNIT_SPELLCAST_FAILED_QUIET = true }
+ns.module.testerKeep = { scan = true, ["macro not made"] = true, ["range check failed"] = true }
 ns.module.short = "buff" -- the build line's name; the title's capitals alone would be "b"
 
 -- Saved data upgrades, one function per step, in order (toolkit docs/rules.md, "Data"); none yet, as no save from
