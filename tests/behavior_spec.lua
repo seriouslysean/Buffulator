@@ -1241,6 +1241,14 @@ describe("Casters first", function()
 		assert.are.equal("Intellect for Warriors and Rogues", ns.settings.buffNoMana.label)
 	end)
 
+	-- A wrong string number left an emote's row with no label and passed every check.
+	it("labels each emote's row with its slash command", function()
+		for _, emote in ipairs(ns.EMOTES) do
+			assert.are.equal("/" .. emote.token:lower(), client.GlobalStrings()["EMOTE" .. emote.number .. "_CMD1"])
+			assert.are.equal(_G["EMOTE" .. emote.number .. "_CMD1"], ns.settings["emote" .. emote.token].label)
+		end
+	end)
+
 	it("shows no such row to a druid", function()
 		assert.is_nil(ns.settings.buffNoMana)
 	end)
