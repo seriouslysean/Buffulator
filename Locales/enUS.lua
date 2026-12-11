@@ -13,6 +13,7 @@ L["Thanks"] = true
 L["Thank Players Who Buff You"] = true
 L["Does an emote at a player when their buff lands on you."] = true
 L["Thank Delay"] = true
+L["Thank Emotes"] = true
 L["Thank in a Party"] = true
 L["Thanks players while you are in a party."] = true
 L["Thank in a Raid"] = true

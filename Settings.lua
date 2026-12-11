@@ -31,20 +31,16 @@ local function EmoteRows()
 end
 
 local function ThanksRows()
-	local rows = {
+	return {
 		{ kind = "checkbox", key = "thank", label = L["Thank Players Who Buff You"], default = DEFAULTS.thank,
 			tooltip = L["Does an emote at a player when their buff lands on you."] },
 		{ kind = "checkbox", key = "thankInParty", label = L["Thank in a Party"], default = DEFAULTS.thankInParty,
 			under = "thank", tooltip = L["Thanks players while you are in a party."] },
 		{ kind = "checkbox", key = "thankInRaid", label = L["Thank in a Raid"], default = DEFAULTS.thankInRaid,
 			under = "thank", tooltip = L["Thanks players while you are in a raid."] },
+		{ kind = "choice", key = "thankDelay", label = L["Thank Delay"], default = DEFAULTS.thankDelay, under = "thank",
+			tooltip = L["Choose how long to wait before the emote."], values = DELAY_CHOICES },
 	}
-	for _, row in ipairs(EmoteRows()) do
-		rows[#rows + 1] = row
-	end
-	rows[#rows + 1] = { kind = "choice", key = "thankDelay", label = L["Thank Delay"], default = DEFAULTS.thankDelay, under = "thank",
-		tooltip = L["Choose how long to wait before the emote."], values = DELAY_CHOICES }
-	return rows
 end
 
 -- An option that changes who is offered a buff; ns.RequestRefresh is looked up when it runs, as Buffs.lua sets it.
@@ -149,6 +145,7 @@ function ns.InitSettings()
 		{ heading = L["Buffs"], place = "features", rows = Logged(BuffSectionRows()) },
 		-- The switch, then its children, then its choice (kit docs/options.md, "Order and grouping").
 		{ heading = L["Thanks"], place = "features", rows = Logged(ThanksRows()) },
+		{ heading = L["Thank Emotes"], place = "features", rows = Logged(EmoteRows()) },
 		{ heading = SETTINGS_KEYBINDINGS_LABEL, place = "blizzard", rows = {
 			{ kind = "keybinding", binding = ns.BINDING },
 		} },
