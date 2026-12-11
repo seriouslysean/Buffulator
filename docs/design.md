@@ -104,30 +104,32 @@ Buffulator's own rules and choices, each with the evidence behind it. What the g
 
 ### Emotes
 
-The emotes offered, best fit first, from the text each shows aimed at a player and whether it animates (`EmotesText` and `EmotesTextData`, build 71139).
+The emotes offered, in options order, with what each shows at one player and at nobody and whether it animates (`EmotesText`, `EmotesTextData` and `Emotes`, build 71139). Jig is the sender.
 
-| Emote | You see | They see | Animation, voice line |
+| Emote | At one player, they see | At nobody, everyone sees | Animates |
 |---|---|---|---|
-| `/thank` | You thank Kindly. | Jig thanks you. | Yes, yes |
-| `/bow` | You bow before Kindly. | Jig bows before you. | Yes, no |
-| `/salute` | You salute Kindly with respect. | Jig salutes you with respect. | Yes, no |
-| `/cheer` | You cheer at Kindly. | Jig cheers at you. | Yes, yes |
-| `/applaud` | You applaud at Kindly. Bravo! | Jig applauds at you. Bravo! | Yes, yes |
-| `/wave` | You wave at Kindly. | Jig waves at you. | Yes, no |
-| `/nod` | You nod at Kindly. | Jig nods at you. | Yes, yes |
-| `/curtsey` | You curtsey before Kindly. | Jig curtsies before you. | The bow animation, no |
-| `/commend` | You commend Kindly on a job well done. | Jig commends you on a job well done. | Not in the chat menu lists |
-| `/smile` | You smile at Kindly. | Jig smiles at you. | No, no |
-| `/highfive` | You give Kindly a high five! | Jig gives you a high five! | No, no |
-| `/flex` | You flex at Kindly. Oooooh so strong! | Jig flexes at you. Oooooh so strong! | Yes, no |
-| `/roar` | You roar with bestial vigor at Kindly. So fierce! | Jig roars with bestial vigor at you. So fierce! | Yes, yes |
-| `/praise` | You lavish praise upon Kindly. | Jig lavishes praise upon you. | No, no |
+| `/thank` | Jig thanks you. | Jig thanks everyone. | Yes |
+| `/bow` | Jig bows before you. | Jig bows down graciously. | Yes |
+| `/applaud` | Jig applauds at you. Bravo! | Jig applauds. Bravo! | Yes |
+| `/flex` | Jig flexes at you. Oooooh so strong! | Jig flexes his muscles. Oooooh so strong! | Yes |
+| `/roar` | Jig roars with bestial vigor at you. So fierce! | Jig roars with bestial vigor. So fierce! | Yes |
+| `/salute` | Jig salutes you with respect. | Jig stands at attention and salutes. | Yes |
+| `/cheer` | Jig cheers at you. | Jig cheers! | Yes |
+| `/commend` | Jig commends you on a job well done. | Jig commends everyone on a job well done. | Yes |
+| `/curtsey` | Jig curtsies before you. | Jig curtsies. | Yes |
+| `/drink` | Jig raises a drink to you. Cheers! | Jig raises a drink in the air before chugging it down. Cheers! | Yes |
+| `/happy` | Jig is very happy with you! | Jig is filled with happiness! | No |
+| `/praise` | Jig lavishes praise upon you. | Jig praises the Light. | No |
+| `/smile` | Jig smiles at you. | Jig smiles. | No |
+| `/whoa` | Jig is blown away by you. | Jig is blown away. | Yes |
 
 - Start with `/thank` alone checked, the game's default thank emote. Each thanks picks one checked emote at random, never the same one twice in a row.
-- The last four are playful, offered for the characters whose players want them.
-- Send only the emotes the player checked, at one player or at several. At nobody `/praise` reads "Jig praises the Light.".
-- Leave out `/hug`, `/kiss`, `/love` and `/proud` (personal), `/golfclap` (unimpressed), `/kneel` (leaves you kneeling), `/grin` and `/wink` (a leer) and `/yw` (says you did the helping).
-- On the options page, `/thank` first, then the game's chat menu order: its Emote list (`/wave`, `/bow`, `/applaud`, `/flex`, `/roar`, `/salute`), its Voice Emote list (`/cheer`, `/nod`), then `/curtsey`, `/commend`, `/highfive`, `/praise` and `/smile`, which are in neither (source, `Blizzard_ChatFrameBase/Mainline/ChatEmoteConstants.lua`, `EmoteList` and `TextEmoteSpeechList`).
+- Send only the emotes the player checked, at one player or at several.
+- Offer 14. With the thanks switch, party and raid that is 17 checkboxes in the section. A page of 18 checkboxes passed on the Steam Deck (toolkit `docs/options.md`).
+- Leave out greetings (`/wave`, `/hail`), plain nods (`/nod`), and lines that ask at nobody (`/highfive`: "puts up his hand for a high five").
+- Leave out copies (`/clap` of `/applaud`, `/toast` of `/drink`, whose line at nobody says "Cheres!").
+- Leave out `/hug`, `/kiss`, `/love` and `/proud` (personal), `/golfclap` (unimpressed), `/kneel` (leaves you kneeling), `/grin` and `/wink` (a leer), `/congratulate` (an achievement) and `/yw` (says you did the helping).
+- On the options page, `/thank` first, then the game's chat menu order: its Emote list (`/bow`, `/applaud`, `/flex`, `/roar`, `/salute`), its Voice Emote list (`/cheer`), then the rest A to Z (source, `Blizzard_ChatFrameBase/Mainline/ChatEmoteConstants.lua`, `EmoteList` and `TextEmoteSpeechList`).
 - Label each with the game's own slash command (`EMOTEnn_CMD1`), so it follows the player's language.
 
 ## TOC icon

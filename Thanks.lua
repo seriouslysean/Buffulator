@@ -10,11 +10,11 @@ local MAX_WAIT = 10
 -- The emotes offered, the default first, then in the order of the game's chat menu (docs/design.md, "Emotes"), each with the
 -- number of its game strings (EMOTEnn_CMD1 is its slash command in the player's language).
 ns.EMOTES = {
-	{ token = "THANK", number = 98 }, { token = "WAVE", number = 102 }, { token = "BOW", number = 17 },
-	{ token = "APPLAUD", number = 5 }, { token = "FLEX", number = 42 }, { token = "ROAR", number = 76 },
-	{ token = "SALUTE", number = 79 }, { token = "CHEER", number = 21 }, { token = "NOD", number = 68 },
-	{ token = "CURTSEY", number = 34 }, { token = "COMMEND", number = 154 }, { token = "HIGHFIVE", number = 380 },
-	{ token = "PRAISE", number = 123 }, { token = "SMILE", number = 145 },
+	{ token = "THANK", number = 98 }, { token = "BOW", number = 17 }, { token = "APPLAUD", number = 5 },
+	{ token = "FLEX", number = 42 }, { token = "ROAR", number = 76 }, { token = "SALUTE", number = 79 },
+	{ token = "CHEER", number = 21 }, { token = "COMMEND", number = 154 }, { token = "CURTSEY", number = 34 },
+	{ token = "DRINK", number = 36 }, { token = "HAPPY", number = 55 }, { token = "PRAISE", number = 123 },
+	{ token = "SMILE", number = 145 }, { token = "WHOA", number = 517 },
 }
 -- Seconds to wait, as a range, so the thanks does not land on the same beat every time.
 ns.DELAYS = {

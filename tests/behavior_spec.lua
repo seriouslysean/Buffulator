@@ -734,9 +734,9 @@ describe("Saved options", function()
 		return ns
 	end
 	it("keeps a character's own options apart from the account's", function()
-		loadSaved({ schema = 5, emoteNOD = true }, { schema = 5, emoteNOD = false, emoteWAVE = true })
-		assert.is_false(ns.db.emoteNOD)
-		assert.is_true(ns.db.emoteWAVE)
+		loadSaved({ schema = 5, emoteBOW = true }, { schema = 5, emoteBOW = false, emoteCHEER = true })
+		assert.is_false(ns.db.emoteBOW)
+		assert.is_true(ns.db.emoteCHEER)
 	end)
 end)
 

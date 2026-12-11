@@ -15,7 +15,7 @@ for _, cvar in ipairs(ns.module.stateCVars) do
 	STATE_CVARS[cvar] = true
 end
 
--- A saved option's name as a log key: showNeed is show_need, emoteNOD is emote_nod.
+-- A saved option's name as a log key: showNeed is show_need, emoteBOW is emote_bow.
 local function LogKey(name)
 	return (name:gsub("(%l)(%u)", "%1_%2"):lower())
 end
