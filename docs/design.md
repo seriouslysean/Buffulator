@@ -123,7 +123,8 @@ The emotes offered, in options order, with what each shows at one player and at 
 | `/smile` | Jig smiles at you. | Jig smiles. | No |
 | `/whoa` | Jig is blown away by you. | Jig is blown away. | Yes |
 
-- Start with `/thank` alone checked, the game's default thank emote. Each thanks picks one checked emote at random, never the same one twice in a row.
+- Start with `/thank` alone checked, the game's default thank emote.
+- Pick one checked emote at random for each thanks. Skip the last one sent while another is checked.
 - Send only the emotes the player checked, at one player or at several.
 - Offer 14. With the thanks switch, party and raid that is 17 checkboxes in the section. A page of 18 checkboxes passed on the Steam Deck (toolkit `docs/options.md`).
 - Leave out greetings (`/wave`, `/hail`), plain nods (`/nod`), and lines that ask at nobody (`/highfive`: "puts up his hand for a high five").
