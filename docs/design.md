@@ -109,28 +109,29 @@ The emotes offered, in options order, with what each shows at one player and at 
 | Emote | At one player, they see | At nobody, everyone sees | Animates |
 |---|---|---|---|
 | `/thank` | Jig thanks you. | Jig thanks everyone. | Yes |
+| `/wave` | Jig waves at you. | Jig waves. | Yes |
 | `/bow` | Jig bows before you. | Jig bows down graciously. | Yes |
 | `/applaud` | Jig applauds at you. Bravo! | Jig applauds. Bravo! | Yes |
 | `/flex` | Jig flexes at you. Oooooh so strong! | Jig flexes his muscles. Oooooh so strong! | Yes |
 | `/roar` | Jig roars with bestial vigor at you. So fierce! | Jig roars with bestial vigor. So fierce! | Yes |
 | `/salute` | Jig salutes you with respect. | Jig stands at attention and salutes. | Yes |
 | `/cheer` | Jig cheers at you. | Jig cheers! | Yes |
+| `/nod` | Jig nods at you. | Jig nods. | Yes |
 | `/commend` | Jig commends you on a job well done. | Jig commends everyone on a job well done. | Yes |
 | `/curtsey` | Jig curtsies before you. | Jig curtsies. | Yes |
 | `/drink` | Jig raises a drink to you. Cheers! | Jig raises a drink in the air before chugging it down. Cheers! | Yes |
 | `/happy` | Jig is very happy with you! | Jig is filled with happiness! | No |
 | `/praise` | Jig lavishes praise upon you. | Jig praises the Light. | No |
 | `/smile` | Jig smiles at you. | Jig smiles. | No |
-| `/whoa` | Jig is blown away by you. | Jig is blown away. | Yes |
 
 - Start with `/thank` alone checked, the game's default thank emote.
 - Pick one checked emote at random for each thanks. Skip the last one sent while another is checked.
 - Send only the emotes the player checked, at one player or at several.
-- Offer 14. With the thanks switch, party and raid that is 17 checkboxes in the section. A page of 18 checkboxes passed on the Steam Deck (toolkit `docs/options.md`).
-- Leave out greetings (`/wave`, `/hail`), plain nods (`/nod`), and lines that ask at nobody (`/highfive`: "puts up his hand for a high five").
+- Offer 15. With the thanks switch, party and raid that is 18 checkboxes in the section. A page of 18 checkboxes passed on the Steam Deck (toolkit `docs/options.md`).
+- Leave out `/hail` (a greeting), `/whoa` (surprise) and `/highfive`, which at nobody asks ("puts up his hand for a high five").
 - Leave out copies (`/clap` of `/applaud`, `/toast` of `/drink`, whose line at nobody says "Cheres!").
 - Leave out `/hug`, `/kiss`, `/love` and `/proud` (personal), `/golfclap` (unimpressed), `/kneel` (leaves you kneeling), `/grin` and `/wink` (a leer), `/congratulate` (an achievement) and `/yw` (says you did the helping).
-- On the options page, `/thank` first, then the game's chat menu order: its Emote list (`/bow`, `/applaud`, `/flex`, `/roar`, `/salute`), its Voice Emote list (`/cheer`), then the rest A to Z (source, `Blizzard_ChatFrameBase/Mainline/ChatEmoteConstants.lua`, `EmoteList` and `TextEmoteSpeechList`).
+- On the options page, `/thank` first, then the game's chat menu order: its Emote list (`/wave`, `/bow`, `/applaud`, `/flex`, `/roar`, `/salute`), its Voice Emote list (`/cheer`, `/nod`), then the rest A to Z (source, `Blizzard_ChatFrameBase/Mainline/ChatEmoteConstants.lua`, `EmoteList` and `TextEmoteSpeechList`).
 - Label each with the game's own slash command (`EMOTEnn_CMD1`), so it follows the player's language.
 
 ## TOC icon
