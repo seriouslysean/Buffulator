@@ -125,7 +125,7 @@ The emotes offered, best fit first, from the text each shows aimed at a player a
 
 - Start with `/thank` alone checked, the game's default thank emote. Each thanks picks one checked emote at random, never the same one twice in a row.
 - The last four are playful, offered for the characters whose players want them.
-- Leave `/praise` out of a thanks to several players: at nobody it reads "Jig praises the Light.", which thanks no one. Another checked emote goes instead; with none left, no thanks goes out.
+- Send only the emotes the player checked, at one player or at several. At nobody `/praise` reads "Jig praises the Light.".
 - Leave out `/hug`, `/kiss`, `/love` and `/proud` (personal), `/golfclap` (unimpressed), `/kneel` (leaves you kneeling), `/grin` and `/wink` (a leer) and `/yw` (says you did the helping).
 - On the options page, `/thank` first, then the game's chat menu order: its Emote list (`/wave`, `/bow`, `/applaud`, `/flex`, `/roar`, `/salute`), its Voice Emote list (`/cheer`, `/nod`), then `/curtsey`, `/commend`, `/highfive`, `/praise` and `/smile`, which are in neither (source, `Blizzard_ChatFrameBase/Mainline/ChatEmoteConstants.lua`, `EmoteList` and `TextEmoteSpeechList`).
 - Label each with the game's own slash command (`EMOTEnn_CMD1`), so it follows the player's language.

@@ -8,14 +8,13 @@ local MIN_DURATION = 60
 local MAX_WAIT = 10
 
 -- The emotes offered, the default first, then in the order of the game's chat menu (docs/design.md, "Emotes"), each with the
--- number of its game strings (EMOTEnn_CMD1 is its slash command in the player's language). aimedOnly: its line at
--- nobody is not thanks (/praise: "praises the Light."), so it is left out when several players are thanked at once.
+-- number of its game strings (EMOTEnn_CMD1 is its slash command in the player's language).
 ns.EMOTES = {
 	{ token = "THANK", number = 98 }, { token = "WAVE", number = 102 }, { token = "BOW", number = 17 },
 	{ token = "APPLAUD", number = 5 }, { token = "FLEX", number = 42 }, { token = "ROAR", number = 76 },
 	{ token = "SALUTE", number = 79 }, { token = "CHEER", number = 21 }, { token = "NOD", number = 68 },
 	{ token = "CURTSEY", number = 34 }, { token = "COMMEND", number = 154 }, { token = "HIGHFIVE", number = 380 },
-	{ token = "PRAISE", number = 123, aimedOnly = true }, { token = "SMILE", number = 145 },
+	{ token = "PRAISE", number = 123 }, { token = "SMILE", number = 145 },
 }
 -- Seconds to wait, as a range, so the thanks does not land on the same beat every time.
 ns.DELAYS = {
@@ -51,12 +50,11 @@ local function Quiet()
 	return IsInGroup() and not db.thankInParty
 end
 
--- One of the checked emotes at random, never the same one twice in a row when there is a choice; aimed is false
--- when the emote goes out at nobody.
-local function PickEmote(aimed)
+-- One of the checked emotes at random, never the same one twice in a row when there is a choice.
+local function PickEmote()
 	local checked, last = {}, nil
 	for _, emote in ipairs(ns.EMOTES) do
-		if ns.db["emote" .. emote.token] and (aimed or not emote.aimedOnly) then
+		if ns.db["emote" .. emote.token] then
 			if emote.token == lastEmote then
 				last = emote.token
 			else
@@ -89,7 +87,7 @@ local function SendThanks()
 		return
 	end
 	local target = #names == 1 and names[1] or nil
-	local token = PickEmote(target ~= nil)
+	local token = PickEmote()
 	if not token then
 		ns.toolkit:Trace(ns.module, "thanks held", "reason", "no_emote")
 		return

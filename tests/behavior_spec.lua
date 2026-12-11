@@ -1887,14 +1887,12 @@ describe("Thanks", function()
 		assert.are.same({ "THANK Kindly" }, world.emotes)
 	end)
 
-	-- /praise at nobody reads "praises the Light.", which thanks no one when several players buffed you.
+	-- With only /praise checked, a thanks to two players sent nothing: the player's own pick goes out at one or at several.
 	for _, case in ipairs({
 		{ what = "one player", checked = { "PRAISE" }, players = 1, sent = { "PRAISE Kindly" } },
-		{ what = "two players", checked = { "PRAISE" }, players = 2, sent = {} },
-		{ what = "two players with /thank checked too", checked = { "PRAISE", "THANK" }, players = 2,
-			sent = { "THANK nil" } },
+		{ what = "two players", checked = { "PRAISE" }, players = 2, sent = { "PRAISE nil" } },
 	}) do
-		it("thanks " .. case.what .. " with /praise checked as " .. (#case.sent == 0 and "nothing" or case.sent[1]),
+		it("thanks " .. case.what .. " with /praise checked as " .. case.sent[1],
 			function()
 				ns.db.emoteTHANK = false
 				for _, token in ipairs(case.checked) do ns.db["emote" .. token] = true end
