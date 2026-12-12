@@ -95,11 +95,14 @@ function ns.UpdateMacro(need)
 		unread, leftover = false, false
 		--@debug@
 		-- Whether the macro edit is what makes a refresh slow (docs/dev.md, "Development commands").
-		local started = debugprofilestop()
+		-- An edit fires UPDATE_MACROS, which comes back here: only the outer one counts.
+		local started = changed and not writing and debugprofilestop()
 		--@end-debug@
 		Write(REST_BODY, icon, changed)
 		--@debug@
-		ns.toolkit:Time(ns.module, "macro write", started)
+		if started then
+			ns.toolkit:Time(ns.module, "macro write", started)
+		end
 		--@end-debug@
 	end
 end
