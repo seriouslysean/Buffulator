@@ -1662,13 +1662,13 @@ describe("Thanks", function()
 
 	it("thanks a player once when their buff lands, after the delay", function()
 		aura(1, 1243, "Player-1-0005")
-		later(1)
+		later(0.9)
 		assert.are.same({}, world.emotes)
 		later(10)
 		assert.are.same({ "THANK Kindly" }, world.emotes)
 	end)
 
-	for roll, wait in pairs({ [0] = 2, [1] = 4 }) do
+	for roll, wait in pairs({ [0] = 1, [1] = 2 }) do
 		it("waits " .. wait .. " seconds on Quick at the random draw " .. roll, function()
 			local random = math.random
 			math.random = function(most) return most or roll end
@@ -1678,6 +1678,25 @@ describe("Thanks", function()
 			later(0.2)
 			math.random = random
 			assert.are.same({ 0, 1 }, { early, #world.emotes })
+		end)
+	end
+
+	-- A second buff from the same player restarted the wait, and the thanks went out after they had run past.
+	for _, case in ipairs({
+		{ second = "the same player", caster = "Player-1-0005", sent = { "THANK Kindly" } },
+		{ second = "another player", caster = "Player-1-0006", sent = {} },
+	}) do
+		it("has sent " .. #case.sent .. " thanks by the first buff's wait when a second comes from " .. case.second, function()
+			world.units.nameplate2 = { guid = "Player-1-0006", name = "Generous", level = 20, auras = {} }
+			-- The shortest Quick wait each time: 1 second from the first buff, 1.9 when the second restarts it.
+			local random = math.random
+			math.random = function(most) return most or 0 end
+			aura(1, 1243, "Player-1-0005")
+			later(0.9)
+			aura(2, 1244, case.caster)
+			later(0.5)
+			math.random = random
+			assert.are.same(case.sent, world.emotes)
 		end)
 	end
 

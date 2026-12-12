@@ -4,7 +4,7 @@ local _, ns = ...
 
 -- Short auras (procs, auras from standing near someone) are not buffs a player chose to give.
 local MIN_DURATION = 60
--- In a stream of buffs each one restarts the wait, but a thanks never waits longer than this.
+-- Each further player's buff restarts the wait, but a thanks never waits longer than this.
 local MAX_WAIT = 10
 
 -- The emotes offered, the default first, then in the order of the game's chat menu (docs/design.md, "Emotes"), each with the
@@ -18,8 +18,8 @@ ns.EMOTES = {
 }
 -- Seconds to wait, as a range, so the thanks does not land on the same beat every time.
 ns.DELAYS = {
-	quick = { 2, 4 },
-	relaxed = { 3, 5 },
+	quick = { 1, 2 },
+	relaxed = { 2, 3 },
 }
 
 -- GUID -> the time their buff runs out: a player is thanked again only after that, so once per buff.
@@ -147,17 +147,20 @@ local function Landed(aura)
 	if thankedUntil[guid] and now < thankedUntil[guid] then
 		return Skip(aura, "thanked")
 	end
-	-- Buffs that keep landing restart the wait, so one emote covers them all: at the player when there is one,
-	-- at nobody when there are several. A second buff from the same player adds no second name.
+	-- A second buff from a player already waited for leaves the wait alone, so their thanks goes out while they are near.
+	if waiting and waiting.buffs[guid] then
+		waiting.buffs[guid] = math.max(waiting.buffs[guid], ends)
+		return
+	end
+	-- Another player's buff restarts the wait, so one emote covers them all: at the player when there is one, at nobody
+	-- when there are several.
 	if waiting then
-		if not waiting.buffs[guid] then
-			table.insert(waiting.names, name)
-		end
+		table.insert(waiting.names, name)
 		waiting.timer:Cancel()
 	else
 		waiting = { names = { name }, buffs = {}, began = now }
 	end
-	waiting.buffs[guid] = math.max(waiting.buffs[guid] or 0, ends)
+	waiting.buffs[guid] = ends
 	local wait = math.min(Delay(), waiting.began + MAX_WAIT - now)
 	waiting.timer = C_Timer.NewTimer(math.max(wait, 0), SendThanks)
 end
