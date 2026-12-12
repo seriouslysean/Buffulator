@@ -33,13 +33,13 @@ end
 local function ThanksRows()
 	return {
 		{ kind = "checkbox", key = "thank", label = L["Thank Players Who Buff You"], default = DEFAULTS.thank,
-			tooltip = L["Does an emote at a player when their buff lands on you."] },
+			tooltip = L["Sends a thanks emote when another player's buff lands on you."] },
 		{ kind = "checkbox", key = "thankInParty", label = L["Thank in a Party"], default = DEFAULTS.thankInParty,
-			under = "thank", tooltip = L["Thanks players while you are in a party."] },
+			under = "thank", tooltip = L["Thanks players who buff you when you are in a party."] },
 		{ kind = "checkbox", key = "thankInRaid", label = L["Thank in a Raid"], default = DEFAULTS.thankInRaid,
-			under = "thank", tooltip = L["Thanks players while you are in a raid."] },
+			under = "thank", tooltip = L["Thanks players who buff you when you are in a raid."] },
 		{ kind = "choice", key = "thankDelay", label = L["Thank Delay"], default = DEFAULTS.thankDelay, under = "thank",
-			tooltip = L["Choose how long to wait before the emote."], values = DELAY_CHOICES },
+			tooltip = L["Adjusts how long you wait before sending the emote."], values = DELAY_CHOICES },
 	}
 end
 
@@ -63,8 +63,7 @@ local function BlessingRows(rows)
 		tooltip = L["Offers one of your blessings to each player."], onChange = Refresh }
 	rows[#rows + 1] = { kind = "choice", key = "primaryBlessing", label = L["Primary Blessing"],
 		default = DEFAULTS.primaryBlessing, values = values, under = "buffBLESSINGS",
-		tooltip = L["Choose the blessing to give first."],
-		note = L["Players it does not suit get the next best for their class."],
+		tooltip = L["Controls which blessing you give first. Players it does not suit get the next best for their class."],
 		onChange = Refresh }
 end
 
@@ -102,7 +101,7 @@ local function BuffSectionRows()
 		{ kind = "checkbox", key = "showNeed", label = L["Show Who Needs a Buff"], default = DEFAULTS.showNeed,
 			tooltip = L["Shows the next player to buff under your portrait."], onChange = Refresh },
 		{ kind = "checkbox", key = "buffFlagged", label = L["Buff PvP-Flagged Players"], default = DEFAULTS.buffFlagged,
-			tooltip = L["Buffs players outside your group whose PvP is on, which turns yours on too."],
+			tooltip = L["Buffs players outside your group whose PvP is on. Buffing them turns your PvP on too."],
 			onChange = function() ns.FlaggedChanged() end },
 	}
 	for _, row in ipairs(BuffRows()) do
