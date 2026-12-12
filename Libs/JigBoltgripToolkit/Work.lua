@@ -1314,7 +1314,7 @@ local RECEIVE_LIMIT = 6000 -- larger replies are rejected before decoding
 local MAX_ROWS = 64
 local REQUEST_TIMEOUT = 30
 local REQUEST_RETRIES = 2 -- re-asks after a timeout
-local MAX_CHAIN_REPLIES = 64 -- replies taken for one request, by every released kit; then it waits for a probe
+local MAX_CHAIN_REPLIES = 64 -- replies taken for one request; then the peer waits its turn again (a probe, before MINOR 134)
 local NO_COLLECTION_ID = "0-0" -- what a player who does not share sends in place of their collection's ID
 local MAX_COLLECTION_ID_LENGTH = 32
 local COLLECTION_ID_RANGE = 1000000000 -- a collection ID is its creation time and a random number below this
@@ -1327,6 +1327,8 @@ local HELLO_HOLD_OFF = 3
 -- The longest a hello waits for the changes to stop, so a roster that never settles (a raid) still gets one. Five times
 -- the hold-off; a chosen number, not measured.
 local HELLO_MAX_WAIT = 15
+-- Which friends already known to be online a forced refresh greets: every one, or those heard from this session.
+local FRIENDS_ALL, FRIENDS_ANSWERED = "all", "answered"
 local WHISPER_ERROR_WINDOW = 10 -- seconds after a send in which the game's "no such player" line counts
 local CLOCK_SKEW = 300 -- seconds a peer's clock may run ahead
 local MAX_PREFIX_LENGTH = 16 -- the client's limit for an addon message prefix
@@ -1643,8 +1645,9 @@ function Share:UpdateEvents()
 	for _, event in ipairs(SHARE_EVENTS) do
 		if self.enabled then self.frame:RegisterEvent(event) else self.frame:UnregisterEvent(event) end
 	end
-	-- Every addon's messages reach it, so it listens only while the log is on, to count the ones on our prefixes.
-	if self.enabled and work:IsLogging(self.module) then
+	-- Every addon's messages reach it, so it listens only while the log is on, to count the ones on our prefixes. A
+	-- release keeps a log too, and does not listen.
+	if self.enabled and work:IsLogging(self.module) and not self.module.release then
 		self.frame:RegisterEvent("CHAT_MSG_ADDON")
 	else
 		self.frame:UnregisterEvent("CHAT_MSG_ADDON")
@@ -1966,7 +1969,19 @@ function Share:OnSystem(message)
 	if sent then
 		self.whispered[name] = nil
 		self.unreachable[name] = true
-		Trace(self, "whisper paused", "name", name, "reason", "not_playing")
+		-- Whether the name came from a Battle.net friend, whose characterName is not yet seen to take a whisper here.
+		local battleNet = false
+		for _, names in pairs(self.bnetPresence) do
+			if (names .. "\n"):find("\n" .. name .. "\n", 1, true) then battleNet = true end
+		end
+		Trace(self, "whisper paused", "name", name, "reason", "not_playing", "battle_net", battleNet)
+		-- Asked again it would be sent nothing, while every player waiting stood behind its timeouts. It waits instead:
+		-- the line can be late, for a whisper from before they came back, and the next message from them asks again.
+		local peer = self.active
+		if peer and peer.sender == name then
+			self:FinishRequest()
+			self:QueuePeer(name, peer.id, peer.generation, peer.tip)
+		end
 	end
 end
 
@@ -2287,7 +2302,14 @@ end
 -- One request at a time; the rest wait.
 function Share:NextPeer()
 	if self.active or not self:Ready() then return end
-	for sender, peer in pairs(self.waiting) do
+	-- The longest waiting first: a sender queued again at its cap goes behind every player already waiting, so two long
+	-- syncs cannot keep a third out. A player the game says is not playing is passed over until heard from.
+	while true do
+		local sender, peer
+		for name, waiting in pairs(self.waiting) do
+			if not self.unreachable[name] and (not peer or waiting.order < peer.order) then sender, peer = name, waiting end
+		end
+		if not peer then return end
 		self.waiting[sender] = nil
 		local position = self:Position(peer.id, peer.generation)
 		peer.after, peer.validate = position or 0, position == nil or nil
@@ -2327,7 +2349,9 @@ function Share:QueuePeer(sender, id, generation, tip, repair)
 		peer.tip = math.max(peer.tip, tip)
 		return self:NextPeer()
 	end
-	self.waiting[sender] = { sender = sender, id = id, generation = generation, tip = tip, retries = REQUEST_RETRIES, repair = repair }
+	self.queued = (self.queued or 0) + 1
+	self.waiting[sender] = { sender = sender, id = id, generation = generation, tip = tip, retries = REQUEST_RETRIES, repair = repair,
+		order = self.queued }
 	Trace(self, "peer queued", "name", sender, "collection", id, "generation", generation, "tip", tip, "have", position,
 		"behind_request", active and true or false)
 	-- A request open under the sender's earlier generation can only be refused now.
@@ -2339,12 +2363,10 @@ function Share:QueuePeer(sender, id, generation, tip, repair)
 	self:NextPeer()
 end
 
--- One answer per channel after a quiet moment, so probes that arrive together get one reply.
+-- One answer per channel, REPLY_DELAY after the first probe, so probes that arrive together get one reply. A later probe
+-- does not put it off: hellos that kept coming would leave every one of them unanswered.
 function Share:ScheduleChannelReply(channel)
-	if self.replyTimers[channel] then
-		self.replyTimers[channel]:Cancel()
-		Trace(self, "probe again", "channel", channel, "answer", "delayed")
-	end
+	if self.replyTimers[channel] then return end
 	self.replyTimers[channel] = C_Timer.NewTimer(REPLY_DELAY, function()
 		self.replyTimers[channel] = nil
 		if self:Ready() then
@@ -2355,20 +2377,29 @@ function Share:ScheduleChannelReply(channel)
 	end)
 end
 
--- A message the client held back (chat lockdown) or hid (a secret sender) is dropped unread; only counted.
-function Share:Dropped()
-	if self.enabled then Count(self, "dropped") end
+-- A message the client held back (chat lockdown) or hid (a secret sender) is dropped unread; only counted. A probe by
+-- whisper is a friend's, so the lockdown's end greets every friend: which one it was may be secret.
+function Share:Dropped(probeChannel)
+	if not self.enabled then return end
+	Count(self, "dropped")
+	if probeChannel and not self:Ready() and (issecretvalue(probeChannel) or probeChannel == "WHISPER") then self.missedWhisper = true end
 end
 
 -- A message from a player shows they are playing, which ends a pause on whispers to them.
 -- The pause is kept under the name as it was whispered, which is the sender as chat gave it or its short form.
-function Share:Heard(sender)
-	self.unreachable[sender], self.unreachable[Ambiguate(sender, "none")] = nil, nil
+function Share:Heard(sender, channel)
+	local short = Ambiguate(sender, "none")
+	if not (self.unreachable[sender] or self.unreachable[short]) then return end
+	self.unreachable[sender], self.unreachable[short] = nil, nil
+	-- Asked on at once only for a whisper. One heard on a channel may still be out of a whisper's reach, and each ask
+	-- would raise the game's line again; their next offer asks.
+	if channel == "WHISPER" then self:NextPeer() end
 end
 
 function Share:OnProbe(message, channel, sender)
-	if not self:Ready() or issecretvalue(sender) or issecretvalue(message) then return self:Dropped() end
-	self:Heard(sender)
+	if issecretvalue(sender) or issecretvalue(message) then return self:Dropped(channel) end
+	self:Heard(sender, channel)
+	if not self:Ready() then return self:Dropped(self:IsTrusted(sender) and channel) end
 	if channel == "WHISPER" then
 		if not self:IsTrusted(sender) then
 			Ignored(self, "probe ignored", "not_friend_guild_or_group", "name", sender)
@@ -2418,8 +2449,9 @@ function Share:OnProbe(message, channel, sender)
 end
 
 function Share:OnData(message, channel, sender)
-	if not self:Ready() or issecretvalue(sender) or issecretvalue(message) then return self:Dropped() end
-	self:Heard(sender)
+	if issecretvalue(sender) or issecretvalue(message) then return self:Dropped() end
+	self:Heard(sender, channel)
+	if not self:Ready() then return self:Dropped() end
 	local started = debugprofilestop()
 	self:HandleData(message, channel, sender)
 	work:Time(self.module, "share data", started)
@@ -2583,6 +2615,11 @@ function Share:TakeReply(peer, sender, way, channel, id, after, rest)
 				self:CatchUp(sender, id, peer.generation, peer.tip)
 				return
 			end
+			-- The sender's next offer may never come: it counts its replies from before a reload of ours, so the offer
+			-- can arrive while this request is open, and a steady group sends no other. The peer waits its turn again
+			-- behind anyone already waiting.
+			self:FinishRequest()
+			return self:QueuePeer(sender, id, peer.generation, peer.tip)
 		end
 		self:FinishRequest()
 	end
@@ -2819,22 +2856,41 @@ function Share:RefreshChannels(force)
 end
 
 -- BN_FRIEND_INFO_CHANGED also fires for zone or status changes, so reachable character names are compared before the roster is rebuilt.
--- `realms` counts the characters of this game, and how many give realm 0 or ours, for the log.
+-- This client gives realm 0 for the player, so realm IDs cannot be compared. Blizzard's friends tooltip asks the client
+-- instead, for a character of this game (Blizzard_FriendsFrame/Camelot/FriendsFrame.lua:2062-2063). The call is not yet
+-- seen from an addon, so an error or a secret answer counts as another realm and the refresh goes on. Returns whether
+-- the character is on our realm, and whether the call failed.
+local function SameRealm(game)
+	local id = game.gameAccountID
+	if type(C_BattleNet.IsGameAccountOnSameRealm) ~= "function" or issecretvalue(id) or type(id) ~= "number" then return false, true end
+	local ok, same = pcall(C_BattleNet.IsGameAccountOnSameRealm, id)
+	if not ok or issecretvalue(same) then return false, true end
+	return same == true, false
+end
+
+-- `realms` counts the characters of this game, and how many give realm 0, ours, or the client's same-realm answer, for
+-- the log.
 local function BattleNetCharacters(index, online, realms)
 	local names = ""
 	local own = realms and GetRealmID()
 	for j = 1, C_BattleNet.GetFriendNumGameAccounts(index) do
 		local game = C_BattleNet.GetFriendGameAccountInfo(index, j)
+		local same, failed = false, false
+		if game and game.isOnline and game.clientProgram == BNET_CLIENT_WOW and game.wowProjectID == WOW_PROJECT_ID then
+			same, failed = SameRealm(game)
+		end
 		if realms and game and game.isOnline and game.clientProgram == BNET_CLIENT_WOW and game.wowProjectID == WOW_PROJECT_ID
 			and not issecretvalue(game.realmID) and not issecretvalue(own) then
 			realms.accounts = realms.accounts + 1
 			if game.realmID == 0 then realms.zero = realms.zero + 1 end
 			if game.realmID == own then realms.equal = realms.equal + 1 end
+			if same then realms.same = realms.same + 1 end
+			if failed then realms.failed = realms.failed + 1 end
 		end
 		-- A whisper only goes to a character it can reach: online in this game, on this realm, same faction.
 		if game and game.isOnline and game.isInCurrentRegion and game.clientProgram == BNET_CLIENT_WOW
 			and game.wowProjectID == WOW_PROJECT_ID and game.characterName and game.characterName ~= ""
-			and game.realmID == GetRealmID() and game.factionName == UnitFactionGroup("player") then
+			and same and game.factionName == UnitFactionGroup("player") then
 			local name = Ambiguate(game.characterName, "none")
 			names = names .. "\n" .. name
 			if online then online[name] = true end
@@ -2844,14 +2900,16 @@ local function BattleNetCharacters(index, online, realms)
 end
 
 -- Once a session, and once more when a Battle.net friend is first seen in this game: whether the client gives realm 0
--- for us and for them (game.md, "Names, loot and places"). The friends test compares the two. Counts only, no name.
+-- for us and for them, and for how many the client says same realm (game.md, "Names, loot and places"). The friends
+-- test goes by the last. Counts only, no name.
 function Share:TraceRealm(realms)
 	local seen = realms.accounts > 0 and "accounts" or "none"
 	if self.realmTraced == "accounts" or self.realmTraced == seen or not work:IsLogging(self.module) then return end
 	self.realmTraced = seen
 	local own = Reading(GetRealmID)
 	Trace(self, "realm", "own_zero", own == "n/a" and own or own == 0, "accounts", realms.accounts,
-		"account_zero", realms.zero, "account_equal", realms.equal)
+		"account_zero", realms.zero, "account_equal", realms.equal, "account_same", realms.same,
+		"same_failed", realms.failed)
 end
 
 function Share:RefreshFriends(force)
@@ -2861,22 +2919,25 @@ function Share:RefreshFriends(force)
 		if info and info.connected then online[Ambiguate(info.name, "none")] = true end
 	end
 	wipe(self.bnetPresence)
-	local realms = { accounts = 0, zero = 0, equal = 0 }
+	local realms = { accounts = 0, zero = 0, equal = 0, same = 0, failed = 0 }
 	for i = 1, BNGetNumFriends() do self.bnetPresence[i] = BattleNetCharacters(i, online, realms) end
 	self:TraceRealm(realms)
 	-- A friend the game could not reach is tried again when the list shows them come online. Anyone else, and a friend
 	-- the list never showed offline, is tried again once they are heard from (Share:Heard).
+	local back = false
 	for name in pairs(self.unreachable) do
-		if online[name] and not self.friends[name] then self.unreachable[name], self.whispered[name] = nil, nil end
+		if online[name] and not self.friends[name] then self.unreachable[name], self.whispered[name], back = nil, nil, true end
 	end
 	local probe = self:Offer(KIND.HELLO)
 	local previous = self.friends
 	self.friends = online
 	for name in pairs(online) do
-		if (force or not previous[name]) and not IsGuildMemberByName(name) and not IsGroupMember(name) then
+		if (not previous[name] or force == FRIENDS_ALL or force and self.replied[name]) and not IsGuildMemberByName(name) and not IsGroupMember(name) then
 			self:Send(probe, "WHISPER", name)
 		end
 	end
+	-- One who is also in the guild or group gets no hello here, and may be waiting to be asked.
+	if back then self:NextPeer() end
 end
 
 function Share:Refresh()
@@ -2917,16 +2978,19 @@ function Share:OnEvent(event, index)
 			Trace(self, "lockdown", "dropped", self.counts.dropped - (self.droppedLogged or 0))
 			self.droppedLogged = self.counts.dropped
 		end
-		self.deferred = nil
-		return self:Hello()
+		local all = event == "CHAT_SERVER_RECONNECTED" or self.missedWhisper
+		self.deferred, self.missedWhisper = nil, nil
+		-- A player heard from during it may be waiting to be asked.
+		self:NextPeer()
+		return self:Hello(not all)
 	elseif event == "GROUP_JOINED" then
 		self.home, self.instance = nil, nil
 		self:Prune()
 		self.channelDirty = true
-		self:HoldHello()
 	elseif event == "GROUP_ROSTER_UPDATE" or event == "GUILD_ROSTER_UPDATE" or event == "PLAYER_GUILD_UPDATE" then
 		self.channelDirty = true
-		self:HoldHello()
+		-- The refresh starts the wait when a channel is joined; a later change restarts it only while a hello is due.
+		if next(self.helloDue) then self:HoldHello() end
 	elseif event == "PLAYER_ENTERING_WORLD" or event == "PLAYER_REGEN_ENABLED" then
 		return
 	elseif event == "BN_FRIEND_INFO_CHANGED" and index then
@@ -2937,9 +3001,12 @@ function Share:OnEvent(event, index)
 	self:ScheduleRefresh()
 end
 
--- Every channel and friend is probed again: peers answer a hello with what they hold.
-function Share:Hello()
-	self.channelDirty, self.friendDirty, self.forceChannels, self.forceFriends = true, true, true, true
+-- Every channel and friend is probed again: peers answer a hello with what they hold. A lockdown can lift many times a
+-- session, so after one that dropped no friend's probe only the friends who have the addon are (`answered`), and any who
+-- came online during it.
+function Share:Hello(answered)
+	self.channelDirty, self.friendDirty, self.forceChannels = true, true, true
+	self.forceFriends = answered and (self.forceFriends or FRIENDS_ANSWERED) or FRIENDS_ALL
 	self:ScheduleRefresh()
 end
 
@@ -3068,6 +3135,7 @@ function Share:Connect(value)
 			catchUp.timer:Cancel()
 			self.catchUp[sender] = nil
 		end
+		self.missedWhisper = nil
 		self.home, self.instance, self.guild, self.deferred, self.rosterRequested, self.changedDirty = nil, nil, nil, nil, nil, nil
 	end
 end
