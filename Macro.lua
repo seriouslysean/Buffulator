@@ -93,7 +93,14 @@ function ns.UpdateMacro(need)
 	wantedIcon = icon
 	if changed or unread then
 		unread, leftover = false, false
+		--@debug@
+		-- Whether the macro edit is what makes a refresh slow (docs/dev.md, "Development commands").
+		local started = debugprofilestop()
+		--@end-debug@
 		Write(REST_BODY, icon, changed)
+		--@debug@
+		ns.toolkit:Time(ns.module, "macro write", started)
+		--@end-debug@
 	end
 end
 
