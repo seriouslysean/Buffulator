@@ -14,8 +14,8 @@ ns.DEFAULTS = DEFAULTS
 
 -- About how long a player takes to notice a buff and type a thanks, quick or unhurried (docs/design.md, "Thanks").
 local DELAY_CHOICES = {
-	{ value = "quick", label = L["Quick"], description = L["One to two seconds after the buff lands, a little different each time."] },
-	{ value = "relaxed", label = L["Relaxed"], description = L["Two to three seconds after the buff lands, a little different each time."] },
+	{ value = "quick", label = L["Quick"], description = L["About two seconds after the buff lands, a little different each time."] },
+	{ value = "relaxed", label = L["Relaxed"], description = L["About three seconds after the buff lands, a little different each time."] },
 }
 
 -- One checkbox per emote, labeled with the game's own slash command in the player's language.

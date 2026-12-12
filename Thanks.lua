@@ -18,8 +18,8 @@ ns.EMOTES = {
 }
 -- Seconds to wait, as a range, so the thanks does not land on the same beat every time.
 ns.DELAYS = {
-	quick = { 1, 2 },
-	relaxed = { 2, 3 },
+	quick = { 1.5, 2.5 },
+	relaxed = { 2.5, 3.5 },
 }
 
 -- GUID -> the time their buff runs out: a player is thanked again only after that, so once per buff.
