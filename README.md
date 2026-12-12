@@ -31,7 +31,7 @@ You'll find these under AddOns, in Jig Boltgrip's Toolkit.
 
 - **Buffs** turns each buff your class casts on or off
 - **Primary Blessing** is the blessing to give first, or **Best for Class**
-- **Arcane Intellect for Warriors and Rogues** and **Divine Spirit for Warriors and Rogues** buff them after players with mana
+- **Intellect for Warriors and Rogues** and **Spirit for Warriors and Rogues** buff them after players with mana
 - **Buff PvP-Flagged Players** buffs strangers whose PvP is on, which turns yours on too
 - **Show Who Needs a Buff** shows the line under your portrait
 - **Buffulator Macro** has Make, which puts the macro back
