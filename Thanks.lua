@@ -14,7 +14,8 @@ ns.EMOTES = {
 	{ token = "APPLAUD", number = 5 }, { token = "FLEX", number = 42 }, { token = "ROAR", number = 76 },
 	{ token = "SALUTE", number = 79 }, { token = "CHEER", number = 21 }, { token = "NOD", number = 68 },
 	{ token = "COMMEND", number = 154 }, { token = "CURTSEY", number = 34 }, { token = "DRINK", number = 36 },
-	{ token = "HAPPY", number = 55 }, { token = "PRAISE", number = 123 }, { token = "SMILE", number = 145 },
+	{ token = "GRIN", number = 50 }, { token = "HAPPY", number = 55 }, { token = "PRAISE", number = 123 },
+	{ token = "SMILE", number = 145 },
 }
 -- Seconds to wait, as a range, so the thanks does not land on the same beat every time.
 ns.DELAYS = {

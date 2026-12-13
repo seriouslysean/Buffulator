@@ -121,6 +121,7 @@ The emotes offered, in options order, with what each shows at one player and at 
 | `/commend` | Jig commends you on a job well done. | Jig commends everyone on a job well done. | Yes |
 | `/curtsey` | Jig curtsies before you. | Jig curtsies. | Yes |
 | `/drink` | Jig raises a drink to you. Cheers! | Jig raises a drink in the air before chugging it down. Cheers! | Yes |
+| `/grin` | Jig grins at you wickedly. | Jig grins wickedly. | No |
 | `/happy` | Jig is very happy with you! | Jig is filled with happiness! | No |
 | `/praise` | Jig lavishes praise upon you. | Jig praises the Light. | No |
 | `/smile` | Jig smiles at you. | Jig smiles. | No |
@@ -128,11 +129,11 @@ The emotes offered, in options order, with what each shows at one player and at 
 - Start with `/thank` alone checked, the game's default thank emote.
 - Pick one checked emote at random for each thanks. Skip the last one sent while another is checked.
 - Send only the emotes the player checked, at one player or at several.
-- Offer 15, in their own section, Thank Emotes, straight after Thanks. Each greys while Thank Players Who Buff You is off.
-- Thanks and Thank Emotes hold 18 checkboxes. A page of 18 checkboxes passed on the Steam Deck (toolkit `docs/options.md`). Not seen: gamepad moves through 15 rows whose switch is in the section above.
+- Offer 16, in their own section, Thank Emotes, straight after Thanks. Each greys while Thank Players Who Buff You is off.
+- Thanks and Thank Emotes hold 19 checkboxes. A page of 18 checkboxes passed on the Steam Deck (toolkit `docs/options.md`). Not seen: gamepad moves through 16 rows whose switch is in the section above.
 - Leave out `/hail` (a greeting), `/whoa` (surprise) and `/highfive`, which at nobody asks ("puts up his hand for a high five").
 - Leave out copies (`/clap` of `/applaud`, `/toast` of `/drink`, whose line at nobody says "Cheres!").
-- Leave out `/hug`, `/kiss`, `/love` and `/proud` (personal), `/golfclap` (unimpressed), `/kneel` (leaves you kneeling), `/grin` and `/wink` (a leer), `/congratulate` (an achievement) and `/yw` (says you did the helping).
+- Leave out `/hug`, `/kiss`, `/love` and `/proud` (personal), `/golfclap` (unimpressed), `/kneel` (leaves you kneeling), `/wink` (a leer), `/congratulate` (an achievement) and `/yw` (says you did the helping).
 - In Thank Emotes, `/thank` first, then the game's chat menu order: its Emote list (`/wave`, `/bow`, `/applaud`, `/flex`, `/roar`, `/salute`), its Voice Emote list (`/cheer`, `/nod`), then the rest A to Z (source, `Blizzard_ChatFrameBase/Mainline/ChatEmoteConstants.lua`, `EmoteList` and `TextEmoteSpeechList`).
 - Label each with the game's own slash command (`EMOTEnn_CMD1`), so it follows the player's language.
 
