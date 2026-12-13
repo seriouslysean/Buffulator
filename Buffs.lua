@@ -530,8 +530,8 @@ end
 
 -- The next player in range to buff. Someone who buffed you comes first while they are in sight; with nobody
 -- waiting on that, the first need found is the answer. A player seen under two tokens is read once.
--- Another player on the line (shown) stays there while they need the same buff for the same reason, since the order
--- tokens are read in changes at each refresh in a crowd (docs/design.md, "Who needs a buff").
+-- The player on the line (shown) stays ahead of others with the same kind of need, since the order tokens are read in
+-- changes at each refresh in a crowd (docs/design.md, "Who needs a buff").
 local seen = {}
 -- Players whose cast failed (out of sight, a stronger buff, a /targetexact miss), by GUID, name and key: they go
 -- behind everyone who can take a buff, and when only they are left, are tried again after a wait that doubles with
@@ -775,13 +775,14 @@ function ns.NextNeed(shown)
 					need.buffedYou = true
 					buffered = need
 				end
-				if key == shownKey and unit ~= "player" and need.buff == shown.buff and need.why == shown.why then
+				local same = key == shownKey and need.buff == shown.buff and need.why == shown.why
+				if same and need.why == "missing" then
 					kept = need
 				end
 				if unit == "player" and need.why == "missing" then
 					mine = need
 				elseif need.why ~= "missing" then
-					topUp = topUp or need
+					topUp = same and need or topUp or need
 				elseif not CanWait(need) then
 					first = first or (not need.grouped and groupWaits) or need
 				elseif need.grouped then

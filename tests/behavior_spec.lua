@@ -1437,6 +1437,20 @@ describe("The player on the line", function()
 		assert.are.equal(ONE, macro())
 	end)
 
+	-- A passer-by with a weaker rank held the line for seconds while one with no buff ran past.
+	it("leaves a player with a weaker rank for one with no buff, and stays on them among weaker ranks", function()
+		local one, two = world.units.nameplate1, world.units.nameplate2
+		one.auras, world.units.nameplate2 = { MARK }, nil
+		client.Fire("UNIT_AURA", "nameplate1")
+		assert.are.equal(ONE, macro())
+		two.auras = { MARK }
+		world.units.nameplate1, world.units.nameplate2 = two, one
+		assert.are.equal(ONE, macro())
+		two.auras = {}
+		client.Fire("UNIT_AURA", "nameplate1")
+		assert.are.equal(TWO, macro())
+	end)
+
 	it("moves on once they are gone", function()
 		assert.are.equal(ONE, macro())
 		world.units.nameplate1, world.units.nameplate2 = world.units.nameplate2, nil
