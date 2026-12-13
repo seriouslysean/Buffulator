@@ -101,7 +101,8 @@ end
 local function BuffSectionRows()
 	local rows = {
 		{ kind = "checkbox", key = "showNeed", label = L["Show Who Needs a Buff"], default = DEFAULTS.showNeed,
-			tooltip = L["Shows the next player to buff under your portrait."], onChange = Refresh },
+			tooltip = L["Shows the next player to buff under your portrait. An arrow means they buffed you, and a number is how many more wait."],
+			onChange = Refresh },
 		{ kind = "checkbox", key = "buffFlagged", label = L["Buff PvP-Flagged Players"], default = DEFAULTS.buffFlagged,
 			tooltip = L["Buffs players outside your group whose PvP is on. Buffing them turns your PvP on too."],
 			onChange = function() ns.FlaggedChanged() end },
