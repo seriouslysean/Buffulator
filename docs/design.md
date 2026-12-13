@@ -84,6 +84,7 @@ Buffulator's own rules and choices, each with the evidence behind it. What the g
 ## The line under the portrait
 
 - One line, out of combat only: your buff's icon and the next player's name, in class color while Use Class Color for Names is on (`nameplateUseClassColorForFriendlyPlayerUnitNames`). A tap, click or gamepad cursor press casts Buff Next once.
+- Count after the name how many others in range can take a buff (`Agon +2`), so a player who comes in reach shows while the name holds still. A player held back by a failed cast is not counted. Reading everyone took 1.0 ms on average and 2.3 ms at most with up to 16 nameplates (working build, Steam Deck, Ironforge, 2026-12-13, 6b21b30). With the line off, the scan stops at the answer.
 - Put a small return arrow on the corner of your buff's icon while the player comes first for buffing you, 2 minutes at most. It is `common-icon-undo`, which Blizzard lays over a merchant's buyback item (source, `Blizzard_UIPanels_Game/Mainline/MerchantFrame.xml`, `UndoFrame`). Not seen: the arrow in Forever, and whether 12 pixels reads on the Steam Deck.
 - Sit below a pet frame or a druid's combo points when they show.
 - Hide as a fight starts with a state driver; the specs cannot run one. Not seen: the line's placement on the Deck, its hiding in a fight with no blocked-action line, and `PlayerFrame` under the gamepad interface.

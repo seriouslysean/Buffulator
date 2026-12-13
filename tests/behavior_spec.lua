@@ -331,6 +331,24 @@ describe("Buff Next macro", function()
 		assert.is_truthy(world.lineFrame.name.text:find("Near", 1, true))
 	end)
 
+	-- Players run past while another held the line were never seen on it.
+	for _, logging in ipairs({ false, true }) do
+		it("counts on the line the others in reach who wait, with logging " .. (logging and "on" or "off"), function()
+			local isLogging = ns.toolkit.IsLogging
+			ns.toolkit.IsLogging = function() return logging end
+			world.units.nameplate1 = { guid = "Player-1-0003", name = "Near", level = 40, auras = {} }
+			macro()
+			local alone = world.lineFrame.name.text
+			world.units.nameplate2 = { guid = "Player-1-0004", name = "Newcomer", level = 40, auras = {} }
+			world.units.nameplate3 = { guid = "Player-1-0005", name = "Faraway", level = 40, auras = {}, far = true }
+			macro()
+			ns.toolkit.IsLogging = isLogging
+			assert.is_nil(alone:find("+", 1, true))
+			assert.is_truthy(world.lineFrame.name.text:find("Near", 1, true))
+			assert.is_truthy(world.lineFrame.name.text:find(" +1", 1, true))
+		end)
+	end
+
 	-- A group member too far away to see has no range answer (nil); read as in reach, they were offered.
 	it("passes over a group member whose range the game could not check", function()
 		world.units.party1 = { guid = "Player-1-0002", name = "Faraway", level = 40, party = true, auras = {}, unchecked = true }

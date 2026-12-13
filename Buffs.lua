@@ -671,7 +671,7 @@ function ns.NextNeed(shown)
 		end
 	end
 	local lookForBuffer = next(ns.buffedBy) ~= nil
-	-- While logging, every unit is read so the scan line counts them all; otherwise the scan stops at the answer. A tester
+	-- While logging, or with the line on to count who waits, every unit is read; otherwise the scan stops at the answer. A tester
 	-- build stops there too: its line is for a scan that found nobody, which has read every unit anyway.
 	local logging = ns.toolkit:IsLogging(ns.module)
 	local counts = logging and { units = 0, friendly = 0, plates = 0, needs = 0 }
@@ -689,6 +689,8 @@ function ns.NextNeed(shown)
 	-- before an upgrade or a top-up, across players too, yours included; a player whose cast failed comes last.
 	-- Those who can wait come after the others of your group, or of the strangers, never after both.
 	local mine, first, groupWaits, strangerWaits, buffered, topUp, retry, retryAt, kept
+	-- Who can take a buff now, for the count on the line: with the line on, the scan reads on past the answer.
+	local waiting = 0
 	local shownKey = shown and shown.key
 	arming = true
 	for _, unit in ipairs(Units()) do
@@ -770,6 +772,7 @@ function ns.NextNeed(shown)
 			if need then
 				-- Held back by GUID and by name, so a GUID that turns readable or hidden meanwhile still finds it.
 				need.key, need.scanName = key, ok and Readable(name) and name or nil
+				need.counted, waiting = true, waiting + 1
 				local buffer = guid and ns.buffedBy[guid]
 				if buffer and not buffered then
 					need.buffedYou = true
@@ -797,7 +800,7 @@ function ns.NextNeed(shown)
 					answered = answered or { ms = debugprofilestop() - scanStarted, auras = spent.auras, range = spent.range,
 						names = spent.names }
 					--@end-debug@
-					if ns.TESTER or not counts then
+					if (ns.TESTER or not counts) and not ns.db.showNeed then
 						break
 					end
 					arming = false
@@ -815,9 +818,12 @@ function ns.NextNeed(shown)
 		buffered = latest and OffScreenNeed(latest, ns.buffedBy[latest])
 	end
 	local answer = buffered or mine or kept or first or groupWaits or strangerWaits or topUp or retry
+	if answer then
+		answer.others = waiting - (answer.counted and 1 or 0)
+	end
 	--@debug@
-	-- While logging, the scan reads every unit; "scan to answer" and its steps are what it costs where it would stop
-	-- otherwise. The rest of "scan to answer" is the other per-unit reads: who the unit is, and the checks in NeedFor.
+	-- While every unit is read, "scan to answer" and its steps are what the scan costs where it would stop with the line
+	-- off and no log. The rest of "scan to answer" is the other per-unit reads: who the unit is, and the checks in NeedFor.
 	spent.ms = debugprofilestop() - scanStarted
 	ns.toolkit:TimeMs(ns.module, "scan", spent.ms)
 	answered = answered or spent

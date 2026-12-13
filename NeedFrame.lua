@@ -1,5 +1,5 @@
 -- A one-line frame under your portrait, shown only while someone needs a buff of yours: your buff's icon and
--- the player's name in their class color. When that player buffed you, a small return arrow sits on the icon's
+-- the player's name in their class color, then how many others wait. When that player buffed you, a small return arrow sits on the icon's
 -- corner, which says why they come first. Out of combat only; it hides in a fight.
 local _, ns = ...
 
@@ -8,6 +8,7 @@ local _, ns = ...
 local ICON_SIZE = TargetFrameAuraContainerDefaults.SmallAuraSize
 local OFFSET_X, OFFSET_Y = 24, 4 -- below PlayerFrame, clear of the party frames that follow it
 local GAP = 4
+local WIDTH = 184 -- a long first name and surname with a two-digit count
 -- The arrow Blizzard lays over a merchant's buyback item (Blizzard_UIPanels_Game/Mainline/MerchantFrame.xml, UndoFrame).
 local BACK_ATLAS = "common-icon-undo"
 local BACK_SIZE, BACK_OVERHANG = 12, 3
@@ -26,7 +27,7 @@ function ns.InitNeedFrame()
 	-- starts (a state driver), since addon code cannot show, hide or move it during one.
 	frame = CreateFrame("Button", ns.BUTTON_NAME .. "Line", UIParent,
 		"SecureActionButtonTemplate, SecureHandlerStateTemplate")
-	frame:SetSize(160, ICON_SIZE)
+	frame:SetSize(WIDTH, ICON_SIZE)
 	frame:Hide()
 	-- Casts on release, once per tap, whatever Action Button Use Key Down says; the text is Buff Next's own. The
 	-- template's click passes no mouse flag, so without useOnKeyDown false it waits for a down it never gets.
@@ -70,20 +71,21 @@ function ns.ShowNeed(need)
 		frame:Hide()
 		return
 	end
-	local back = need.buffedYou == true
+	local back, others = need.buffedYou == true, need.others or 0
 	-- The icon itself, not only the spell, since a texture may arrive after the spell's first read.
 	local icon = C_Spell.GetSpellTexture(need.spellID)
 	local color = GetCVarBool(CLASS_COLOR_CVAR) and need.class and RAID_CLASS_COLORS[need.class] or nil
 	-- Below whatever Blizzard shows under the portrait, read again each time, since a pet or form comes and goes.
 	local under = CONTAINER and CONTAINER:IsShown() and CONTAINER:GetHeight() > EMPTY_HEIGHT or false
-	if frame:IsShown() and shown.icon == icon and shown.name == need.name and shown.back == back
+	if frame:IsShown() and shown.icon == icon and shown.name == need.name and shown.back == back and shown.others == others
 		and shown.color == color and shown.under == under then
 		return
 	end
-	shown.icon, shown.name, shown.back, shown.color, shown.under = icon, need.name, back, color, under
+	shown.icon, shown.name, shown.back, shown.others, shown.color, shown.under = icon, need.name, back, others, color, under
 	frame.back:SetShown(back)
 	frame.icon:SetTexture(icon)
-	frame.name:SetText(color and color:WrapTextInColorCode(need.name) or need.name)
+	local name = color and color:WrapTextInColorCode(need.name) or need.name
+	frame.name:SetText(others > 0 and ("%s +%d"):format(name, others) or name)
 	frame:ClearAllPoints()
 	if under then
 		frame:SetPoint("TOPLEFT", CONTAINER, "BOTTOMLEFT", 0, -GAP)
