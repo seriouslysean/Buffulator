@@ -64,6 +64,9 @@ UnitInRaid = function() return nil end
 UnitGroupRolesAssigned = function(unit) return U(unit) and U(unit).role or "NONE" end
 IsInGroup = function() return world.units.party1 ~= nil end
 IsInRaid = function() return world.raid end
+C_PartyInfo = { IsGUIDInGroup = function(guid)
+	return world.units.party1 ~= nil and world.units.party1.guid == guid
+end }
 GetNumSubgroupMembers = function() return (world.units.party1 and 1 or 0) + (world.units.party2 and 1 or 0) end
 GetNumGroupMembers = function() return GetNumSubgroupMembers() + (world.units.party1 and 1 or 0) end
 InCombatLockdown = function() return world.combat end
@@ -1718,6 +1721,22 @@ describe("Thanks", function()
 		assert.is_true(world.lineFrame.back.shown)
 		later(3)
 		assert.is_false(world.lineFrame.back.shown)
+	end)
+
+	-- A warrior's shout ran out and landed again every few minutes, and each one was thanked.
+	it("thanks a group member once until you leave the group", function()
+		ns.db.thankInParty = true
+		world.units.party1 = { guid = "Player-1-0005", name = "Kindly", level = 20, party = true, auras = {} }
+		local function lands(instance)
+			aura(instance, 1243, "Player-1-0005")
+			later(1801)
+			return #world.emotes
+		end
+		assert.are.equal(1, lands(1))
+		client.Fire("PLAYER_DEAD")
+		assert.are.equal(1, lands(2))
+		client.Fire("GROUP_LEFT", 1, "Party-1")
+		assert.are.equal(2, lands(3))
 	end)
 
 	-- A thanks waiting out its delay still went out after joining a raid with raid thanks off.

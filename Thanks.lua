@@ -35,6 +35,9 @@ ns.DELAYS = {
 
 -- GUID -> the time their buff runs out: a player is thanked again only after that, so once per buff.
 local thankedUntil = {}
+-- GUID -> true for a group member thanked since you joined: a shout lands again every few minutes, so they are thanked once
+-- until you leave the group.
+local thankedInGroup = {}
 -- The thanks waiting out its delay: the names it is for, each player's GUID with when their buff runs out,
 -- when it began, and its timer.
 local waiting
@@ -115,6 +118,9 @@ local function SendThanks()
 	end
 	for guid, ends in pairs(buffs) do
 		thankedUntil[guid] = ends
+		if C_PartyInfo.IsGUIDInGroup(guid) then
+			thankedInGroup[guid] = true
+		end
 	end
 end
 
@@ -156,7 +162,8 @@ local function Landed(aura)
 	if Quiet() then
 		return Skip(aura, "quiet")
 	end
-	if thankedUntil[guid] and now < thankedUntil[guid] then
+	if (thankedUntil[guid] and now < thankedUntil[guid])
+		or (thankedInGroup[guid] and C_PartyInfo.IsGUIDInGroup(guid)) then
 		return Skip(aura, "thanked")
 	end
 	-- A second buff from a player already waited for leaves the wait alone, so their thanks goes out while they are near.
@@ -310,9 +317,12 @@ function ns.InitThanks()
 			end
 			CatchUp()
 		end,
-		-- Dying takes every buff off: the players who buff you again are thanked again.
+		-- Dying takes every buff off: the players outside your group who buff you again are thanked again.
 		PLAYER_DEAD = function()
 			wipe(thankedUntil)
+		end,
+		GROUP_LEFT = function()
+			wipe(thankedInGroup)
 		end,
 	}, { unit = { UNIT_AURA = "player" } })
 end
