@@ -70,7 +70,7 @@ end }
 GetNumSubgroupMembers = function() return (world.units.party1 and 1 or 0) + (world.units.party2 and 1 or 0) end
 GetNumGroupMembers = function() return GetNumSubgroupMembers() + (world.units.party1 and 1 or 0) end
 InCombatLockdown = function() return world.combat end
-UnitIsAFK = function() return world.afk == true end
+UnitIsAFK = function(unit) return unit == "player" and world.afk == true or U(unit) ~= nil and U(unit).away == true end
 IsStealthed = function() return world.stealthed == true end
 GetTime = function() return world.now end
 GetCVarBool = function(name) return world.cvars[name] == true end
@@ -78,8 +78,8 @@ GetCVarBool = function(name) return world.cvars[name] == true end
 RegisterStateDriver = function() end
 TargetFrameAuraContainerDefaults = { SmallAuraSize = 17 } -- Blizzard_UnitFrame/Shared/TargetFrameAuraShared.lua
 UnitIsPVP = function(unit) return U(unit) ~= nil and U(unit).pvp == true end
--- A distance and whether the game measured it (UnitDocumentation.lua, UnitDistanceSquared).
-UnitDistanceSquared = function(unit) return 100, U(unit) ~= nil and U(unit).measured == true end
+-- Yards a second (UnitDocumentation.lua, GetUnitSpeed).
+GetUnitSpeed = function(unit) return U(unit) and U(unit).speed or 0 end
 -- No IsPlayerSpell: it is a deprecated shim, gone when loadDeprecationFallbacks is off (Deprecated_SpellBook.lua).
 IsPlayerSpell = nil
 Enum.SpellBookSpellBank = { Player = 0 }
@@ -167,7 +167,6 @@ C_Timer = {
 		return ticker
 	end,
 }
-IsPlayerMoving = function() return world.moving == true end
 TOOLTIP_UPDATE_TIME = 0.2 -- Blizzard_SharedXML/SharedConstants.lua
 C_PlayerInfo = { GUIDIsPlayer = function(guid) return guid:sub(1, 7) == "Player-" end }
 C_ChatInfo = { PerformEmote = function(emote, name)
@@ -1094,15 +1093,19 @@ describe("A press that does not cast", function()
 		assert.are.equal(FIRST, line())
 	end)
 
-	-- A player whose cast failed took the line back as the newest, two minutes later and without having left.
-	it("does not take a held back player for the newest while you move", function()
-		world.moving = true
+	-- A player whose cast failed took the line back once forgotten, as the one longest in reach.
+	it("puts a held back player behind who came into reach before their turn came", function()
 		assert.are.equal(FIRST, macro())
 		press()
 		cast("UNIT_SPELLCAST_FAILED")
 		assert.are.equal(SECOND, macro())
-		later(130)
+		later(10)
+		world.units.nameplate3 = { guid = "Player-1-0005", name = "Third", level = 40, auras = {} }
 		assert.are.equal(SECOND, macro())
+		later(120)
+		assert.are.equal(SECOND, macro())
+		world.units.nameplate2 = nil
+		assert.is_truthy(macro():find("/targetexact Third", 1, true))
 	end)
 
 	-- Nothing watched their range, so the line kept them after they walked off.
@@ -1487,50 +1490,38 @@ describe("The player on the line", function()
 		assert.are.equal(TWO, macro())
 	end)
 
-	-- Running past a crowd, the line stayed on the player falling behind.
-	for moving, name in pairs({ [true] = "Three", [false] = "One" }) do
-		it("is " .. name .. " when Three comes into reach while you " .. (moving and "move" or "stand"), function()
-			assert.are.equal(ONE, macro())
-			world.moving = moving
-			world.now = world.now + 1
-			world.units.nameplate3 = { guid = "Player-1-0013", name = "Three", level = 40, auras = {} }
-			assert.is_truthy(macro():find("/targetexact " .. name, 1, true))
-			world.moving = false
-			assert.is_truthy(macro():find("/targetexact " .. name, 1, true))
-		end)
-	end
-
-	-- A newer stranger took the line past a group member, whom the stranger on the line hid.
-	it("goes to your group when you move, with a stranger on the line", function()
-		assert.are.equal(ONE, macro())
-		world.units.party1 = { guid = "Player-1-0002", name = "Pal", level = 40, party = true, auras = {} }
-		world.moving = true
+	-- The order the plates are read in changes; whoever stays could be passed over for good.
+	it("goes, once free, to whoever has been in reach longest", function()
+		macro()
 		world.now = world.now + 1
-		world.units.nameplate3 = { guid = "Player-1-0013", name = "Three", level = 40, auras = {} }
-		assert.are.equal(HEAD .. "/cast [@party1] Mark of the Wild(Rank 3)", macro())
+		world.units.nameplate3 = world.units.nameplate2
+		world.units.nameplate2 = { guid = "Player-1-0013", name = "Three", level = 40, auras = {} }
+		assert.are.equal(ONE, macro())
+		world.units.nameplate1 = nil
+		assert.are.equal(TWO, macro())
 	end)
 
-	-- A stranger at the edge of reach took the line again at every step back in.
-	it("takes a stranger at the edge of reach for the newest once", function()
+	it("starts a player over who leaves reach and comes back", function()
+		world.units.nameplate1 = nil
 		macro()
-		world.moving = true
 		world.now = world.now + 1
+		world.units.nameplate1 = { guid = "Player-1-0011", name = "One", level = 40, auras = {} }
+		assert.are.equal(TWO, macro())
+		world.units.nameplate2.far = true
 		world.units.nameplate3 = { guid = "Player-1-0013", name = "Three", level = 40, auras = {} }
+		assert.are.equal(ONE, macro())
+		world.now = world.now + 1
+		world.units.nameplate2.far = nil
+		assert.are.equal(ONE, macro())
+		world.units.nameplate1 = nil
 		assert.is_truthy(macro():find("/targetexact Three", 1, true))
-		world.units.nameplate3.far = true
-		assert.are.equal(ONE, macro())
-		world.now = world.now + 1
-		world.units.nameplate3.far = nil
-		assert.are.equal(ONE, macro())
 	end)
 
-	it("stays on your group while you move past strangers", function()
-		world.units.party1 = { guid = "Player-1-0002", name = "Pal", level = 40, party = true, auras = {} }
-		macro()
-		world.moving = true
-		world.now = world.now + 1
-		world.units.nameplate3 = { guid = "Player-1-0013", name = "Three", level = 40, auras = {} }
-		assert.are.equal(HEAD .. "/cast [@party1] Mark of the Wild(Rank 3)", macro())
+	it("offers a stranger who is away after the others", function()
+		world.units.nameplate1.away = true
+		assert.are.equal(TWO, macro())
+		world.units.nameplate2 = nil
+		assert.are.equal(ONE, macro())
 	end)
 
 	it("moves on once they are gone", function()
@@ -1547,8 +1538,8 @@ describe("The player on the line", function()
 		assert.are.equal(HEAD .. "/cast [@party1] Mark of the Wild(Rank 3)", macro())
 	end)
 
-	it("counts on the working log's scan line the strangers whose distance the game measured", function()
-		world.units.nameplate1.measured = true
+	it("counts on the working log's scan line the strangers whose speed the game tells", function()
+		world.units.nameplate1.speed = 7
 		local trace, isLogging, line = ns.toolkit.Trace, ns.toolkit.IsLogging, nil
 		ns.toolkit.IsLogging = function() return true end
 		ns.toolkit.Trace = function(_, _, event, ...)
@@ -1556,7 +1547,7 @@ describe("The player on the line", function()
 		end
 		macro()
 		ns.toolkit.Trace, ns.toolkit.IsLogging = trace, isLogging
-		assert.are.equal(working, line:find("distance_strangers=1", 1, true) ~= nil)
+		assert.are.equal(working, line:find("speeds_read=2 strangers_moving=1", 1, true) ~= nil)
 	end)
 end)
 

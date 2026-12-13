@@ -395,8 +395,8 @@ end
 
 -- Who comes first, the closest to you before the rest (docs/design.md, "Who needs a buff"). A buff someone has none of
 -- comes before an upgrade or a top-up, except for a stranger who buffed you.
-local YOU, GROUP_BUFFED_YOU, GROUPED, GROUP_WAITS, BUFFED_YOU, TARGET, STRANGER, STRANGER_WAITS, TOP_UP, STRANGER_TOP_UP =
-	1, 2, 3, 4, 5, 6, 7, 8, 9, 10
+local YOU, GROUP_BUFFED_YOU, GROUPED, GROUP_WAITS, BUFFED_YOU, TARGET, STRANGER, STRANGER_WAITS, STRANGER_AWAY, TOP_UP,
+	STRANGER_TOP_UP = 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11
 local function TierOf(need)
 	local close = need.unit == "player" or need.grouped
 	if need.why == "missing" and close then
@@ -406,7 +406,12 @@ local function TierOf(need)
 	elseif need.why ~= "missing" then
 		return close and TOP_UP or STRANGER_TOP_UP
 	end
-	return need.unit == "target" and TARGET or CanWait(need) and STRANGER_WAITS or STRANGER
+	if need.unit == "target" then
+		return TARGET
+	end
+	-- Hidden in a dungeon or raid, where they count as here (UnitIsAFK, UnitDocumentation.lua).
+	local away = UnitIsAFK(need.unit)
+	return Readable(away) and away and STRANGER_AWAY or CanWait(need) and STRANGER_WAITS or STRANGER
 end
 
 -- The first buff this unit needs from you, as { unit, guid, name, buff, spellID }, or nil and why not, with the spell
@@ -549,20 +554,20 @@ local RETRY_FIRST, RETRY_MOST = 5, 60
 -- With no failure for this long, a player is taken as gone from the scan and starts over.
 local FORGET_SECONDS = 120
 local failures = {}
--- When each player who needs a buff came into reach, by key. One who leaves reach in view goes to 0, so a player at the
--- edge of it takes the line as the newest once, not at every step back in.
+-- When each player who needs a buff came into reach, by key. One who leaves reach, or whose cast failed, starts over.
 local reachedAt = {}
--- Whether a need comes before the best one so far. In one tier, the player on the line (shown) stays, then the first one
--- read. While you move, the stranger who came into reach last comes first, since the one before is falling behind.
-local function Before(need, best, shown, moving)
+local function OnLine(need, shown)
+	return shown ~= nil and need.key == shown.key and need.buff == shown.buff and need.why == shown.why
+end
+-- Whether a need comes before the best one so far. In one tier, the player on the line (shown) stays, then whoever has
+-- been in reach longest comes first, so nobody who stays is passed over for good.
+local function Before(need, best, shown)
 	if not best or need.tier ~= best.tier then
 		return not best or need.tier < best.tier
+	elseif OnLine(need, shown) or OnLine(best, shown) then
+		return OnLine(need, shown)
 	end
-	local reached, bestReached = reachedAt[need.key], reachedAt[best.key]
-	if moving and (need.tier == STRANGER or need.tier == STRANGER_WAITS) and reached ~= bestReached then
-		return reached > bestReached
-	end
-	return shown ~= nil and need.key == shown.key and need.buff == shown.buff and need.why == shown.why
+	return reachedAt[need.key] < reachedAt[best.key]
 end
 local function Failure(guid, name)
 	return (guid and failures[guid]) or (name and failures[name])
@@ -590,9 +595,11 @@ local function TraceScan(counts)
 		fields[#fields + 1] = reason
 		fields[#fields + 1] = skipped[reason]
 	end
-	if counts.distance then
-		fields[#fields + 1] = "distance_strangers"
-		fields[#fields + 1] = counts.distance
+	if counts.speeds then
+		fields[#fields + 1] = "speeds_read"
+		fields[#fields + 1] = counts.speeds
+		fields[#fields + 1] = "strangers_moving"
+		fields[#fields + 1] = counts.moving
 	end
 	local summary = table.concat(fields, " ")
 	if summary ~= lastScan then
@@ -718,7 +725,6 @@ function ns.NextNeed(shown)
 	-- buff now.
 	local best, retry, retryAt
 	local waiting = 0
-	local moving = IsPlayerMoving()
 	for _, unit in ipairs(Units()) do
 		-- A nameplate player's GUID can be hidden from addons while their name, buffs and range are not, so a
 		-- player is told apart by GUID when it reads and by name when it does not.
@@ -754,11 +760,6 @@ function ns.NextNeed(shown)
 		if failure and not seen[key] then
 			seen[key] = true
 			local need, _, farSpell = NeedFor(unit, guid, key)
-			-- Still in reach: held back, they are not the newest again once their turn comes.
-			if need then
-				seen[key] = "needs"
-				reachedAt[key] = reachedAt[key] or now
-			end
 			if unit ~= "player" and unit ~= "mouseover" then
 				near[unit], far[unit] = need and need.spellID, farSpell
 			end
@@ -790,10 +791,12 @@ function ns.NextNeed(shown)
 				local friendly = why ~= "not_friendly_player" and why ~= "secret_unit"
 				counts.friendly = counts.friendly + (friendly and 1 or 0)
 				--@debug@
-				-- Whether the game measures a stranger's distance, to decide whether to offer the nearest first.
+				-- Whether the game tells a stranger's speed, to decide whether to offer those on the move first.
 				if friendly and unit ~= "player" and not InGroup(unit) then
-					local measured, _, checked = pcall(UnitDistanceSquared, unit)
-					counts.distance = (counts.distance or 0) + (measured and Readable(checked) and checked and 1 or 0)
+					local speed = GetUnitSpeed(unit)
+					local told = Readable(speed)
+					counts.speeds = (counts.speeds or 0) + (told and 1 or 0)
+					counts.moving = (counts.moving or 0) + (told and speed > 0 and 1 or 0)
 				end
 				--@end-debug@
 				if need then
@@ -814,7 +817,7 @@ function ns.NextNeed(shown)
 				end
 				need.buffedYou = guid ~= nil and ns.buffedBy[guid] ~= nil
 				need.tier = TierOf(need)
-				if Before(need, best, shown, moving) then
+				if Before(need, best, shown) then
 					best = need
 				end
 			end
@@ -831,7 +834,7 @@ function ns.NextNeed(shown)
 	end
 	for key in pairs(reachedAt) do
 		if seen[key] ~= "needs" then
-			reachedAt[key] = seen[key] and 0 or nil
+			reachedAt[key] = nil
 		end
 	end
 	local answer = best or retry
