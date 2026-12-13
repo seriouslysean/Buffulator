@@ -1601,6 +1601,14 @@ describe("Rebuff", function()
 			aura(1, 1461, "Player-1-0007")
 		end)
 
+		-- They rank with a player who buffed you in view: after your group, before other strangers.
+		it("comes after your group and before a stranger in view", function()
+			world.units.nameplate1 = { guid = "Player-1-0003", name = "Passer", level = 40, auras = {} }
+			assert.is_truthy(macro():find("/targetexact Agon Eilli", 1, true))
+			world.units.party1 = { guid = "Player-1-0002", name = "Pal", level = 40, party = true, auras = {} }
+			assert.are.equal(PAL, macro())
+		end)
+
 		it("is offered by name", function()
 			assert.are.equal(AGON, macro())
 		end)
