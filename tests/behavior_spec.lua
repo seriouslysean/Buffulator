@@ -30,7 +30,7 @@ local function reset()
 	for id in pairs(BASE_KNOWN) do KNOWN[id] = true end
 	for i = #client.chat, 1, -1 do client.chat[i] = nil end
 	world = {
-		combat = false, raid = false, now = 100, cvars = {}, timers = {}, emotes = {}, subtext = SUBTEXT, macros = {}, loading = {},
+		combat = false, raid = false, now = 100, cvars = {}, timers = {}, frames = {}, emotes = {}, subtext = SUBTEXT, macros = {}, loading = {},
 		units = {
 			player = { guid = "Player-1-0001", name = "Tester", level = 29, auras = { MARK_3, 1075 } },
 		},
@@ -216,6 +216,7 @@ local baseCreateFrame = CreateFrame
 CreateFrame = function(_, name)
 	local frame = baseCreateFrame()
 	frame.shown = true
+	table.insert(world.frames, frame)
 	function frame:Show() self.shown = true end
 	function frame:Hide() self.shown = false end
 	function frame:CreateFontString()
@@ -290,6 +291,12 @@ function later(seconds)
 		if not timer.done and timer.at <= world.now then
 			timer.done = true
 			timer.run()
+		end
+	end
+	-- The client draws the next frame: each shown frame's OnUpdate, after the timers.
+	for _, frame in ipairs(world.frames) do
+		if frame.shown and frame.scripts.OnUpdate then
+			frame.scripts.OnUpdate(frame, seconds)
 		end
 	end
 end
