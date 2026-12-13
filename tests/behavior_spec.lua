@@ -1111,6 +1111,17 @@ describe("A press that does not cast", function()
 		assert.are.equal(FIRST, line())
 	end)
 
+	-- A player whose cast failed took the line back as the newest, two minutes later and without having left.
+	it("does not take a held back player for the newest while you move", function()
+		world.moving = true
+		assert.are.equal(FIRST, macro())
+		press()
+		cast("UNIT_SPELLCAST_FAILED")
+		assert.are.equal(SECOND, macro())
+		later(130)
+		assert.are.equal(SECOND, macro())
+	end)
+
 	it("tries the player who failed longest ago first", function()
 		assert.are.equal(FIRST, macro())
 		press()
@@ -1486,6 +1497,16 @@ describe("The player on the line", function()
 			assert.is_truthy(macro():find("/targetexact " .. name, 1, true))
 		end)
 	end
+
+	-- A newer stranger took the line past a group member, whom the stranger on the line hid.
+	it("goes to your group when you move, with a stranger on the line", function()
+		assert.are.equal(ONE, macro())
+		world.units.party1 = { guid = "Player-1-0002", name = "Pal", level = 40, party = true, auras = {} }
+		world.moving = true
+		world.now = world.now + 1
+		world.units.nameplate3 = { guid = "Player-1-0013", name = "Three", level = 40, auras = {} }
+		assert.are.equal(HEAD .. "/cast [@party1] Mark of the Wild(Rank 3)", macro())
+	end)
 
 	it("stays on your group while you move past strangers", function()
 		world.units.party1 = { guid = "Player-1-0002", name = "Pal", level = 40, party = true, auras = {} }

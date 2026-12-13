@@ -735,6 +735,11 @@ function ns.NextNeed(shown)
 		if failure and not seen[key] then
 			seen[key] = true
 			local need = NeedFor(unit, guid, key)
+			-- Still in reach: held back, they are not the newest again once their turn comes.
+			if need then
+				seen[key] = "needs"
+				reachedAt[key] = reachedAt[key] or now
+			end
 			if need and failure.retryAt <= now and (not retry or failure.at < retryAt) then
 				need.key, need.scanName = key, ok and Readable(name) and name or nil
 				retry, retryAt = need, failure.at
@@ -827,8 +832,12 @@ function ns.NextNeed(shown)
 		end
 	end
 	local pick = kept or first
-	if moving and newest and (not pick or (Passing(pick) and reachedAt[newest.key] > reachedAt[pick.key])) then
-		pick = newest
+	if moving and (not pick or Passing(pick)) then
+		if first and not Passing(first) then
+			pick = first
+		elseif newest and (not pick or reachedAt[newest.key] > reachedAt[pick.key]) then
+			pick = newest
+		end
 	end
 	local answer = buffered or mine or pick or groupWaits or strangerWaits or topUp or retry
 	if answer then
