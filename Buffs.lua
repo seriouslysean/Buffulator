@@ -559,13 +559,24 @@ local reachedAt = {}
 local function OnLine(need, shown)
 	return shown ~= nil and need.key == shown.key and need.buff == shown.buff and need.why == shown.why
 end
--- Whether a need comes before the best one so far. In one tier, the player on the line (shown) stays, then whoever has
--- been in reach longest comes first, so nobody who stays is passed over for good.
+-- Whether a stranger is on the move. Hidden, they count as standing (GetUnitSpeed, UnitDocumentation.lua).
+local function OnTheMove(need)
+	if need.tier ~= STRANGER and need.tier ~= STRANGER_WAITS then
+		return false
+	end
+	local speed = GetUnitSpeed(need.unit)
+	return Readable(speed) and speed > 0
+end
+-- Whether a need comes before the best one so far. In one tier, the player on the line (shown) stays, even once they
+-- stop; then strangers on the move come before those standing still, who are easier to reach later; then whoever has been
+-- in reach longest.
 local function Before(need, best, shown)
 	if not best or need.tier ~= best.tier then
 		return not best or need.tier < best.tier
 	elseif OnLine(need, shown) or OnLine(best, shown) then
 		return OnLine(need, shown)
+	elseif need.moving ~= best.moving then
+		return need.moving
 	end
 	return reachedAt[need.key] < reachedAt[best.key]
 end
@@ -791,7 +802,7 @@ function ns.NextNeed(shown)
 				local friendly = why ~= "not_friendly_player" and why ~= "secret_unit"
 				counts.friendly = counts.friendly + (friendly and 1 or 0)
 				--@debug@
-				-- Whether the game tells a stranger's speed, to decide whether to offer those on the move first.
+				-- How many strangers the game tells the speed of, and how many are on the move.
 				if friendly and unit ~= "player" and not InGroup(unit) then
 					local speed = GetUnitSpeed(unit)
 					local told = Readable(speed)
@@ -817,6 +828,7 @@ function ns.NextNeed(shown)
 				end
 				need.buffedYou = guid ~= nil and ns.buffedBy[guid] ~= nil
 				need.tier = TierOf(need)
+				need.moving = OnTheMove(need)
 				if Before(need, best, shown) then
 					best = need
 				end
@@ -827,7 +839,7 @@ function ns.NextNeed(shown)
 		for guid, buffer in pairs(ns.buffedBy) do
 			local need = not seen[guid] and OffScreenNeed(guid, buffer)
 			if need then
-				need.tier, reachedAt[guid] = BUFFED_YOU, buffer.at
+				need.tier, need.moving, reachedAt[guid] = BUFFED_YOU, false, buffer.at
 				if Before(need, best, shown) then
 					best = need
 				end

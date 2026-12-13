@@ -1518,6 +1518,18 @@ describe("The player on the line", function()
 		assert.is_truthy(macro():find("/targetexact Three", 1, true))
 	end)
 
+	it("goes, once free, to a stranger on the move before one standing still", function()
+		macro()
+		world.now = world.now + 1
+		world.units.nameplate3 = { guid = "Player-1-0013", name = "Three", level = 40, auras = {}, speed = 7 }
+		assert.are.equal(ONE, macro())
+		world.units.nameplate1 = nil
+		assert.is_truthy(macro():find("/targetexact Three", 1, true))
+		-- They stop and another sets off: the name stays.
+		world.units.nameplate3.speed, world.units.nameplate2.speed = 0, 7
+		assert.is_truthy(macro():find("/targetexact Three", 1, true))
+	end)
+
 	it("offers a stranger who is away after the others", function()
 		world.units.nameplate1.away = true
 		assert.are.equal(TWO, macro())
