@@ -394,14 +394,14 @@ local function CanWait(need)
 end
 
 -- Who comes first, the closest to you before the rest (docs/design.md, "Who needs a buff"). A buff someone has none of
--- comes before an upgrade or a top-up, except for a player who buffed you.
+-- comes before an upgrade or a top-up, except for a stranger who buffed you.
 local YOU, GROUP_BUFFED_YOU, GROUPED, GROUP_WAITS, BUFFED_YOU, TARGET, STRANGER, STRANGER_WAITS, TOP_UP, STRANGER_TOP_UP =
 	1, 2, 3, 4, 5, 6, 7, 8, 9, 10
 local function TierOf(need)
 	local close = need.unit == "player" or need.grouped
 	if need.why == "missing" and close then
 		return need.unit == "player" and YOU or need.buffedYou and GROUP_BUFFED_YOU or CanWait(need) and GROUP_WAITS or GROUPED
-	elseif need.buffedYou then
+	elseif need.buffedYou and not close then
 		return BUFFED_YOU
 	elseif need.why ~= "missing" then
 		return close and TOP_UP or STRANGER_TOP_UP
@@ -549,7 +549,8 @@ local RETRY_FIRST, RETRY_MOST = 5, 60
 -- With no failure for this long, a player is taken as gone from the scan and starts over.
 local FORGET_SECONDS = 120
 local failures = {}
--- When each player who needs a buff came into reach, by key; one who leaves starts over.
+-- When each player who needs a buff came into reach, by key. One who leaves reach in view goes to 0, so a player at the
+-- edge of it takes the line as the newest once, not at every step back in.
 local reachedAt = {}
 -- Whether a need comes before the best one so far. In one tier, the player on the line (shown) stays, then the first one
 -- read. While you move, the stranger who came into reach last comes first, since the one before is falling behind.
@@ -752,11 +753,14 @@ function ns.NextNeed(shown)
 		local failure = key and Failure(guid, ok and Readable(name) and name or nil)
 		if failure and not seen[key] then
 			seen[key] = true
-			local need = NeedFor(unit, guid, key)
+			local need, _, farSpell = NeedFor(unit, guid, key)
 			-- Still in reach: held back, they are not the newest again once their turn comes.
 			if need then
 				seen[key] = "needs"
 				reachedAt[key] = reachedAt[key] or now
+			end
+			if unit ~= "player" and unit ~= "mouseover" then
+				near[unit], far[unit] = need and need.spellID, farSpell
 			end
 			if need and failure.retryAt <= now and (not retry or failure.at < retryAt) then
 				need.key, need.scanName = key, ok and Readable(name) and name or nil
@@ -827,7 +831,7 @@ function ns.NextNeed(shown)
 	end
 	for key in pairs(reachedAt) do
 		if seen[key] ~= "needs" then
-			reachedAt[key] = nil
+			reachedAt[key] = seen[key] and 0 or nil
 		end
 	end
 	local answer = best or retry

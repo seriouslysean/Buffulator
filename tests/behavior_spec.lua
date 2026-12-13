@@ -1105,6 +1105,25 @@ describe("A press that does not cast", function()
 		assert.are.equal(SECOND, macro())
 	end)
 
+	-- Nothing watched their range, so the line kept them after they walked off.
+	it("drops a player held back before who walks out of reach", function()
+		world.units.nameplate2 = nil
+		macro()
+		press()
+		cast("UNIT_SPELLCAST_FAILED")
+		later(6)
+		later(0)
+		assert.are.equal(FIRST, line())
+		world.units.nameplate1.far = true
+		later(0.2)
+		later(0)
+		assert.are.equal("none", line())
+		world.units.nameplate1.far = nil
+		later(0.2)
+		later(0)
+		assert.are.equal(FIRST, line())
+	end)
+
 	it("tries the player who failed longest ago first", function()
 		assert.are.equal(FIRST, macro())
 		press()
@@ -1491,6 +1510,20 @@ describe("The player on the line", function()
 		assert.are.equal(HEAD .. "/cast [@party1] Mark of the Wild(Rank 3)", macro())
 	end)
 
+	-- A stranger at the edge of reach took the line again at every step back in.
+	it("takes a stranger at the edge of reach for the newest once", function()
+		macro()
+		world.moving = true
+		world.now = world.now + 1
+		world.units.nameplate3 = { guid = "Player-1-0013", name = "Three", level = 40, auras = {} }
+		assert.is_truthy(macro():find("/targetexact Three", 1, true))
+		world.units.nameplate3.far = true
+		assert.are.equal(ONE, macro())
+		world.now = world.now + 1
+		world.units.nameplate3.far = nil
+		assert.are.equal(ONE, macro())
+	end)
+
 	it("stays on your group while you move past strangers", function()
 		world.units.party1 = { guid = "Player-1-0002", name = "Pal", level = 40, party = true, auras = {} }
 		macro()
@@ -1583,6 +1616,21 @@ describe("Rebuff", function()
 		world.units.player.auras = { 1075 }
 		client.Fire("UNIT_AURA", "player")
 		assert.are.equal(HEAD .. "/cast [@player] Mark of the Wild(Rank 3)", macro())
+	end)
+
+	it("offers the group member who buffed you before the others", function()
+		world.units.party1 = { guid = "Player-1-0002", name = "Pal", level = 40, party = true, auras = {} }
+		world.units.party2 = { guid = "Player-1-0006", name = "Friend", level = 40, party = true, auras = {} }
+		ns.buffedBy["Player-1-0006"] = { name = "Friend", at = world.now, spellID = 1243 }
+		assert.are.equal(HEAD .. "/cast [@party2] Mark of the Wild(Rank 3)", macro())
+	end)
+
+	-- A group member's top-up came before a stranger who had nothing, because they had buffed you.
+	it("offers a stranger with no buff before the top-up of a member who buffed you", function()
+		party(wearing(60))
+		ns.buffedBy[world.units.party1.guid] = { name = "Pal", at = world.now, spellID = 1243 }
+		stranger(nil)
+		assert.are.equal(PASSER, macro())
 	end)
 
 	-- A weaker rank, yours or a group member's, came before a stranger who had nothing.
