@@ -18,14 +18,16 @@ local DELAY_CHOICES = {
 	{ value = "relaxed", label = L["Relaxed"], description = L["About three seconds after the buff lands, a little different each time."] },
 }
 
--- One checkbox per emote, labeled with the game's own slash command in the player's language.
-local function EmoteRows()
+-- One checkbox per emote of a group, labeled with the game's own slash command in the player's language.
+local function EmoteRows(group)
 	local rows = {}
 	for _, emote in ipairs(ns.EMOTES) do
-		local key = "emote" .. emote.token
-		rows[#rows + 1] = { kind = "checkbox", key = key, label = _G["EMOTE" .. emote.number .. "_CMD1"],
-			default = DEFAULTS[key] or false, under = "thank",
-			tooltip = L["Adds this emote to the ones a thanks picks from at random."] }
+		if emote.group == group then
+			local key = "emote" .. emote.token
+			rows[#rows + 1] = { kind = "checkbox", key = key, label = _G["EMOTE" .. emote.number .. "_CMD1"],
+				default = DEFAULTS[key] or false, under = "thank",
+				tooltip = L["Adds this emote to the ones a thanks picks from at random."] }
+		end
 	end
 	return rows
 end
@@ -144,7 +146,10 @@ function ns.InitSettings()
 		{ heading = L["Buffs"], place = "features", rows = Logged(BuffSectionRows()) },
 		-- The switch, then its children, then its choice (kit docs/options.md, "Order and grouping").
 		{ heading = L["Thanks"], place = "features", rows = Logged(ThanksRows()) },
-		{ heading = L["Thank Emotes"], place = "features", rows = Logged(EmoteRows()) },
+		{ heading = L["Thankful"], place = "features", rows = Logged(EmoteRows("thankful")) },
+		{ heading = L["Respectful"], place = "features", rows = Logged(EmoteRows("respectful")) },
+		{ heading = L["Friendly"], place = "features", rows = Logged(EmoteRows("friendly")) },
+		{ heading = L["Playful"], place = "features", rows = Logged(EmoteRows("playful")) },
 		{ heading = SETTINGS_KEYBINDINGS_LABEL, place = "blizzard", rows = {
 			{ kind = "keybinding", binding = ns.BINDING },
 		} },

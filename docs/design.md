@@ -110,31 +110,32 @@ The emotes offered, in options order, with what each shows at one player and at 
 | Emote | At one player, they see | At nobody, everyone sees | Animates |
 |---|---|---|---|
 | `/thank` | Jig thanks you. | Jig thanks everyone. | Yes |
-| `/wave` | Jig waves at you. | Jig waves. | Yes |
-| `/bow` | Jig bows before you. | Jig bows down graciously. | Yes |
-| `/applaud` | Jig applauds at you. Bravo! | Jig applauds. Bravo! | Yes |
-| `/flex` | Jig flexes at you. Oooooh so strong! | Jig flexes his muscles. Oooooh so strong! | Yes |
-| `/roar` | Jig roars with bestial vigor at you. So fierce! | Jig roars with bestial vigor. So fierce! | Yes |
-| `/salute` | Jig salutes you with respect. | Jig stands at attention and salutes. | Yes |
-| `/cheer` | Jig cheers at you. | Jig cheers! | Yes |
-| `/nod` | Jig nods at you. | Jig nods. | Yes |
+| `/praise` | Jig lavishes praise upon you. | Jig praises the Light. | No |
 | `/commend` | Jig commends you on a job well done. | Jig commends everyone on a job well done. | Yes |
+| `/applaud` | Jig applauds at you. Bravo! | Jig applauds. Bravo! | Yes |
+| `/bow` | Jig bows before you. | Jig bows down graciously. | Yes |
+| `/salute` | Jig salutes you with respect. | Jig stands at attention and salutes. | Yes |
 | `/curtsey` | Jig curtsies before you. | Jig curtsies. | Yes |
+| `/nod` | Jig nods at you. | Jig nods. | Yes |
+| `/wave` | Jig waves at you. | Jig waves. | Yes |
+| `/smile` | Jig smiles at you. | Jig smiles. | No |
+| `/happy` | Jig is very happy with you! | Jig is filled with happiness! | No |
+| `/cheer` | Jig cheers at you. | Jig cheers! | Yes |
 | `/drink` | Jig raises a drink to you. Cheers! | Jig raises a drink in the air before chugging it down. Cheers! | Yes |
 | `/grin` | Jig grins at you wickedly. | Jig grins wickedly. | No |
-| `/happy` | Jig is very happy with you! | Jig is filled with happiness! | No |
-| `/praise` | Jig lavishes praise upon you. | Jig praises the Light. | No |
-| `/smile` | Jig smiles at you. | Jig smiles. | No |
+| `/flex` | Jig flexes at you. Oooooh so strong! | Jig flexes his muscles. Oooooh so strong! | Yes |
+| `/roar` | Jig roars with bestial vigor at you. So fierce! | Jig roars with bestial vigor. So fierce! | Yes |
 
 - Start with `/thank` alone checked, the game's default thank emote.
 - Pick one checked emote at random for each thanks. Skip the last one sent while another is checked.
 - Send only the emotes the player checked, at one player or at several.
-- Offer 16, in their own section, Thank Emotes, straight after Thanks. Each greys while Thank Players Who Buff You is off.
-- Thanks and Thank Emotes hold 19 checkboxes. A page of 18 checkboxes passed on the Steam Deck (toolkit `docs/options.md`). Not seen: gamepad moves through 16 rows whose switch is in the section above.
+- Offer 16 under four plain headings straight after Thanks, four to each: Thankful, Respectful, Friendly, Playful. Each greys while Thank Players Who Buff You is off.
+- Thanks and the emotes hold 19 checkboxes. A page of 18 checkboxes under three headings passed on the Steam Deck (toolkit `docs/options.md`). Not seen: gamepad moves through 16 rows whose switch is in a section above.
+- Do not fold the groups. Blizzard's folding row (`SettingsExpandableSectionTemplate`) with our checkboxes in it could not be reached with the d-pad (Steam Deck, 2026-12-12, 0501feb).
 - Leave out `/hail` (a greeting), `/whoa` (surprise) and `/highfive`, which at nobody asks ("puts up his hand for a high five").
 - Leave out copies (`/clap` of `/applaud`, `/toast` of `/drink`, whose line at nobody says "Cheres!").
 - Leave out `/hug`, `/kiss`, `/love` and `/proud` (personal), `/golfclap` (unimpressed), `/kneel` (leaves you kneeling), `/wink` (a leer), `/congratulate` (an achievement) and `/yw` (says you did the helping).
-- In Thank Emotes, `/thank` first, then the game's chat menu order: its Emote list (`/wave`, `/bow`, `/applaud`, `/flex`, `/roar`, `/salute`), its Voice Emote list (`/cheer`, `/nod`), then the rest A to Z (source, `Blizzard_ChatFrameBase/Mainline/ChatEmoteConstants.lua`, `EmoteList` and `TextEmoteSpeechList`).
+- List them in the table's order, `/thank` first.
 - Label each with the game's own slash command (`EMOTEnn_CMD1`), so it follows the player's language.
 
 ## TOC icon

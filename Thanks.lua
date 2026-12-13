@@ -7,15 +7,25 @@ local MIN_DURATION = 60
 -- Each further player's buff restarts the wait, but a thanks never waits longer than this.
 local MAX_WAIT = 10
 
--- The emotes offered, the default first, then in the order of the game's chat menu (docs/design.md, "Emotes"), each with the
--- number of its game strings (EMOTEnn_CMD1 is its slash command in the player's language).
+-- The emotes offered, by their heading on the options page and in its order (docs/design.md, "Emotes"), each with the number
+-- of its game strings (EMOTEnn_CMD1 is its slash command in the player's language).
 ns.EMOTES = {
-	{ token = "THANK", number = 98 }, { token = "WAVE", number = 102 }, { token = "BOW", number = 17 },
-	{ token = "APPLAUD", number = 5 }, { token = "FLEX", number = 42 }, { token = "ROAR", number = 76 },
-	{ token = "SALUTE", number = 79 }, { token = "CHEER", number = 21 }, { token = "NOD", number = 68 },
-	{ token = "COMMEND", number = 154 }, { token = "CURTSEY", number = 34 }, { token = "DRINK", number = 36 },
-	{ token = "GRIN", number = 50 }, { token = "HAPPY", number = 55 }, { token = "PRAISE", number = 123 },
-	{ token = "SMILE", number = 145 },
+	{ token = "THANK", number = 98, group = "thankful" },
+	{ token = "PRAISE", number = 123, group = "thankful" },
+	{ token = "COMMEND", number = 154, group = "thankful" },
+	{ token = "APPLAUD", number = 5, group = "thankful" },
+	{ token = "BOW", number = 17, group = "respectful" },
+	{ token = "SALUTE", number = 79, group = "respectful" },
+	{ token = "CURTSEY", number = 34, group = "respectful" },
+	{ token = "NOD", number = 68, group = "respectful" },
+	{ token = "WAVE", number = 102, group = "friendly" },
+	{ token = "SMILE", number = 145, group = "friendly" },
+	{ token = "HAPPY", number = 55, group = "friendly" },
+	{ token = "CHEER", number = 21, group = "friendly" },
+	{ token = "DRINK", number = 36, group = "playful" },
+	{ token = "GRIN", number = 50, group = "playful" },
+	{ token = "FLEX", number = 42, group = "playful" },
+	{ token = "ROAR", number = 76, group = "playful" },
 }
 -- Seconds to wait, as a range, so the thanks does not land on the same beat every time.
 ns.DELAYS = {
