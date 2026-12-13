@@ -167,6 +167,7 @@ C_Timer = {
 		return ticker
 	end,
 }
+IsPlayerMoving = function() return world.moving == true end
 TOOLTIP_UPDATE_TIME = 0.2 -- Blizzard_SharedXML/SharedConstants.lua
 C_PlayerInfo = { GUIDIsPlayer = function(guid) return guid:sub(1, 7) == "Player-" end }
 C_ChatInfo = { PerformEmote = function(emote, name)
@@ -226,6 +227,7 @@ CreateFrame = function(_, name)
 		world.lineFrame = self
 		local text = {}
 		function text.SetText(fontString, value) fontString.text = value end
+		function text.GetUnboundedStringWidth(fontString) return 6 * #fontString.text end
 		return setmetatable(text, { __index = function() return function() end end })
 	end
 	function frame:CreateTexture()
@@ -332,22 +334,16 @@ describe("Buff Next macro", function()
 	end)
 
 	-- Players run past while another held the line were never seen on it.
-	for _, logging in ipairs({ false, true }) do
-		it("counts on the line the others in reach who wait, with logging " .. (logging and "on" or "off"), function()
-			local isLogging = ns.toolkit.IsLogging
-			ns.toolkit.IsLogging = function() return logging end
-			world.units.nameplate1 = { guid = "Player-1-0003", name = "Near", level = 40, auras = {} }
-			macro()
-			local alone = world.lineFrame.name.text
-			world.units.nameplate2 = { guid = "Player-1-0004", name = "Newcomer", level = 40, auras = {} }
-			world.units.nameplate3 = { guid = "Player-1-0005", name = "Faraway", level = 40, auras = {}, far = true }
-			macro()
-			ns.toolkit.IsLogging = isLogging
-			assert.is_nil(alone:find("+", 1, true))
-			assert.is_truthy(world.lineFrame.name.text:find("Near", 1, true))
-			assert.is_truthy(world.lineFrame.name.text:find(" +1", 1, true))
-		end)
-	end
+	it("counts after the name the others in reach who wait", function()
+		world.units.nameplate1 = { guid = "Player-1-0003", name = "Near", level = 40, auras = {} }
+		macro()
+		assert.are.equal("", world.lineFrame.count.text)
+		world.units.nameplate2 = { guid = "Player-1-0004", name = "Newcomer", level = 40, auras = {} }
+		world.units.nameplate3 = { guid = "Player-1-0005", name = "Faraway", level = 40, auras = {}, far = true }
+		macro()
+		assert.is_truthy(world.lineFrame.name.text:find("Near", 1, true))
+		assert.are.equal("+1", world.lineFrame.count.text)
+	end)
 
 	-- A group member too far away to see has no range answer (nil); read as in reach, they were offered.
 	it("passes over a group member whose range the game could not check", function()
@@ -946,7 +942,7 @@ describe("Scan with the working log on", function()
 		_G.debugprofilestop = clock
 		-- The lines the log writes at logout (toolkit Work.lua, WriteTimings).
 		local timings = table.concat(ns.toolkit:TimingLines(ns.module), "\n")
-		for _, step in ipairs({ "scan", "scan to answer", "scan auras", "scan range", "scan names" }) do
+		for _, step in ipairs({ "scan", "scan auras", "scan range", "scan names" }) do
 			local total = timings:match("timing name=\"?" .. step .. "\"? runs=%d+ avg_ms=[%d.]+ max_ms=[%d.]+ total_ms=([%d.]+)")
 			assert.are.equal(working, total ~= nil and tonumber(total) > 0, step)
 		end
@@ -1000,6 +996,15 @@ describe("Scan work", function()
 	before_each(function()
 		reset()
 		start()
+	end)
+
+	-- With no event for it, one who walked off stayed on the line until something else changed.
+	it("drops a stranger who walks out of reach", function()
+		world.units.nameplate1 = { guid = "Player-1-0003", name = "Rogue", level = 40, auras = {} }
+		assert.is_truthy(macro():find("Rogue", 1, true))
+		world.units.nameplate1.far = true
+		later(0.2)
+		assert.is_false(world.lineFrame.shown)
 	end)
 
 	it("offers a stranger who walks into reach", function()
@@ -1467,6 +1472,28 @@ describe("The player on the line", function()
 		two.auras = {}
 		client.Fire("UNIT_AURA", "nameplate1")
 		assert.are.equal(TWO, macro())
+	end)
+
+	-- Running past a crowd, the line stayed on the player falling behind.
+	for moving, name in pairs({ [true] = "Three", [false] = "One" }) do
+		it("is " .. name .. " when Three comes into reach while you " .. (moving and "move" or "stand"), function()
+			assert.are.equal(ONE, macro())
+			world.moving = moving
+			world.now = world.now + 1
+			world.units.nameplate3 = { guid = "Player-1-0013", name = "Three", level = 40, auras = {} }
+			assert.is_truthy(macro():find("/targetexact " .. name, 1, true))
+			world.moving = false
+			assert.is_truthy(macro():find("/targetexact " .. name, 1, true))
+		end)
+	end
+
+	it("stays on your group while you move past strangers", function()
+		world.units.party1 = { guid = "Player-1-0002", name = "Pal", level = 40, party = true, auras = {} }
+		macro()
+		world.moving = true
+		world.now = world.now + 1
+		world.units.nameplate3 = { guid = "Player-1-0013", name = "Three", level = 40, auras = {} }
+		assert.are.equal(HEAD .. "/cast [@party1] Mark of the Wild(Rank 3)", macro())
 	end)
 
 	it("moves on once they are gone", function()

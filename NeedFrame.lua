@@ -8,7 +8,7 @@ local _, ns = ...
 local ICON_SIZE = TargetFrameAuraContainerDefaults.SmallAuraSize
 local OFFSET_X, OFFSET_Y = 24, 4 -- below PlayerFrame, clear of the party frames that follow it
 local GAP = 4
-local WIDTH = 184 -- a long first name and surname with a two-digit count
+local WIDTH = 184
 -- The arrow Blizzard lays over a merchant's buyback item (Blizzard_UIPanels_Game/Mainline/MerchantFrame.xml, UndoFrame).
 local BACK_ATLAS = "common-icon-undo"
 local BACK_SIZE, BACK_OVERHANG = 12, 3
@@ -46,10 +46,10 @@ function ns.InitNeedFrame()
 	frame.back:SetPoint("BOTTOMRIGHT", frame.icon, "BOTTOMRIGHT", BACK_OVERHANG, -BACK_OVERHANG)
 	frame.name = frame:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
 	frame.name:SetPoint("LEFT", frame.icon, "RIGHT", GAP, 0)
-	-- One line within the frame, so a long name never runs over the frames beside it.
-	frame.name:SetPoint("RIGHT", frame, "RIGHT")
 	frame.name:SetJustifyH("LEFT")
 	frame.name:SetWordWrap(false)
+	frame.count = frame:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+	frame.count:SetPoint("LEFT", frame.name, "RIGHT", GAP, 0)
 end
 
 -- A player who buffed you stops being offered off screen, then stops coming first, with nothing else changing around
@@ -84,8 +84,11 @@ function ns.ShowNeed(need)
 	shown.icon, shown.name, shown.back, shown.others, shown.color, shown.under = icon, need.name, back, others, color, under
 	frame.back:SetShown(back)
 	frame.icon:SetTexture(icon)
-	local name = color and color:WrapTextInColorCode(need.name) or need.name
-	frame.name:SetText(others > 0 and ("%s +%d"):format(name, others) or name)
+	frame.name:SetText(color and color:WrapTextInColorCode(need.name) or need.name)
+	frame.count:SetText(others > 0 and ("+%d"):format(others) or "")
+	-- One line within the frame, so a long name is cut short before its count or the frames beside it.
+	local room = WIDTH - ICON_SIZE - 2 * GAP - frame.count:GetUnboundedStringWidth()
+	frame.name:SetWidth(math.min(math.ceil(frame.name:GetUnboundedStringWidth()), room))
 	frame:ClearAllPoints()
 	if under then
 		frame:SetPoint("TOPLEFT", CONTAINER, "BOTTOMLEFT", 0, -GAP)

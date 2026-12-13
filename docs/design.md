@@ -13,6 +13,7 @@ Buffulator's own rules and choices, each with the evidence behind it. What the g
 - Skip a player wearing the group buff that covers the single one (Gift of the Wild, Arcane Brilliance, the Prayers, the Greater Blessings).
 - Order: someone who just buffed you, then you for a buff you have none of, then your group, your target, then players around you. After those, a missing buff comes before a weaker rank or one about to run out, yours included.
 - Keep the player on the line ahead of others with the same kind of need, while they need the same buff for the same reason; only someone who just buffed you, your own missing buff, or a failed cast moves it on. Never keep a weaker rank or a buff about to run out ahead of a player who has no buff: an upgrade held the line for 4 and 5 seconds while a player with none ran past (Steam Deck, 2026-12-13, 6b21b30). The order tokens are read in changes at each refresh in a crowd (plates come and go, the mouseover moves, each press changes your target): the line moved between players at a press 59 times in 112 with no cast landing and nobody held back (Steam Deck, Stormwind, 2026-12-09, 0d47a9a).
+- While you move (`IsPlayerMoving`), put the stranger who came into reach last on the line, ahead of strangers with the same kind of need, since the one before falls behind. Your group and your target still come first. Hold the line still again when you stop. With the hold alone, a second player waited 4 seconds or more in a quarter of 156 cases (Steam Deck, working logs to 2026-12-13). Not seen: whether the name changes too often to press.
 - When your target is passed over, the working log says why once per target and reason (`target passed over ... reason=`): `out_of_range` is too far, `no_range_answer` is the game giving no range answer, `secret_identity` is a player whose GUID and name are both hidden, `level_unknown` is a level the game has not given yet, `not_allowed` is a buff they lack that an option or rule keeps from them (Thorns for a stranger, either druid buff for a druid), and `has_buffs` is every buff they may have from you worn. Target a player who is not offered to ask.
 - A press whose cast fails or casts nothing sends that player behind everyone who can take a buff; when only they are left, they come back after 5, 10, 20, then 60 seconds. The working log shows `held back ... reason=failed` or `reason=no_cast`.
   - Not seen: whether 1.5 seconds is long enough for a cast to report back, and whether `UNIT_SPELLCAST_SENT`'s target name matches the name the macro used, with or without the realm.
@@ -29,7 +30,7 @@ Buffulator's own rules and choices, each with the evidence behind it. What the g
   - Name them as the scan last read them, or as their GUID gives (`GetPlayerInfoByGUID`, `PlayerScriptDocumentation.lua`, joined as `NameUtil.GetFullNameWithoutRealm` does); rank by the level it gives, or with none, the least level their own buff lands on. A failed cast holds them back until its retry, as for anyone.
   - Their buffs, range and PvP flag cannot be read: offer no buff the scan last saw on them or that you gave them, and none while flagged players are skipped.
   - Not seen: the offer by name in game; whether `GetPlayerInfoByGUID` gives a stranger's level and surname; a `/targetexact` miss casting on your own friendly target.
-- No event says when a player walks into your spell's range: a stranger has none, and a group member's `UNIT_IN_RANGE_UPDATE` follows `UnitInRange`, not a spell's range (`UnitDocumentation.lua`). While a player is passed over only for range, check their range alone every `TOOLTIP_UPDATE_TIME` (0.2 s) and scan again once one is in reach, as Blizzard checks a quest item's range only while it is shown (`Blizzard_ObjectiveTracker/Blizzard_ObjectiveTrackerShared.lua`). Check nothing with none left, in a fight, or for the mouseover.
+- No event says when a player walks into or out of your spell's range: a stranger has none, and a group member's `UNIT_IN_RANGE_UPDATE` follows `UnitInRange`, not a spell's range (`UnitDocumentation.lua`). While a player in view needs a buff, check their range alone every `TOOLTIP_UPDATE_TIME` (0.2 s) and scan again once one comes into reach or leaves it, as Blizzard checks a quest item's range only while it is shown (`Blizzard_ObjectiveTracker/Blizzard_ObjectiveTrackerShared.lua`). Check nothing with none left, in a fight, or for the mouseover.
 
 ### Scan cost
 
@@ -37,10 +38,10 @@ Buffulator's own rules and choices, each with the evidence behind it. What the g
 - Scan only for a change on a player you can buff: a mob's aura or plate starts none.
 - Read no name for a mob whose GUID reads.
 - Read a player's class and group once a scan.
-- Draw the line again only when it was hidden, or its buff icon, return arrow, name, color or place changed.
+- Draw the line again only when it was hidden, or its buff icon, return arrow, name, count, color or place changed.
 - Not seen: the scan's time with this in place, and whether `UNIT_AURA` comes for every nameplate token as its player's buffs change.
-- A crowd of about 40 plates took 5 to 14 ms in 33 frames with the working log on, which reads every unit (Steam Deck, Stormwind, 2026-12-09, 0d47a9a). The working build's timing lines split the scan ([dev.md](dev.md)) for the next crowd.
-- Not seen: whether `UnitDistanceSquared`, which Blizzard's raid frames read (`CompactUnitFrame.lua`), measures a stranger; the working build's scan line counts those it measured (`distance_strangers`), to decide whether to offer the nearest first.
+- A crowd of about 40 plates took 5 to 14 ms in 33 frames (working build, Steam Deck, Stormwind, 2026-12-09, 0d47a9a). The working build's timing lines split the scan ([dev.md](dev.md)) for the next crowd.
+- Offer no nearest first: `UnitDistanceSquared`, which Blizzard's raid frames read (`CompactUnitFrame.lua`), measured no stranger in 6890 scans (`distance_strangers`, Steam Deck, working logs to 2026-12-13).
 
 ### Blessings
 
@@ -84,7 +85,7 @@ Buffulator's own rules and choices, each with the evidence behind it. What the g
 ## The line under the portrait
 
 - One line, out of combat only: your buff's icon and the next player's name, in class color while Use Class Color for Names is on (`nameplateUseClassColorForFriendlyPlayerUnitNames`). A tap, click or gamepad cursor press casts Buff Next once.
-- Count after the name how many others in range can take a buff (`Agon +2`), so a player who comes in reach shows while the name holds still. A player held back by a failed cast is not counted. Reading everyone took 1.0 ms on average and 2.3 ms at most with up to 16 nameplates (working build, Steam Deck, Ironforge, 2026-12-13, 6b21b30). With the line off, the scan stops at the answer.
+- Count after the name how many others in range can take a buff (`Testa Player +2`), so a player who comes in reach shows while the name holds still. A player held back by a failed cast is not counted. Every scan reads everyone in view. That took 1.0 ms on average and 2.3 ms at most with up to 16 nameplates (working build, Steam Deck, Ironforge, 2026-12-13, 6b21b30). Not measured: a release, or a bigger crowd.
 - Put a small return arrow on the corner of your buff's icon while the player comes first for buffing you, 2 minutes at most. It is `common-icon-undo`, which Blizzard lays over a merchant's buyback item (source, `Blizzard_UIPanels_Game/Mainline/MerchantFrame.xml`, `UndoFrame`). Not seen: the arrow in Forever, and whether 12 pixels reads on the Steam Deck.
 - Sit below a pet frame or a druid's combo points when they show.
 - Hide as a fight starts with a state driver; the specs cannot run one. Not seen: the line's placement on the Deck, its hiding in a fight with no blocked-action line, and `PlayerFrame` under the gamepad interface.

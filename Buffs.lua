@@ -264,12 +264,7 @@ end
 -- The soonest a worn buff of you or your group enters its window: nothing else changes then, so a refresh is
 -- asked for at that time (one timer, the earliest).
 local windowTimer, windowAt
--- Off once the scan has its answer: the working build reads on past it, and its timers must not change the line.
-local arming = true
 local function WatchWindow(at)
-	if not arming then
-		return
-	end
 	if windowAt and windowAt <= at and windowAt > GetTime() then
 		return
 	end
@@ -540,6 +535,12 @@ local RETRY_FIRST, RETRY_MOST = 5, 60
 -- With no failure for this long, a player is taken as gone from the scan and starts over.
 local FORGET_SECONDS = 120
 local failures = {}
+-- When each player who needs a buff came into reach, by key; one who leaves starts over.
+local reachedAt = {}
+-- Whether a need is a stranger's: not yours, your group's, or your target's, which is your pick.
+local function Passing(need)
+	return not need.grouped and need.unit ~= "player" and need.unit ~= "target"
+end
 local function Failure(guid, name)
 	return (guid and failures[guid]) or (name and failures[name])
 end
@@ -577,15 +578,21 @@ local function TraceScan(counts)
 	end
 end
 
--- Players passed over only for range, by token, with the spell to check: nothing says when one walks into reach
--- (strangers have no range event, and a group member's UNIT_IN_RANGE_UPDATE follows UnitInRange, not a spell's range;
--- UnitDocumentation.lua). While any are left, their range alone is checked every TOOLTIP_UPDATE_TIME, as Blizzard checks
--- a quest item's range only while it is shown (Blizzard_ObjectiveTracker/Blizzard_ObjectiveTrackerShared.lua), and the
--- scan runs again once one is in reach. Nothing is checked with none left, or in a fight.
-local far, rangeTicker = {}, nil
-local function AnyInReach()
+-- Players passed over only for range, and players in reach who need a buff, by token, with the spell to check: nothing
+-- says when one walks into or out of reach (strangers have no range event, and a group member's UNIT_IN_RANGE_UPDATE
+-- follows UnitInRange, not a spell's range; UnitDocumentation.lua). While there are any, their range alone is checked
+-- every TOOLTIP_UPDATE_TIME, as Blizzard checks a quest item's range only while it is shown
+-- (Blizzard_ObjectiveTracker/Blizzard_ObjectiveTrackerShared.lua), and the scan runs again once one crosses. Nothing is
+-- checked with none left, or in a fight.
+local far, near, rangeTicker = {}, {}, nil
+local function AnyCrossed()
 	for unit, spellID in pairs(far) do
 		if C_Spell.IsSpellInRange(spellID, unit) then
+			return true
+		end
+	end
+	for unit, spellID in pairs(near) do
+		if not C_Spell.IsSpellInRange(spellID, unit) then
 			return true
 		end
 	end
@@ -593,20 +600,22 @@ local function AnyInReach()
 end
 -- A ticker's step runs in pcall, so an error ends the watch until the next scan (kit docs/rules.md, "Resilience").
 local function CheckRange()
-	local ok, inReach = pcall(AnyInReach)
+	local ok, crossed = pcall(AnyCrossed)
 	if not ok then
 		rangeTicker:Cancel()
 		rangeTicker = nil
 		wipe(far)
-		ns.toolkit:Trace(ns.module, "range check failed", "error", inReach)
-	elseif inReach then
+		wipe(near)
+		ns.toolkit:Trace(ns.module, "range check failed", "error", crossed)
+	elseif crossed then
 		ns.RequestRefresh()
 	end
 end
 local function WatchRange()
-	if next(far) and not rangeTicker then
+	local any = next(far) or next(near)
+	if any and not rangeTicker then
 		rangeTicker = C_Timer.NewTicker(TOOLTIP_UPDATE_TIME, CheckRange)
-	elseif not next(far) and rangeTicker then
+	elseif not any and rangeTicker then
 		rangeTicker:Cancel()
 		rangeTicker = nil
 	end
@@ -660,7 +669,7 @@ end
 
 function ns.NextNeed(shown)
 	--@debug@
-	local scanStarted, answered = debugprofilestop(), nil
+	local scanStarted = debugprofilestop()
 	spent.auras, spent.range, spent.names = 0, 0, 0
 	--@end-debug@
 	local now = GetTime()
@@ -670,9 +679,6 @@ function ns.NextNeed(shown)
 			lastSeen[guid] = nil
 		end
 	end
-	local lookForBuffer = next(ns.buffedBy) ~= nil
-	-- While logging, or with the line on to count who waits, every unit is read; otherwise the scan stops at the answer. A tester
-	-- build stops there too: its line is for a scan that found nobody, which has read every unit anyway.
 	local logging = ns.toolkit:IsLogging(ns.module)
 	local counts = logging and { units = 0, friendly = 0, plates = 0, needs = 0 }
 	wipe(seen)
@@ -689,10 +695,11 @@ function ns.NextNeed(shown)
 	-- before an upgrade or a top-up, across players too, yours included; a player whose cast failed comes last.
 	-- Those who can wait come after the others of your group, or of the strangers, never after both.
 	local mine, first, groupWaits, strangerWaits, buffered, topUp, retry, retryAt, kept
-	-- Who can take a buff now, for the count on the line: with the line on, the scan reads on past the answer.
-	local waiting = 0
+	-- Who can take a buff now, for the count on the line. While you move, the stranger who came into reach last comes before
+	-- the others, since the one before is falling behind.
+	local waiting, newest = 0, nil
+	local moving = IsPlayerMoving()
 	local shownKey = shown and shown.key
-	arming = true
 	for _, unit in ipairs(Units()) do
 		-- A nameplate player's GUID can be hidden from addons while their name, buffs and range are not, so a
 		-- player is told apart by GUID when it reads and by name when it does not.
@@ -773,6 +780,11 @@ function ns.NextNeed(shown)
 				-- Held back by GUID and by name, so a GUID that turns readable or hidden meanwhile still finds it.
 				need.key, need.scanName = key, ok and Readable(name) and name or nil
 				need.counted, waiting = true, waiting + 1
+				seen[key] = "needs"
+				reachedAt[key] = reachedAt[key] or now
+				if unit ~= "player" and unit ~= "mouseover" then
+					near[unit] = need.spellID
+				end
 				local buffer = guid and ns.buffedBy[guid]
 				if buffer and not buffered then
 					need.buffedYou = true
@@ -793,17 +805,9 @@ function ns.NextNeed(shown)
 				else
 					strangerWaits = strangerWaits or need
 				end
-				-- Until the player on the line is read, the first need found may not be the answer.
-				local settled = kept or not shownKey or seen[shownKey]
-				if buffered or ((mine or first or kept) and settled and not lookForBuffer) then
-					--@debug@
-					answered = answered or { ms = debugprofilestop() - scanStarted, auras = spent.auras, range = spent.range,
-						names = spent.names }
-					--@end-debug@
-					if (ns.TESTER or not counts) and not ns.db.showNeed then
-						break
-					end
-					arming = false
+				if need.why == "missing" and Passing(need) and not CanWait(need)
+					and (not newest or reachedAt[key] > reachedAt[newest.key]) then
+					newest = need
 				end
 			end
 		end
@@ -817,20 +821,25 @@ function ns.NextNeed(shown)
 		end
 		buffered = latest and OffScreenNeed(latest, ns.buffedBy[latest])
 	end
-	local answer = buffered or mine or kept or first or groupWaits or strangerWaits or topUp or retry
+	for key in pairs(reachedAt) do
+		if seen[key] ~= "needs" then
+			reachedAt[key] = nil
+		end
+	end
+	local pick = kept or first
+	if moving and newest and (not pick or (Passing(pick) and reachedAt[newest.key] > reachedAt[pick.key])) then
+		pick = newest
+	end
+	local answer = buffered or mine or pick or groupWaits or strangerWaits or topUp or retry
 	if answer then
 		answer.others = waiting - (answer.counted and 1 or 0)
 	end
 	--@debug@
-	-- While every unit is read, "scan to answer" and its steps are what the scan costs where it would stop with the line
-	-- off and no log. The rest of "scan to answer" is the other per-unit reads: who the unit is, and the checks in NeedFor.
-	spent.ms = debugprofilestop() - scanStarted
-	ns.toolkit:TimeMs(ns.module, "scan", spent.ms)
-	answered = answered or spent
-	ns.toolkit:TimeMs(ns.module, "scan to answer", answered.ms)
-	ns.toolkit:TimeMs(ns.module, "scan auras", answered.auras)
-	ns.toolkit:TimeMs(ns.module, "scan range", answered.range)
-	ns.toolkit:TimeMs(ns.module, "scan names", answered.names)
+	-- The rest of "scan" is the other per-unit reads: who the unit is, and the checks in NeedFor.
+	ns.toolkit:TimeMs(ns.module, "scan", debugprofilestop() - scanStarted)
+	ns.toolkit:TimeMs(ns.module, "scan auras", spent.auras)
+	ns.toolkit:TimeMs(ns.module, "scan range", spent.range)
+	ns.toolkit:TimeMs(ns.module, "scan names", spent.names)
 	--@end-debug@
 	if counts and not (ns.TESTER and answer) then
 		TraceScan(counts)
@@ -919,6 +928,7 @@ end
 local function Refresh()
 	local need, why
 	wipe(far)
+	wipe(near)
 	if InCombatLockdown() then
 		why = "combat"
 	elseif not anyKnown then
