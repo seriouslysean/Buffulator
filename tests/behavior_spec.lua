@@ -911,27 +911,10 @@ describe("A tester build", function()
 	end)
 end)
 
--- While logging the scan reads every unit to count them, instead of stopping at the answer; the answer must
--- not change, or the working build would buff someone a release would not.
-describe("Scan with the working log on", function()
+describe("Scan timing", function()
 	before_each(reset)
 
-	for _, logging in ipairs({ false, true }) do
-		it("offers the player who buffed you first with logging " .. (logging and "on" or "off"), function()
-			start()
-			local isLogging = ns.toolkit.IsLogging
-			ns.toolkit.IsLogging = function() return logging end
-			world.units.party1 = { guid = "Player-1-0002", name = "Plain", level = 40, party = true, auras = {} }
-			world.units.nameplate1 = { guid = "Player-1-0005", name = "Kindly", level = 40, auras = {} }
-			aura(1, 1243, "Player-1-0005")
-			local text = macro()
-			ns.toolkit.IsLogging = isLogging
-			assert.are.equal(HEAD .. "/targetexact Kindly\n/cast [help,nodead] Mark of the Wild(Rank 3)\n/cleartarget", text)
-		end)
-	end
-
-	-- A crowd's slow frames could not say whether buffs, range or names took the time, or what the scan costs where a
-	-- release stops at the answer.
+	-- A crowd's slow frames could not say whether buffs, range or names took the time.
 	it("times each step of the scan for the log's timing lines", function()
 		start()
 		world.units.nameplate1 = { guid = "Player-1-0005", name = "Kindly", level = 40, auras = {} }
@@ -1580,17 +1563,26 @@ describe("Rebuff", function()
 		end)
 	end
 
-	-- Your own top-up came before a stranger who had nothing; someone who buffed you waited behind your own buff.
-	it("offers someone who just buffed you first, then your own missing buff, and your top-up after a stranger", function()
+	-- A stranger who buffed you came before you and your group, and one on the line stayed ahead of your group.
+	it("offers you first, then your group, a stranger who buffed you, your target, then other strangers", function()
+		local function bare(guid, name, group)
+			return { guid = guid, name = name, level = 40, party = group, auras = {} }
+		end
+		local function named(name)
+			return HEAD .. "/targetexact " .. name .. "\n/cast [help,nodead] Mark of the Wild(Rank 3)\n"
+		end
+		world.units.nameplate1 = bare("Player-1-0003", "Passer")
+		assert.are.equal(PASSER, macro())
+		world.units.target = bare("Player-1-0004", "Picked")
+		assert.are.equal(HEAD .. "/cast [@target] Mark of the Wild(Rank 3)", macro())
+		world.units.nameplate2 = bare("Player-1-0005", "Kindly")
+		ns.buffedBy["Player-1-0005"] = { name = "Kindly", at = world.now, spellID = 1243 }
+		assert.are.equal(named("Kindly") .. "/targetlasttarget", macro())
+		world.units.party1 = bare("Player-1-0002", "Pal", true)
+		assert.are.equal(PAL, macro())
 		world.units.player.auras = { 1075 }
-		stranger(nil)
-		ns.buffedBy["Player-1-0003"] = { name = "Passer", at = world.now, spellID = 1243 }
-		assert.are.equal(PASSER, macro())
-		ns.buffedBy["Player-1-0003"] = nil
-		assert.are.equal(HEAD .. "/cast [@player] Mark of the Wild(Rank 3)", macro())
-		world.units.player.auras = { wearing(60), 1075 }
 		client.Fire("UNIT_AURA", "player")
-		assert.are.equal(PASSER, macro())
+		assert.are.equal(HEAD .. "/cast [@player] Mark of the Wild(Rank 3)", macro())
 	end)
 
 	-- A weaker rank, yours or a group member's, came before a stranger who had nothing.

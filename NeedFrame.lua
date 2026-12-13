@@ -1,6 +1,6 @@
--- A one-line frame under your portrait, shown only while someone needs a buff of yours: your buff's icon and
--- the player's name in their class color, then how many others wait. When that player buffed you, a small return arrow sits on the icon's
--- corner, which says why they come first. Out of combat only; it hides in a fight.
+-- A one-line frame under your portrait, shown only while someone needs a buff of yours: your buff's icon, the
+-- player's name in their class color, then how many others wait. When that player buffed you, a small return arrow
+-- sits on the icon's corner. Out of combat only; it hides in a fight.
 local _, ns = ...
 
 -- The size Blizzard's target frame gives another player's buff (Blizzard_UnitFrame/Shared/TargetFrameAuraShared.lua),

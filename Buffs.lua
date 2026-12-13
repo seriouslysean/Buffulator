@@ -388,9 +388,25 @@ local function FlagsYou(unit, grouped)
 end
 
 -- Whether others of this need's group, or of the strangers, come before it: a warrior or rogue for a buff that goes to
--- casters first. Your target is your pick, so it waits for nobody.
+-- casters first.
 local function CanWait(need)
-	return need.buff.castersFirst and need.unit ~= "target" and NoMana(need.class)
+	return need.buff.castersFirst and NoMana(need.class)
+end
+
+-- Who comes first, the closest to you before the rest (docs/design.md, "Who needs a buff"). A buff someone has none of
+-- comes before an upgrade or a top-up, except for a player who buffed you.
+local YOU, GROUP_BUFFED_YOU, GROUPED, GROUP_WAITS, BUFFED_YOU, TARGET, STRANGER, STRANGER_WAITS, TOP_UP, STRANGER_TOP_UP =
+	1, 2, 3, 4, 5, 6, 7, 8, 9, 10
+local function TierOf(need)
+	local close = need.unit == "player" or need.grouped
+	if need.why == "missing" and close then
+		return need.unit == "player" and YOU or need.buffedYou and GROUP_BUFFED_YOU or CanWait(need) and GROUP_WAITS or GROUPED
+	elseif need.buffedYou then
+		return BUFFED_YOU
+	elseif need.why ~= "missing" then
+		return close and TOP_UP or STRANGER_TOP_UP
+	end
+	return need.unit == "target" and TARGET or CanWait(need) and STRANGER_WAITS or STRANGER
 end
 
 -- The first buff this unit needs from you, as { unit, guid, name, buff, spellID }, or nil and why not, with the spell
@@ -523,10 +539,8 @@ local function Units()
 	return units
 end
 
--- The next player in range to buff. Someone who buffed you comes first while they are in sight; with nobody
--- waiting on that, the first need found is the answer. A player seen under two tokens is read once.
--- The player on the line (shown) stays ahead of others with the same kind of need, since the order tokens are read in
--- changes at each refresh in a crowd (docs/design.md, "Who needs a buff").
+-- The next player in range to buff, by tier. A player seen under two tokens is read once. The order tokens are read in
+-- changes at each refresh in a crowd, so the player on the line stays within their tier.
 local seen = {}
 -- Players whose cast failed (out of sight, a stronger buff, a /targetexact miss), by GUID, name and key: they go
 -- behind everyone who can take a buff, and when only they are left, are tried again after a wait that doubles with
@@ -537,9 +551,17 @@ local FORGET_SECONDS = 120
 local failures = {}
 -- When each player who needs a buff came into reach, by key; one who leaves starts over.
 local reachedAt = {}
--- Whether a need is a stranger's: not yours, your group's, or your target's, which is your pick.
-local function Passing(need)
-	return not need.grouped and need.unit ~= "player" and need.unit ~= "target"
+-- Whether a need comes before the best one so far. In one tier, the player on the line (shown) stays, then the first one
+-- read. While you move, the stranger who came into reach last comes first, since the one before is falling behind.
+local function Before(need, best, shown, moving)
+	if not best or need.tier ~= best.tier then
+		return not best or need.tier < best.tier
+	end
+	local reached, bestReached = reachedAt[need.key], reachedAt[best.key]
+	if moving and (need.tier == STRANGER or need.tier == STRANGER_WAITS) and reached ~= bestReached then
+		return reached > bestReached
+	end
+	return shown ~= nil and need.key == shown.key and need.buff == shown.buff and need.why == shown.why
 end
 local function Failure(guid, name)
 	return (guid and failures[guid]) or (name and failures[name])
@@ -691,15 +713,11 @@ function ns.NextNeed(shown)
 			failures[key] = nil
 		end
 	end
-	-- Someone who just buffed you comes first, then you for a buff you have none of. A buff someone has none of comes
-	-- before an upgrade or a top-up, across players too, yours included; a player whose cast failed comes last.
-	-- Those who can wait come after the others of your group, or of the strangers, never after both.
-	local mine, first, groupWaits, strangerWaits, buffered, topUp, retry, retryAt, kept
-	-- Who can take a buff now, for the count on the line. While you move, the stranger who came into reach last comes before
-	-- the others, since the one before is falling behind.
-	local waiting, newest = 0, nil
+	-- The best need by tier, and a player whose cast failed for when there is none. The count on the line is who can take a
+	-- buff now.
+	local best, retry, retryAt
+	local waiting = 0
 	local moving = IsPlayerMoving()
-	local shownKey = shown and shown.key
 	for _, unit in ipairs(Units()) do
 		-- A nameplate player's GUID can be hidden from addons while their name, buffs and range are not, so a
 		-- player is told apart by GUID when it reads and by name when it does not.
@@ -790,56 +808,29 @@ function ns.NextNeed(shown)
 				if unit ~= "player" and unit ~= "mouseover" then
 					near[unit] = need.spellID
 				end
-				local buffer = guid and ns.buffedBy[guid]
-				if buffer and not buffered then
-					need.buffedYou = true
-					buffered = need
-				end
-				local same = key == shownKey and need.buff == shown.buff and need.why == shown.why
-				if same and need.why == "missing" then
-					kept = need
-				end
-				if unit == "player" and need.why == "missing" then
-					mine = need
-				elseif need.why ~= "missing" then
-					topUp = same and need or topUp or need
-				elseif not CanWait(need) then
-					first = first or (not need.grouped and groupWaits) or need
-				elseif need.grouped then
-					groupWaits = groupWaits or need
-				else
-					strangerWaits = strangerWaits or need
-				end
-				if need.why == "missing" and Passing(need) and not CanWait(need)
-					and (not newest or reachedAt[key] > reachedAt[newest.key]) then
-					newest = need
+				need.buffedYou = guid ~= nil and ns.buffedBy[guid] ~= nil
+				need.tier = TierOf(need)
+				if Before(need, best, shown, moving) then
+					best = need
 				end
 			end
 		end
 	end
-	if not buffered then
+	if not best or best.tier > BUFFED_YOU then
 		local latest
 		for guid, buffer in pairs(ns.buffedBy) do
 			if not seen[guid] and (not latest or buffer.at > ns.buffedBy[latest].at) then
 				latest = guid
 			end
 		end
-		buffered = latest and OffScreenNeed(latest, ns.buffedBy[latest])
+		best = latest and OffScreenNeed(latest, ns.buffedBy[latest]) or best
 	end
 	for key in pairs(reachedAt) do
 		if seen[key] ~= "needs" then
 			reachedAt[key] = nil
 		end
 	end
-	local pick = kept or first
-	if moving and (not pick or Passing(pick)) then
-		if first and not Passing(first) then
-			pick = first
-		elseif newest and (not pick or reachedAt[newest.key] > reachedAt[pick.key]) then
-			pick = newest
-		end
-	end
-	local answer = buffered or mine or pick or groupWaits or strangerWaits or topUp or retry
+	local answer = best or retry
 	if answer then
 		answer.others = waiting - (answer.counted and 1 or 0)
 	end
