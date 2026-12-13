@@ -25,7 +25,7 @@ Buffulator's own rules and choices, each with the evidence behind it. What the g
 ### Players outside your group
 
 - See them through friendly nameplates, your target and your mouseover; the frame says once when Friendly Player Nameplates are off. Not seen: how far away a nameplate shows their buffs.
-- Offer a player who buffed you by name even with no unit to read, as when they stand behind you with no nameplate (Steam Deck, 2026-12-09, 0d47a9a), for the 30 seconds their buff's icon shows on the line.
+- Offer a player who buffed you by name even with no unit to read, as when they stand behind you with no nameplate (Steam Deck, 2026-12-09, 0d47a9a), for 30 seconds (a guess).
   - Name them as the scan last read them, or as their GUID gives (`GetPlayerInfoByGUID`, `PlayerScriptDocumentation.lua`, joined as `NameUtil.GetFullNameWithoutRealm` does); rank by the level it gives, or with none, the least level their own buff lands on. A failed cast holds them back until its retry, as for anyone.
   - Their buffs, range and PvP flag cannot be read: offer no buff the scan last saw on them or that you gave them, and none while flagged players are skipped.
   - Not seen: the offer by name in game; whether `GetPlayerInfoByGUID` gives a stranger's level and surname; a `/targetexact` miss casting on your own friendly target.
@@ -37,7 +37,7 @@ Buffulator's own rules and choices, each with the evidence behind it. What the g
 - Scan only for a change on a player you can buff: a mob's aura or plate starts none.
 - Read no name for a mob whose GUID reads.
 - Read a player's class and group once a scan.
-- Draw the line again only when it was hidden, or its buff icon, incoming icon, name, color or place changed.
+- Draw the line again only when it was hidden, or its buff icon, return arrow, name, color or place changed.
 - Not seen: the scan's time with this in place, and whether `UNIT_AURA` comes for every nameplate token as its player's buffs change.
 - A crowd of about 40 plates took 5 to 14 ms in 33 frames with the working log on, which reads every unit (Steam Deck, Stormwind, 2026-12-09, 0d47a9a). The working build's timing lines split the scan ([dev.md](dev.md)) for the next crowd.
 - Not seen: whether `UnitDistanceSquared`, which Blizzard's raid frames read (`CompactUnitFrame.lua`), measures a stranger; the working build's scan line counts those it measured (`distance_strangers`), to decide whether to offer the nearest first.
@@ -84,7 +84,7 @@ Buffulator's own rules and choices, each with the evidence behind it. What the g
 ## The line under the portrait
 
 - One line, out of combat only: your buff's icon and the next player's name, in class color while Use Class Color for Names is on (`nameplateUseClassColorForFriendlyPlayerUnitNames`). A tap, click or gamepad cursor press casts Buff Next once.
-- A player who just buffed you shows with their buff's icon first, dimmed, for 30 seconds (a guess), then yours alone.
+- Put a small return arrow on the corner of your buff's icon while the player comes first for buffing you, 2 minutes at most. It is `common-icon-undo`, which Blizzard lays over a merchant's buyback item (source, `Blizzard_UIPanels_Game/Mainline/MerchantFrame.xml`, `UndoFrame`). Not seen: whether 12 pixels reads on the Steam Deck.
 - Sit below a pet frame or a druid's combo points when they show.
 - Hide as a fight starts with a state driver; the specs cannot run one. Not seen: the line's placement on the Deck, its hiding in a fight with no blocked-action line, and `PlayerFrame` under the gamepad interface.
 

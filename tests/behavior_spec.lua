@@ -1700,14 +1700,17 @@ describe("Thanks", function()
 		end)
 	end
 
-	-- The frame showed only the buff to give, not the one the player just gave you; then it must go again.
-	it("shows the buff a player gave you beside them for 30 seconds", function()
+	-- A player who buffed you came first for two minutes, and for most of it nothing on the line said why.
+	it("marks a player who buffed you for as long as they come first", function()
+		macro()
+		assert.is_false(world.lineFrame.back.shown)
 		aura(1, 1243, "Player-1-0005")
 		macro()
-		local incoming = world.lineFrame.incoming
-		assert.are.same({ true, 1243 }, { incoming.shown, incoming.texture })
-		later(31)
-		assert.is_false(incoming.shown)
+		assert.is_true(world.lineFrame.back.shown)
+		later(119)
+		assert.is_true(world.lineFrame.back.shown)
+		later(3)
+		assert.is_false(world.lineFrame.back.shown)
 	end)
 
 	-- A thanks waiting out its delay still went out after joining a raid with raid thanks off.

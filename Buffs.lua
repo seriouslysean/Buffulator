@@ -42,6 +42,9 @@ ns.MAX_BUFFS = MAX_BUFFS
 -- How long someone who buffed you stays first in line.
 local BUFFED_BY_SECONDS = 120
 ns.BUFFED_BY_SECONDS = BUFFED_BY_SECONDS
+-- How long they are offered with no unit to read, since they may have left; a guess.
+local OFF_SCREEN_SECONDS = 30
+ns.OFF_SCREEN_SECONDS = OFF_SCREEN_SECONDS
 -- The ranks a player learns are their own spells (SpellBookDocumentation.lua, IsSpellKnown).
 local PLAYER_BANK = Enum.SpellBookSpellBank.Player
 -- Blizzard's own name join for a player outside the group, the name /targetexact matches
@@ -621,7 +624,7 @@ local lastSeen = {}
 -- By GUID: the buffs your presses landed on each player.
 local gaveTo = {}
 local function OffScreenNeed(guid, buffer)
-	if ns.db.buffFlagged == false or GetTime() - buffer.at >= ns.INCOMING_SECONDS then
+	if ns.db.buffFlagged == false or GetTime() - buffer.at >= OFF_SCREEN_SECONDS then
 		return nil
 	end
 	local _, class, _, _, _, name, surname, level = GetPlayerInfoByGUID(guid)
@@ -649,8 +652,7 @@ local function OffScreenNeed(guid, buffer)
 			and Allowed(buff, learned) and RankFor(entry.ranks, level)
 		if spellID then
 			return { guid = guid, key = guid, name = name, scanName = name, buff = buff, spellID = spellID, why = "missing",
-				class = class, grouped = false, direct = false, buffedYou = true, buffedWith = buffer.spellID,
-				buffedAt = buffer.at }
+				class = class, grouped = false, direct = false, buffedYou = true }
 		end
 	end
 	return nil
@@ -771,7 +773,6 @@ function ns.NextNeed(shown)
 				local buffer = guid and ns.buffedBy[guid]
 				if buffer and not buffered then
 					need.buffedYou = true
-					need.buffedWith, need.buffedAt = buffer.spellID, buffer.at
 					buffered = need
 				end
 				if key == shownKey and need.buff == shown.buff and need.why == shown.why then

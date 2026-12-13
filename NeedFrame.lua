@@ -1,6 +1,6 @@
 -- A one-line frame under your portrait, shown only while someone needs a buff of yours: your buff's icon and
--- the player's name in their class color. When that player just buffed you, their buff's icon shows first,
--- greyed, for a short while, which says why they come first. Out of combat only; it hides in a fight.
+-- the player's name in their class color. When that player buffed you, a small return arrow sits on the icon's
+-- corner, which says why they come first. Out of combat only; it hides in a fight.
 local _, ns = ...
 
 -- The size Blizzard's target frame gives another player's buff (Blizzard_UnitFrame/Shared/TargetFrameAuraShared.lua),
@@ -8,10 +8,9 @@ local _, ns = ...
 local ICON_SIZE = TargetFrameAuraContainerDefaults.SmallAuraSize
 local OFFSET_X, OFFSET_Y = 24, 4 -- below PlayerFrame, clear of the party frames that follow it
 local GAP = 4
--- How long the incoming buff's icon shows; a guess (docs/design.md, "The line under the portrait").
-local INCOMING_SECONDS = 30
-ns.INCOMING_SECONDS = INCOMING_SECONDS
-local INCOMING_ALPHA = 0.6
+-- The arrow Blizzard lays over a merchant's buyback item (Blizzard_UIPanels_Game/Mainline/MerchantFrame.xml, UndoFrame).
+local BACK_ATLAS = "common-icon-undo"
+local BACK_SIZE, BACK_OVERHANG = 12, 3
 -- Blizzard lays out the pet frame, class bars and totems under the portrait in this container
 -- (Blizzard_UnitFrame/Mainline/PlayerFrame.xml); empty, it is this tall (PlayerFrameTemplates.xml, minimumHeight).
 local CONTAINER = PlayerBottomManagedFrameContainer
@@ -37,13 +36,13 @@ function ns.InitNeedFrame()
 	frame:SetAttribute("clickbutton", _G[ns.BUTTON_NAME])
 	frame:SetAttribute("_onstate-combat", [[ if newstate == "on" then self:Hide() end ]])
 	RegisterStateDriver(frame, "combat", "[combat] on; off")
-	frame.incoming = frame:CreateTexture(nil, "ARTWORK")
-	frame.incoming:SetSize(ICON_SIZE, ICON_SIZE)
-	frame.incoming:SetPoint("LEFT")
-	frame.incoming:SetDesaturated(true)
-	frame.incoming:SetAlpha(INCOMING_ALPHA)
 	frame.icon = frame:CreateTexture(nil, "ARTWORK")
 	frame.icon:SetSize(ICON_SIZE, ICON_SIZE)
+	frame.icon:SetPoint("LEFT")
+	frame.back = frame:CreateTexture(nil, "OVERLAY")
+	frame.back:SetAtlas(BACK_ATLAS)
+	frame.back:SetSize(BACK_SIZE, BACK_SIZE)
+	frame.back:SetPoint("BOTTOMRIGHT", frame.icon, "BOTTOMRIGHT", BACK_OVERHANG, -BACK_OVERHANG)
 	frame.name = frame:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
 	frame.name:SetPoint("LEFT", frame.icon, "RIGHT", GAP, 0)
 	-- One line within the frame, so a long name never runs over the frames beside it.
@@ -52,10 +51,10 @@ function ns.InitNeedFrame()
 	frame.name:SetWordWrap(false)
 end
 
--- The icon goes, and the player who buffed you stops coming first, with nothing else changing around you, so a
--- refresh is asked for at each.
+-- A player who buffed you stops being offered off screen, then stops coming first, with nothing else changing around
+-- you, so a refresh is asked for at each.
 function ns.IncomingLanded()
-	C_Timer.After(INCOMING_SECONDS, ns.RequestRefresh)
+	C_Timer.After(ns.OFF_SCREEN_SECONDS, ns.RequestRefresh)
 	C_Timer.After(ns.BUFFED_BY_SECONDS + 1, ns.RequestRefresh)
 end
 
@@ -70,26 +69,18 @@ function ns.ShowNeed(need)
 		frame:Hide()
 		return
 	end
-	local incoming = need.buffedWith and GetTime() - need.buffedAt < INCOMING_SECONDS
-		and C_Spell.GetSpellTexture(need.buffedWith) or nil
+	local back = need.buffedYou == true
 	-- The icon itself, not only the spell, since a texture may arrive after the spell's first read.
 	local icon = C_Spell.GetSpellTexture(need.spellID)
 	local color = GetCVarBool(CLASS_COLOR_CVAR) and need.class and RAID_CLASS_COLORS[need.class] or nil
 	-- Below whatever Blizzard shows under the portrait, read again each time, since a pet or form comes and goes.
 	local under = CONTAINER and CONTAINER:IsShown() and CONTAINER:GetHeight() > EMPTY_HEIGHT or false
-	if frame:IsShown() and shown.icon == icon and shown.name == need.name and shown.incoming == incoming
+	if frame:IsShown() and shown.icon == icon and shown.name == need.name and shown.back == back
 		and shown.color == color and shown.under == under then
 		return
 	end
-	shown.icon, shown.name, shown.incoming, shown.color, shown.under = icon, need.name, incoming, color, under
-	frame.incoming:SetShown(incoming ~= nil)
-	frame.incoming:SetTexture(incoming)
-	frame.icon:ClearAllPoints()
-	if incoming then
-		frame.icon:SetPoint("LEFT", frame.incoming, "RIGHT", GAP, 0)
-	else
-		frame.icon:SetPoint("LEFT")
-	end
+	shown.icon, shown.name, shown.back, shown.color, shown.under = icon, need.name, back, color, under
+	frame.back:SetShown(back)
 	frame.icon:SetTexture(icon)
 	frame.name:SetText(color and color:WrapTextInColorCode(need.name) or need.name)
 	frame:ClearAllPoints()
