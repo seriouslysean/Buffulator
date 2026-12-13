@@ -186,6 +186,7 @@ local function accountCount()
 	for index in pairs(world.macros) do if index <= 120 then count = math.max(count, index) end end
 	return count
 end
+GetActionInfo = function() end
 GetNumMacros = function() return accountCount(), characterCount() end
 GetMacroInfo = function(index)
 	local macro = world.macros[index]
