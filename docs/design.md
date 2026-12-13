@@ -131,7 +131,7 @@ The emotes offered, in options order, with what each shows at one player and at 
 - Send only the emotes the player checked, at one player or at several.
 - Offer 16 under four plain headings straight after Thanks, four to each: Thankful, Respectful, Friendly, Playful. Each greys while Thank Players Who Buff You is off.
 - Thanks and the emotes hold 19 checkboxes. A page of 18 checkboxes under three headings passed on the Steam Deck (toolkit `docs/options.md`). Not seen: gamepad moves through 16 rows whose switch is in a section above.
-- Do not fold the groups. Blizzard's folding row (`SettingsExpandableSectionTemplate`) with our checkboxes in it could not be reached with the d-pad (Steam Deck, 2026-12-12, 0501feb).
+- Do not fold the groups. With Blizzard's folding row (`SettingsExpandableSectionTemplate`) on the page, the d-pad stayed on one checkbox above the groups for 12 presses, and opening the page took one 117.7 ms frame (Steam Deck, 2026-12-12, 0501feb). The cause is not proven: the other addons were on and `taint.log` was empty.
 - Leave out `/hail` (a greeting), `/whoa` (surprise) and `/highfive`, which at nobody asks ("puts up his hand for a high five").
 - Leave out copies (`/clap` of `/applaud`, `/toast` of `/drink`, whose line at nobody says "Cheres!").
 - Leave out `/hug`, `/kiss`, `/love` and `/proud` (personal), `/golfclap` (unimpressed), `/kneel` (leaves you kneeling), `/wink` (a leer), `/congratulate` (an achievement) and `/yw` (says you did the helping).
