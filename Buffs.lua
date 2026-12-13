@@ -823,14 +823,16 @@ function ns.NextNeed(shown)
 			end
 		end
 	end
-	if not best or best.tier > BUFFED_YOU then
-		local latest
+	if not best or best.tier >= BUFFED_YOU then
 		for guid, buffer in pairs(ns.buffedBy) do
-			if not seen[guid] and (not latest or buffer.at > ns.buffedBy[latest].at) then
-				latest = guid
+			local need = not seen[guid] and OffScreenNeed(guid, buffer)
+			if need then
+				need.tier, reachedAt[guid] = BUFFED_YOU, buffer.at
+				if Before(need, best, shown) then
+					best = need
+				end
 			end
 		end
-		best = latest and OffScreenNeed(latest, ns.buffedBy[latest]) or best
 	end
 	for key in pairs(reachedAt) do
 		if seen[key] ~= "needs" then
@@ -1083,9 +1085,10 @@ end
 -- Events that only matter to the scan. They are off in a fight and for a character who knows no buff of
 -- ours, as Blizzard keeps costly events off while they cannot matter (Blizzard_UnitFrame/Shared/CompactUnitFrame.lua).
 -- UNIT_IN_RANGE_UPDATE is a group member walking into or out of range; strangers have no such event.
+-- PLAYER_FLAGS_CHANGED is a player going away or coming back.
 local SCAN_EVENTS = { "UNIT_AURA", "UPDATE_MOUSEOVER_UNIT", "UNIT_IN_RANGE_UPDATE", "GROUP_ROSTER_UPDATE",
 	"PLAYER_TARGET_CHANGED", "UNIT_LEVEL", "PLAYER_ROLES_ASSIGNED", "NAME_PLATE_UNIT_ADDED",
-	"NAME_PLATE_UNIT_REMOVED" }
+	"NAME_PLATE_UNIT_REMOVED", "PLAYER_FLAGS_CHANGED" }
 
 local frame
 local listening = false
@@ -1126,6 +1129,7 @@ function ns.InitBuffs()
 		handlers[event], later[event] = ns.RequestRefresh, true
 	end
 	handlers.UNIT_AURA = Changed
+	handlers.PLAYER_FLAGS_CHANGED = Changed
 	handlers.UPDATE_MOUSEOVER_UNIT = function()
 		Changed("mouseover")
 	end

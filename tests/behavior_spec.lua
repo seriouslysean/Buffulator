@@ -1524,6 +1524,15 @@ describe("The player on the line", function()
 		assert.are.equal(ONE, macro())
 	end)
 
+	-- Nothing scanned when they went away, so the line kept them.
+	it("leaves a player who goes away while on it", function()
+		assert.are.equal(ONE, macro())
+		world.units.nameplate1.away = true
+		client.Fire("PLAYER_FLAGS_CHANGED", "nameplate1")
+		later(0)
+		assert.are.equal(TWO, _G.BuffulatorBuffNext:GetAttribute("macrotext"))
+	end)
+
 	it("moves on once they are gone", function()
 		assert.are.equal(ONE, macro())
 		world.units.nameplate1, world.units.nameplate2 = world.units.nameplate2, nil
@@ -1659,6 +1668,17 @@ describe("Rebuff", function()
 			client.Fire("UNIT_SPELLCAST_SENT", "player", "Agon Eilli", "Cast-1", MARK_3)
 			client.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-1", MARK_3)
 			assert.are.equal("none", macro())
+		end)
+
+		-- Only the latest was looked at: a second one took the line, and the first was lost once the second had their buff.
+		it("holds the line when a second one buffs you, who comes next", function()
+			assert.are.equal(AGON, macro())
+			world.offscreen["Player-1-0008"] = { class = "MAGE", name = "Bryn", level = 38 }
+			later(1)
+			aura(2, 1461, "Player-1-0008")
+			assert.are.equal(AGON, macro())
+			world.offscreen["Player-1-0007"] = nil
+			assert.is_truthy(macro():find("/targetexact Bryn", 1, true))
 		end)
 
 		it("is offered for 30 seconds only", function()
