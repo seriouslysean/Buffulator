@@ -1530,6 +1530,25 @@ describe("The player on the line", function()
 		assert.is_truthy(macro():find("/targetexact Three", 1, true))
 	end)
 
+	-- A fight or a dungeon can hide both; comparing a hidden value is an error in the game.
+	it("counts a stranger whose speed and away flag are hidden as standing and here", function()
+		local SECRET = {}
+		local baseSecret = issecretvalue
+		issecretvalue = function(value) return value == SECRET end
+		world.units.nameplate1.speed, world.units.nameplate1.away = SECRET, SECRET
+		local baseAway = UnitIsAFK
+		UnitIsAFK = function(unit) return U(unit) and U(unit).away or false end
+		local first = macro()
+		world.units.nameplate2.speed = 7
+		world.units.nameplate1.far = true
+		macro()
+		world.units.nameplate1.far = nil
+		local second = macro()
+		issecretvalue, UnitIsAFK = baseSecret, baseAway
+		assert.are.equal(ONE, first)
+		assert.are.equal(TWO, second)
+	end)
+
 	it("offers a stranger who is away after the others", function()
 		world.units.nameplate1.away = true
 		assert.are.equal(TWO, macro())
