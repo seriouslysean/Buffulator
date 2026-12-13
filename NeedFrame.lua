@@ -52,10 +52,11 @@ function ns.InitNeedFrame()
 end
 
 -- A player who buffed you stops being offered off screen, then stops coming first, with nothing else changing around
--- you, so a refresh is asked for at each.
-function ns.IncomingLanded()
-	C_Timer.After(ns.OFF_SCREEN_SECONDS, ns.RequestRefresh)
-	C_Timer.After(ns.BUFFED_BY_SECONDS + 1, ns.RequestRefresh)
+-- you, so a refresh is asked for at each. Both count from when the buff landed, which a fight can hide for a while.
+function ns.IncomingLanded(at)
+	local since = GetTime() - at
+	C_Timer.After(math.max(ns.OFF_SCREEN_SECONDS - since, 0), ns.RequestRefresh)
+	C_Timer.After(math.max(ns.BUFFED_BY_SECONDS + 1 - since, 0), ns.RequestRefresh)
 end
 
 -- What the line shows, kept so a refresh with the same answer leaves it as it is.

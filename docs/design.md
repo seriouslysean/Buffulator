@@ -84,7 +84,7 @@ Buffulator's own rules and choices, each with the evidence behind it. What the g
 ## The line under the portrait
 
 - One line, out of combat only: your buff's icon and the next player's name, in class color while Use Class Color for Names is on (`nameplateUseClassColorForFriendlyPlayerUnitNames`). A tap, click or gamepad cursor press casts Buff Next once.
-- Put a small return arrow on the corner of your buff's icon while the player comes first for buffing you, 2 minutes at most. It is `common-icon-undo`, which Blizzard lays over a merchant's buyback item (source, `Blizzard_UIPanels_Game/Mainline/MerchantFrame.xml`, `UndoFrame`). Not seen: whether 12 pixels reads on the Steam Deck.
+- Put a small return arrow on the corner of your buff's icon while the player comes first for buffing you, 2 minutes at most. It is `common-icon-undo`, which Blizzard lays over a merchant's buyback item (source, `Blizzard_UIPanels_Game/Mainline/MerchantFrame.xml`, `UndoFrame`). Not seen: the arrow in Forever, and whether 12 pixels reads on the Steam Deck.
 - Sit below a pet frame or a druid's combo points when they show.
 - Hide as a fight starts with a state driver; the specs cannot run one. Not seen: the line's placement on the Deck, its hiding in a fight with no blocked-action line, and `PlayerFrame` under the gamepad interface.
 
@@ -96,7 +96,7 @@ Buffulator's own rules and choices, each with the evidence behind it. What the g
 - Count a thanks once attempted. `C_ChatInfo.PerformEmote` returned false for a nod that went out (Mac, 2026-11-27); its return is logged (`returned=`), never trusted.
 - A refresh from the same player is not a new aura: new ones come in `addedAuras`, refreshed ones in `updatedAuraInstanceIDs` (source, `UnitConstantsDocumentation.lua`). Not seen in game.
 - Each player counts as thanked until the buff they gave would run out, so a refresh cycle gets one thanks. Dying clears that.
-- Wait out a delay the player picks: Quick, 1.5 to 2.5 seconds (the default), or Relaxed, 2.5 to 3.5. Each thanks draws its own time inside the range. Quick starts at the fastest typed thanks, since 1 to 3 seconds felt instant in play (toolkit decision 0097).
+- Wait out a delay the player picks: Quick, 1.5 to 2.5 seconds (the default), or Relaxed, 2.5 to 3.5. Each thanks draws its own time inside the range. Quick starts at the fastest typed thanks, by the sum below (toolkit decision 0117). Not seen: whether Quick reads as typed, since 1 to 3 seconds once felt instant in play (toolkit decision 0097).
   - Two players running at each other close about 14 yards a second (7 each, not measured in Forever), so one who buffs you from 30 yards passes in about 2 seconds. Quick reaches some of them in time. Relaxed does not.
   - A simple visual reaction is about 190 to 220 ms and choosing adds 100 to 300 ms (BioNumbers 110799, after Laming 1968); typing `/ty` and Enter is five keys at an average 52 words a minute (Dhakal et al., CHI 2018), about 1.2 s. Noticing a new buff icon mid-play takes longer (an estimate).
 - A second buff from the same player leaves the wait alone. A buff from another player restarts it, never past 10 seconds after the first (a guess). One player gets the emote aimed at them; two or more get one emote at nobody.

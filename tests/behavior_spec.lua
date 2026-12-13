@@ -1521,7 +1521,7 @@ describe("Rebuff", function()
 			assert.are.equal("none", macro())
 		end)
 
-		it("is offered only while their buff's icon shows on the line", function()
+		it("is offered for 30 seconds only", function()
 			later(30)
 			assert.are.equal("none", macro())
 		end)
@@ -1778,6 +1778,18 @@ describe("Thanks", function()
 				assert.are.same({}, world.emotes)
 			end)
 			assert.are.same({ "THANK Kindly" }, world.emotes)
+		end)
+
+		-- The two minutes counted from the fight's end, so the arrow outlasted them by the fight's length.
+		it("marks them for two minutes from when it landed", function()
+			fight(landsHidden)
+			macro()
+			assert.is_true(world.lineFrame.back.shown)
+			-- Past the off-screen limit first, whose own look would hide a late one.
+			later(20)
+			later(79)
+			later(0)
+			assert.is_false(world.lineFrame.back.shown)
 		end)
 
 		it("thanks no buff worn before the fight", function()

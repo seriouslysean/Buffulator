@@ -137,9 +137,10 @@ local function Landed(aura)
 	-- Read after a fight, a buff landed earlier: it ran from its end less its duration.
 	local ends = ns.toolkit.Readable(aura.expirationTime) and aura.expirationTime > 0 and aura.expirationTime
 		or now + aura.duration
-	ns.buffedBy[guid] = { name = name, at = math.min(now, ends - aura.duration),
+	local at = math.min(now, ends - aura.duration)
+	ns.buffedBy[guid] = { name = name, at = at,
 		spellID = ns.toolkit.Readable(aura.spellId) and aura.spellId or nil }
-	ns.IncomingLanded()
+	ns.IncomingLanded(at)
 	ns.toolkit:Trace(ns.module, "buffed by", "name", name, "spell", aura.spellId)
 	if Quiet() then
 		return Skip(aura, "quiet")
