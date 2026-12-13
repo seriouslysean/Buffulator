@@ -530,8 +530,8 @@ end
 
 -- The next player in range to buff. Someone who buffed you comes first while they are in sight; with nobody
 -- waiting on that, the first need found is the answer. A player seen under two tokens is read once.
--- The player on the line (shown) stays there while they need the same buff for the same reason, since the order tokens
--- are read in changes at each refresh in a crowd (docs/design.md, "Who needs a buff").
+-- Another player on the line (shown) stays there while they need the same buff for the same reason, since the order
+-- tokens are read in changes at each refresh in a crowd (docs/design.md, "Who needs a buff").
 local seen = {}
 -- Players whose cast failed (out of sight, a stronger buff, a /targetexact miss), by GUID, name and key: they go
 -- behind everyone who can take a buff, and when only they are left, are tried again after a wait that doubles with
