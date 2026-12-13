@@ -64,9 +64,8 @@ UnitInRaid = function() return nil end
 UnitGroupRolesAssigned = function(unit) return U(unit) and U(unit).role or "NONE" end
 IsInGroup = function() return world.units.party1 ~= nil end
 IsInRaid = function() return world.raid end
-LE_PARTY_CATEGORY_HOME, LE_PARTY_CATEGORY_INSTANCE = 1, 2
-C_PartyInfo = { IsGUIDInGroup = function(guid, group)
-	return group == LE_PARTY_CATEGORY_HOME and world.units.party1 ~= nil and world.units.party1.guid == guid
+C_PartyInfo = { IsGUIDInGroup = function(guid)
+	return world.units.party1 ~= nil and world.units.party1.guid == guid
 end }
 GetNumSubgroupMembers = function() return (world.units.party1 and 1 or 0) + (world.units.party2 and 1 or 0) end
 GetNumGroupMembers = function() return GetNumSubgroupMembers() + (world.units.party1 and 1 or 0) end
@@ -1736,14 +1735,11 @@ describe("Thanks", function()
 		assert.are.equal(1, lands(1))
 		client.Fire("PLAYER_DEAD")
 		assert.are.equal(1, lands(2))
-		-- An instance group ends with your own party still together.
-		client.Fire("GROUP_LEFT", LE_PARTY_CATEGORY_INSTANCE, "Party-2")
-		assert.are.equal(1, lands(3))
-		client.Fire("GROUP_LEFT", LE_PARTY_CATEGORY_HOME, "Party-1")
-		assert.are.equal(2, lands(4))
+		client.Fire("GROUP_LEFT", 1, "Party-1")
+		assert.are.equal(2, lands(3))
 		-- They leave while you stay: a player outside your group again.
 		world.units.party1 = nil
-		assert.are.equal(3, lands(5))
+		assert.are.equal(3, lands(4))
 	end)
 
 	-- A thanks waiting out its delay still went out after joining a raid with raid thanks off.
