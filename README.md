@@ -13,7 +13,7 @@ Ever lose a buff in a crowd, or forget who just buffed you? Buffulator finds who
 - Buffs the next player who needs one of yours, one press at a time
 - Picks the best rank each player can take
 - Buffs you first, then your group, whoever just buffed you, your target and players around you
-- Keeps the same player up next until their buff lands
+- Holds the name steady while you stand still, and moves to the newest player in range while you run
 - Sends a player your cast failed on to the back
 - Shows the next player's name under your portrait, out of combat
 - Gives each player the blessing that suits their class
