@@ -775,7 +775,7 @@ function ns.NextNeed(shown)
 					need.buffedYou = true
 					buffered = need
 				end
-				if key == shownKey and need.buff == shown.buff and need.why == shown.why then
+				if key == shownKey and unit ~= "player" and need.buff == shown.buff and need.why == shown.why then
 					kept = need
 				end
 				if unit == "player" and need.why == "missing" then

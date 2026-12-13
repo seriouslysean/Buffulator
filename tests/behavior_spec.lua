@@ -1426,6 +1426,17 @@ describe("The player on the line", function()
 		assert.are.equal(HEAD .. "/cast [@player] Mark of the Wild(Rank 3)", macro())
 	end)
 
+	-- Once on the line, your own top-up stayed ahead of a player who had no buff.
+	it("leaves your own buff about to run out for a player with none who walks up", function()
+		local one = world.units.nameplate1
+		world.units.nameplate1, world.units.nameplate2 = nil, nil
+		world.units.player.auras = { 1075, { MARK_3, expires = world.now + 60, duration = 1800 } }
+		client.Fire("UNIT_AURA", "player")
+		assert.are.equal(HEAD .. "/cast [@player] Mark of the Wild(Rank 3)", macro())
+		world.units.nameplate1 = one
+		assert.are.equal(ONE, macro())
+	end)
+
 	it("moves on once they are gone", function()
 		assert.are.equal(ONE, macro())
 		world.units.nameplate1, world.units.nameplate2 = world.units.nameplate2, nil
