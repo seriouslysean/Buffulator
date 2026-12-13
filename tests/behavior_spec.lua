@@ -1741,6 +1741,9 @@ describe("Thanks", function()
 		assert.are.equal(1, lands(3))
 		client.Fire("GROUP_LEFT", LE_PARTY_CATEGORY_HOME, "Party-1")
 		assert.are.equal(2, lands(4))
+		-- They leave while you stay: a player outside your group again.
+		world.units.party1 = nil
+		assert.are.equal(3, lands(5))
 	end)
 
 	-- A thanks waiting out its delay still went out after joining a raid with raid thanks off.
