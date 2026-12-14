@@ -247,7 +247,7 @@ end
 
 -- A token's buffs are read again at its next scan; its tables are kept for that read. True if it held a player's.
 local function Forget(unit)
-	local entry = wearingOf[unit]
+	local entry = unit == "mouseover" and hovered or wearingOf[unit]
 	local held = entry ~= nil and entry.key ~= nil
 	if entry then
 		entry.key = nil
@@ -415,9 +415,9 @@ local function TierOf(need)
 end
 
 -- The first buff this unit needs from you, as { unit, guid, name, buff, spellID }, or nil and why not, with the spell
--- for a player out of its range. The client can hide who a unit is even out of combat
+-- for a player out of its range. fullName is the scan's own read of it. The client can hide who a unit is even out of combat
 -- (RestrictedActionsConstantsDocumentation.lua), so a hidden one is passed over.
-local function NeedFor(unit, guid, key)
+local function NeedFor(unit, guid, key, fullName)
 	local isPlayer, canAssist = UnitIsPlayer(unit), UnitCanAssist("player", unit)
 	if not (Readable(isPlayer) and Readable(canAssist)) then
 		return nil, "secret_unit"
@@ -483,7 +483,7 @@ local function NeedFor(unit, guid, key)
 	--@debug@
 	started = debugprofilestop()
 	--@end-debug@
-	local name = direct and GetUnitName(unit, true) or FullName(unit)
+	local name = direct and GetUnitName(unit, true) or fullName
 	--@debug@
 	spent.names = spent.names + debugprofilestop() - started
 	--@end-debug@
@@ -702,7 +702,7 @@ local function OffScreenNeed(guid, buffer)
 			and Allowed(buff, learned) and RankFor(entry.ranks, level)
 		if spellID then
 			return { guid = guid, key = guid, name = name, scanName = name, buff = buff, spellID = spellID, why = "missing",
-				class = class, grouped = false, direct = false, buffedYou = true }
+				class = class, grouped = false, direct = false, buffedYou = true }, failure
 		end
 	end
 	return nil
@@ -744,21 +744,22 @@ function ns.NextNeed(shown)
 		local guid = exists and UnitGUID(unit)
 		guid = Readable(guid) and guid or nil
 		-- The name keys a player whose GUID is hidden and finds a failed cast by name; a mob's is never needed.
-		local ok, name = false, nil
+		local name
 		if exists and (not guid or MaybeFriend(unit)) then
 			--@debug@
 			local started = debugprofilestop()
 			--@end-debug@
-			ok, name = pcall(FullName, unit)
+			local ok, read = pcall(FullName, unit)
+			name = ok and Readable(read) and read or nil
 			--@debug@
 			spent.names = spent.names + debugprofilestop() - started
 			--@end-debug@
 		end
-		local key = guid or (ok and Readable(name) and name) or nil
+		local key = guid or name
 		local plate = SCANNED[unit] == "plate"
 		local isYou = unit == "target" and UnitIsUnit("target", "player")
 		if unit == "target" and not (Readable(isYou) and isYou) then
-			targetKey, targetName, targetHidden = key, ok and Readable(name) and name or nil, exists and not key
+			targetKey, targetName, targetHidden = key, name, exists and not key
 		end
 		if counts and exists then
 			counts.units = counts.units + 1
@@ -767,15 +768,16 @@ function ns.NextNeed(shown)
 				skipped.secret_identity = (skipped.secret_identity or 0) + 1
 			end
 		end
-		local failure = key and Failure(guid, ok and Readable(name) and name or nil)
+		local failure = key and Failure(guid, name)
 		if failure and not seen[key] then
 			seen[key] = true
-			local need, _, farSpell = NeedFor(unit, guid, key)
+			local need, _, farSpell = NeedFor(unit, guid, key, name)
 			if unit ~= "player" and unit ~= "mouseover" then
 				near[unit], far[unit] = need and need.spellID, farSpell
 			end
 			if need and failure.retryAt <= now and (not retry or failure.at < retryAt) then
-				need.key, need.scanName = key, ok and Readable(name) and name or nil
+				need.key, need.scanName = key, name
+				need.buffedYou = guid ~= nil and ns.buffedBy[guid] ~= nil
 				retry, retryAt = need, failure.at
 			end
 			if counts then
@@ -784,14 +786,15 @@ function ns.NextNeed(shown)
 			end
 		elseif key and not seen[key] then
 			seen[key] = true
-			local need, why, farSpell = NeedFor(unit, guid, key)
+			local need, why, farSpell = NeedFor(unit, guid, key, name)
 			local read = guid and ns.buffedBy[guid] and wearingOf[unit]
-			if read and read.readable and ok and Readable(name) then
+			if read and read.readable and name then
 				local last = lastSeen[guid] or { worn = {} }
 				last.name = name
 				wipe(last.worn)
-				for buff in pairs(read.has) do
-					last.worn[buff] = true
+				-- Copied, as the scan reuses its own tables; whose a blessing is decides which one they get (BlessingFor).
+				for buff, worn in pairs(read.has) do
+					last.worn[buff] = { mine = worn.mine, casterHidden = worn.casterHidden }
 				end
 				lastSeen[guid] = last
 			end
@@ -819,7 +822,7 @@ function ns.NextNeed(shown)
 			end
 			if need then
 				-- Held back by GUID and by name, so a GUID that turns readable or hidden meanwhile still finds it.
-				need.key, need.scanName = key, ok and Readable(name) and name or nil
+				need.key, need.scanName = key, name
 				need.counted, waiting = true, waiting + 1
 				seen[key] = "needs"
 				reachedAt[key] = reachedAt[key] or now
@@ -837,8 +840,15 @@ function ns.NextNeed(shown)
 	end
 	if not best or best.tier >= BUFFED_YOU then
 		for guid, buffer in pairs(ns.buffedBy) do
-			local need = not seen[guid] and OffScreenNeed(guid, buffer)
-			if need then
+			local need, failure
+			if not seen[guid] then
+				need, failure = OffScreenNeed(guid, buffer)
+			end
+			if need and failure then
+				if not retry or failure.at < retryAt then
+					retry, retryAt = need, failure.at
+				end
+			elseif need then
 				need.tier, need.moving, reachedAt[guid] = BUFFED_YOU, false, buffer.at
 				if Before(need, best, shown) then
 					best = need
@@ -1023,7 +1033,8 @@ end
 
 -- After the secure click, on the release only: a key press sends a down and an up.
 local function OnPress(_, _, down)
-	if down or not current or not current.key or not ns.Armed() then
+	-- In a fight a press casts nothing, and the line still names someone until the next frame.
+	if down or InCombatLockdown() or not current or not current.key or not ns.Armed() then
 		return
 	end
 	-- A press during the global cooldown, or without the mana, casts nothing through no fault of the player, so it holds no
@@ -1077,6 +1088,10 @@ local function CastEnded(failed)
 				if failed then
 					Hold(press, "failed")
 				else
+					-- The cast answers every press for it: an earlier one, made too soon to cast, may have taken its GUID.
+					for _, other in ipairs(presses) do
+						other.done = other.done or (other.key == press.key and other.spellID == press.spellID)
+					end
 					Settle(press)
 					for _, key in PressKeys(press) do
 						failures[key] = nil

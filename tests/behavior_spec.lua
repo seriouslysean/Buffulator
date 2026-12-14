@@ -627,6 +627,14 @@ describe("Buff Next macro", function()
 		assert.is_truthy(macro():find("Lowbie", 1, true))
 	end)
 
+	-- A macro of the player's that mentioned the line in a message was taken for ours and written over.
+	it("leaves a macro of the player's that only mentions its line alone", function()
+		world.macros[2] = { name = "Buffulator", icon = 1, body = "/say Use " .. REST }
+		client.Fire("UPDATE_MACROS")
+		macro()
+		assert.are.equal("/say Use " .. REST, world.macros[2].body)
+	end)
+
 	it("writes the macro again after the player edits it", function()
 		macro()
 		world.macros[1].body = "/dance\n" .. REST
@@ -1252,6 +1260,39 @@ describe("A press that does not cast", function()
 		assert.are.equal(FIRST, line())
 	end)
 
+	-- A press made too early took the next press's cast, and that next press held the player for casting nothing.
+	it("holds no one back when a cast lands after an earlier press that could not cast", function()
+		world.gcdUntil = world.now + 0.75
+		press()
+		later(0.8)
+		press()
+		cast("UNIT_SPELLCAST_SUCCEEDED")
+		later(2)
+		assert.are.equal(FIRST, line())
+	end)
+
+	-- A press as a fight began cast nothing, and the player was held back when the fight ended.
+	it("holds no one back for a press as a fight begins", function()
+		world.combat = true
+		press()
+		world.combat = false
+		later(2)
+		assert.are.equal(FIRST, macro())
+	end)
+
+	-- The arrow went missing once their turn came again.
+	it("keeps the arrow of a player who buffed you when their turn comes again", function()
+		world.units.nameplate2 = nil
+		aura(1, 1243, "Player-1-0003")
+		macro()
+		press()
+		cast("UNIT_SPELLCAST_FAILED")
+		later(6)
+		later(0)
+		assert.are.equal(FIRST, line())
+		assert.is_true(world.lineFrame.back.shown)
+	end)
+
 	-- A slow cast reported nothing within the wait and was held while still casting.
 	it("holds no one back while a sent cast has not ended", function()
 		press()
@@ -1456,6 +1497,16 @@ describe("Paladin blessings", function()
 			assert.is_truthy(macro():find(case.cast, 1, true))
 		end)
 	end
+
+	-- A player wearing a blessing who buffed you and left view stopped the scan with an error.
+	it("gives a player who buffed you and left view the blessing they lack", function()
+		cast("WARRIOR", { KINGS, caster = OTHER })
+		aura(1, 1243, "Player-1-0005")
+		macro()
+		world.offscreen = { ["Player-1-0005"] = { class = "WARRIOR", name = "Near", level = 30 } }
+		world.units.nameplate1 = nil
+		assert.is_truthy(macro():find("Blessing of Might(Rank 2)", 1, true))
+	end)
 
 	-- Kings was picked for a player too low for any rank of it, and they got nothing.
 	it("gives a low level hunter the blessing that lands", function()
@@ -1770,6 +1821,20 @@ describe("Rebuff", function()
 			assert.is_truthy(macro():find("/targetexact Bryn", 1, true))
 		end)
 
+		-- They came back ahead of a player who could take the buff.
+		it("stays behind a stranger in view once a cast on them failed", function()
+			world.units.nameplate1 = { guid = "Player-1-0003", name = "Passer", level = 40, auras = {} }
+			assert.are.equal(AGON, macro())
+			local button = _G.BuffulatorBuffNext
+			button.scripts.OnClick(button, "LeftButton", false)
+			client.Fire("UNIT_SPELLCAST_SENT", "player", "Agon Eilli", "Cast-1", MARK_3)
+			client.Fire("UNIT_SPELLCAST_FAILED", "player", "Cast-1", MARK_3)
+			later(6)
+			assert.are.equal(PASSER, macro())
+			world.units.nameplate1 = nil
+			assert.are.equal(AGON, macro())
+		end)
+
 		it("is offered for 30 seconds only", function()
 			later(30)
 			assert.are.equal("none", macro())
@@ -1801,6 +1866,18 @@ describe("Rebuff", function()
 		stranger(nil)
 		world.units.mouseover = { guid = "Player-1-0009", name = "Hovered", level = 40, auras = {} }
 		assert.are.equal(PASSER, macro())
+	end)
+
+	-- The count kept the player the cursor had left for a mob.
+	it("stops counting a player the cursor left", function()
+		stranger(nil)
+		world.units.mouseover = { guid = "Player-1-0009", name = "Hovered", level = 40, auras = {} }
+		macro()
+		assert.are.equal(1, ns.CurrentNeed().others)
+		world.units.mouseover = { guid = "Creature-1", name = "Wolf", level = 40, auras = {}, mob = true }
+		client.Fire("UPDATE_MOUSEOVER_UNIT")
+		later(0)
+		assert.are.equal(0, ns.CurrentNeed().others)
 	end)
 
 	-- A group member's top-up came before another member who had nothing.
