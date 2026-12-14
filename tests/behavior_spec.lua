@@ -874,10 +874,12 @@ describe("A tester build", function()
 		local speed, reads = GetUnitSpeed, 0
 		GetUnitSpeed = function(unit) reads = reads + 1 return speed(unit) end
 		assert.are.equal(0, scans(macro))
-		GetUnitSpeed = speed
 		assert.are.equal(0, reads)
 		world.now = world.now + 61
 		assert.are.equal(1, scans(macro))
+		GetUnitSpeed = speed
+		-- A beta's line leaves the speeds out, so it reads none for it.
+		assert.are.equal(0, reads)
 	end)
 
 	-- The Deck pass could not tell whether a camp benefit reads by spell ID on you or on a stranger; a release never asks.
@@ -949,15 +951,20 @@ describe("A tester build", function()
 		world.units.nameplate1 = { guid = "Player-1-0005", name = "Near", level = 38, auras = {} }
 		macro()
 		local button = _G.BuffulatorBuffNext
-		button.scripts.OnClick(button, "LeftButton", false)
 		for event in pairs(ns.module.releaseWatch) do
+			button.scripts.OnClick(button, "LeftButton", false)
 			client.Fire(event, "player", "Cast-1", MARK_3)
 			client.Fire(event, "player", "Cast-2", 1289723)
 		end
+		button.scripts.OnClick(button, "LeftButton", false)
+		client.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-3", MARK_3)
+		client.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-4", MARK_3)
 		local log = table.concat(ns.account.devLog, "\n")
 		for _, result in ipairs({ "succeeded", "failed", "failed_quiet" }) do
-			assert.is_truthy(log:find("result=" .. result, 1, true), result)
+			assert.is_truthy(log:find("result=" .. result .. " ", 1, true), result)
 		end
+		-- One for each of the two presses that landed, none for the cast made by hand after.
+		assert.are.equal(2, select(2, log:gsub("result=succeeded ", "")))
 		assert.is_nil(log:find("1289723", 1, true))
 	end)
 
@@ -1911,6 +1918,37 @@ describe("Rebuff", function()
 					assert.is_true(offered())
 				end)
 			end
+
+			-- They buffed you while still in view, so the copy the scan kept of their buffs had no end either.
+			it("is offered it again after an hour when its end was hidden as they buffed you", function()
+				gave()
+				wears(MARK_3)
+				later(3590)
+				aura(2, 1461, "Player-1-0007")
+				macro()
+				world.units.nameplate1 = nil
+				assert.are.equal("none", macro())
+				later(10)
+				later(0)
+				assert.is_true(offered())
+			end)
+
+			-- The scan after the cast can still read the weaker rank it replaced, and took its last minute for the new one's.
+			it("is not offered it again as the weaker rank it replaced would have run out", function()
+				world.units.nameplate1 = { guid = "Player-1-0007", name = "Agon Eilli", level = 38,
+					auras = { { MARK_2, expires = world.now + 60, duration = 1800 } } }
+				assert.are.equal(AGON, macro())
+				local button = _G.BuffulatorBuffNext
+				button.scripts.OnClick(button, "LeftButton", false)
+				client.Fire("UNIT_SPELLCAST_SENT", "player", "Agon Eilli", "Cast-1", MARK_3)
+				client.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-1", MARK_3)
+				macro()
+				wears(MARK_3)
+				world.units.nameplate1 = nil
+				later(61)
+				aura(2, 1461, "Player-1-0007")
+				assert.are.equal("none", macro())
+			end)
 
 			it("is offered it again once it was read gone", function()
 				gave()

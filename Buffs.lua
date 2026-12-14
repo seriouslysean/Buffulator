@@ -649,7 +649,8 @@ local function CheckRange()
 		rangeTicker = nil
 		wipe(far)
 		wipe(near)
-		ns.toolkit:Trace(ns.module, "range check failed", "error", crossed)
+		-- A player's log takes no free error text (kit docs/rules.md, "Tester build").
+		ns.toolkit:Trace(ns.module, "range check failed", "error", not ns.TESTER and crossed or nil)
 	elseif crossed then
 		ns.RequestRefresh()
 	end
@@ -673,16 +674,17 @@ end
 local NOTHING_WORN = {}
 -- By GUID, for a player who buffed you: their name and buffs as the scan last read them.
 local lastSeen = {}
--- By GUID: the buffs your presses landed on each player, each as { expires, read }: when it runs out, and whether a scan
--- has read it on them since. Until its end is read, it counts for an hour, the longest any of these lasts (kit decision 0080).
+-- By GUID: the buffs your presses landed on each player, each as { rank, expires, read }: when it runs out, and whether
+-- a scan has read it on them since. Until its end is read, it counts for an hour, the longest any of these lasts (kit decision 0080).
 local gaveTo = {}
 local LONGEST_BUFF = 3600
 local function UpdateGiven(given, has)
 	for buff, gave in pairs(given) do
 		local worn = has[buff]
-		if worn then
+		-- The weaker rank your cast replaced can still be read just after it lands.
+		if worn and worn.rank >= gave.rank then
 			gave.expires, gave.read = worn.expires or gave.expires, true
-		elseif gave.read then
+		elseif not worn and gave.read then
 			-- Read on them before and not now: it is gone. Never read, it may not have shown on them yet.
 			given[buff] = nil
 		end
@@ -807,8 +809,9 @@ function ns.NextNeed(shown)
 			-- Only this player's own read: a token keeps its last player's until they are read.
 			local read = wearingOf[unit]
 			read = guid and read and read.key == key and read.readable and read
-			if read and gaveTo[guid] then
-				UpdateGiven(gaveTo[guid], read.has)
+			local given = guid and gaveTo[guid] or NOTHING_WORN
+			if read then
+				UpdateGiven(given, read.has)
 			end
 			if read and ns.buffedBy[guid] and name then
 				local last = lastSeen[guid] or { worn = {} }
@@ -816,7 +819,8 @@ function ns.NextNeed(shown)
 				wipe(last.worn)
 				-- Copied, as the scan reuses its own tables; whose a blessing is decides which one they get (BlessingFor).
 				for buff, worn in pairs(read.has) do
-					last.worn[buff] = { mine = worn.mine, casterHidden = worn.casterHidden, expires = worn.expires }
+					last.worn[buff] = { mine = worn.mine, casterHidden = worn.casterHidden,
+						expires = worn.expires or given[buff] and given[buff].expires }
 				end
 				lastSeen[guid] = last
 			end
@@ -1120,7 +1124,7 @@ local function CastEnded(failed)
 					end
 					if press.guid then
 						gaveTo[press.guid] = gaveTo[press.guid] or {}
-						gaveTo[press.guid][press.buff] = { expires = GetTime() + LONGEST_BUFF }
+						gaveTo[press.guid][press.buff] = { rank = rankOf[press.spellID], expires = GetTime() + LONGEST_BUFF }
 					end
 					lastCastAt = GetTime()
 					-- The run's wider window opens now, and closes RUN_SECONDS later with nothing else changing.

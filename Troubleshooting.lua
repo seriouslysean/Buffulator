@@ -56,6 +56,10 @@ local function TraceCast(result)
 	return function(unit, _, spellID)
 		if unit == "player" and Pressed() and ns.toolkit.Readable(spellID) and spellID == pressedSpell then
 			ns.toolkit:Trace(ns.module, "cast", "result", result, "spell", spellID)
+			-- The press has its cast; the same spell cast by hand next is not its result.
+			if result == "succeeded" then
+				pressedAt = nil
+			end
 		end
 	end
 end
