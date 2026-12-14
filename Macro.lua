@@ -93,7 +93,7 @@ function ns.UpdateMacro(need)
 	if text ~= wantedText then
 		button:SetAttribute("macrotext", text)
 		wantedText = text
-		if not ns.TESTER then
+		if ns.toolkit:Keeps(ns.module, "macro set") then
 			ns.toolkit:Trace(ns.module, "macro set", "text", text and (text:gsub("\n", " | ")))
 		end
 	end

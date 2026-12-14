@@ -262,8 +262,11 @@ local function load()
 end
 
 local ns
+-- The kit's shared part, where a spec turns the log on: the module's own copy asks it.
+local core
 local function startWithoutMacro()
 	ns = load()
+	core = LibStub("JigBoltgripToolkit-2.0")
 	_G[ADDON .. "DB"] = {}
 	ns.account = _G[ADDON .. "DB"]
 	ns.db = {}
@@ -848,11 +851,11 @@ describe("A tester build", function()
 	after_each(function() C_AddOns.GetAddOnMetadata = metadata end)
 
 	local function lines(run)
-		local trace, isLogging, found = ns.toolkit.Trace, ns.toolkit.IsLogging, {}
-		ns.toolkit.IsLogging = function() return true end
+		local trace, isLogging, found = ns.toolkit.Trace, core.IsLogging, {}
+		core.IsLogging = function() return true end
 		ns.toolkit.Trace = function(_, _, event, ...) found[#found + 1] = { event = event, text = ns.toolkit.LogLine(event, ...) } end
 		run()
-		ns.toolkit.Trace, ns.toolkit.IsLogging = trace, isLogging
+		ns.toolkit.Trace, core.IsLogging = trace, isLogging
 		return found
 	end
 
@@ -1016,13 +1019,13 @@ describe("Your target passed over", function()
 	end)
 
 	local function said(run)
-		local trace, isLogging, found = ns.toolkit.Trace, ns.toolkit.IsLogging, {}
-		ns.toolkit.IsLogging = function() return true end
+		local trace, isLogging, found = ns.toolkit.Trace, core.IsLogging, {}
+		core.IsLogging = function() return true end
 		ns.toolkit.Trace = function(_, _, event, ...)
 			if event == "target passed over" then found[#found + 1] = ns.toolkit.LogLine(event, ...) end
 		end
 		run()
-		ns.toolkit.Trace, ns.toolkit.IsLogging = trace, isLogging
+		ns.toolkit.Trace, core.IsLogging = trace, isLogging
 		return found
 	end
 
@@ -1374,10 +1377,10 @@ describe("Casters first", function()
 			{ what = "your warrior target before a stranger mage", units = { { "target", "WARRIOR" }, { "nameplate1", "MAGE" } }, who = "target" },
 		}) do
 			it("buffs " .. case.what .. with, function()
-				local isLogging = ns.toolkit.IsLogging
-				ns.toolkit.IsLogging = function() return logging end
+				local isLogging = core.IsLogging
+				core.IsLogging = function() return logging end
 				local got = who(unpack(case.units))
-				ns.toolkit.IsLogging = isLogging
+				core.IsLogging = isLogging
 				assert.are.equal(case.who, got)
 			end)
 		end
@@ -1707,13 +1710,13 @@ describe("The player on the line", function()
 
 	it("counts on the working log's scan line the strangers whose speed the game tells", function()
 		world.units.nameplate1.speed = 7
-		local trace, isLogging, line = ns.toolkit.Trace, ns.toolkit.IsLogging, nil
-		ns.toolkit.IsLogging = function() return true end
+		local trace, isLogging, line = ns.toolkit.Trace, core.IsLogging, nil
+		core.IsLogging = function() return true end
 		ns.toolkit.Trace = function(_, _, event, ...)
 			if event == "scan" then line = ns.toolkit.LogLine(event, ...) end
 		end
 		macro()
-		ns.toolkit.Trace, ns.toolkit.IsLogging = trace, isLogging
+		ns.toolkit.Trace, core.IsLogging = trace, isLogging
 		assert.are.equal(working, line:find("speeds_read=2 strangers_moving=1", 1, true) ~= nil)
 	end)
 end)
@@ -2351,8 +2354,8 @@ describe("Thanks", function()
 		end)
 
 		it("lists your buffs in the log as the fight starts and ends", function()
-			local trace, isLogging, said = ns.toolkit.Trace, ns.toolkit.IsLogging, {}
-			ns.toolkit.IsLogging = function() return true end
+			local trace, isLogging, said = ns.toolkit.Trace, core.IsLogging, {}
+			core.IsLogging = function() return true end
 			ns.toolkit.Trace = function(_, _, event, ...)
 				if event == "fight start" or event == "fight end" then said[#said + 1] = ns.toolkit.LogLine(event, ...) end
 			end
@@ -2360,10 +2363,10 @@ describe("Thanks", function()
 			blessing()
 			client.Fire("PLAYER_REGEN_ENABLED")
 			-- A tester build drops these lines, and walked your buffs for them all the same.
-			ns.TESTER = true
+			ns.module.tester = true
 			client.Fire("PLAYER_REGEN_DISABLED")
 			client.Fire("PLAYER_REGEN_ENABLED")
-			ns.toolkit.Trace, ns.toolkit.IsLogging = trace, isLogging
+			ns.toolkit.Trace, core.IsLogging = trace, isLogging
 			assert.are.same({ "fight start buffs=" .. MARK_3 .. ",1075", "fight end buffs=" .. MARK_3 .. ",1075,1243" }, said)
 		end)
 	end)

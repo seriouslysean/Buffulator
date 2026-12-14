@@ -238,12 +238,6 @@ local function Instances()
 	return ids
 end
 
--- The log lists your buffs at a fight's edges and a full update, so a buff that came then shows. A tester build keeps no
--- such line, so it walks no buffs for one.
-local function Logging()
-	return not ns.TESTER and ns.toolkit:IsLogging(ns.module)
-end
-
 -- After a fight, once buffs read again: each buff that began in it goes through Landed as if it had just. One already
 -- read as it landed is not thanked twice: its player counts as thanked, or is already in the waiting thanks.
 local function CatchUp()
@@ -293,7 +287,7 @@ function ns.InitThanks()
 			end
 			-- A full update is the client listing every aura again (login, zoning), not a buff landing.
 			if info.isFullUpdate then
-				if Logging() then
+				if ns.toolkit:Keeps(ns.module, "aura full update") then
 					ns.toolkit:Trace(ns.module, "aura full update", "buffs", (BuffList()))
 				end
 				return
@@ -306,12 +300,12 @@ function ns.InitThanks()
 			if not fightAt then
 				fightAt, wornAtFight, hiddenInFight = GetTime(), Instances(), 0
 			end
-			if Logging() then
+			if ns.toolkit:Keeps(ns.module, "fight start") then
 				ns.toolkit:Trace(ns.module, "fight start", "buffs", (BuffList()))
 			end
 		end,
 		PLAYER_REGEN_ENABLED = function()
-			if Logging() then
+			if ns.toolkit:Keeps(ns.module, "fight end") then
 				ns.toolkit:Trace(ns.module, "fight end", "buffs", (BuffList()))
 			end
 			CatchUp()

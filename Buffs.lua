@@ -593,11 +593,8 @@ local whyByKey, tracedTarget = {}, nil
 local TESTER_SCAN_SECONDS = 60
 -- Whether this scan's line could be written, so nothing is counted for one that is dropped; a release drops them all.
 local function Counting()
-	if not ns.toolkit:IsLogging(ns.module) then
-		return false
-	end
-	return not ns.TESTER
-		or not ns.module.release and (lastScanAt == nil or GetTime() - lastScanAt >= TESTER_SCAN_SECONDS)
+	return ns.toolkit:Keeps(ns.module, "scan")
+		and (not ns.TESTER or lastScanAt == nil or GetTime() - lastScanAt >= TESTER_SCAN_SECONDS)
 end
 local function TraceScan(counts)
 	local reasons = {}
