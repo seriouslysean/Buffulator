@@ -40,8 +40,8 @@ local leftover = false
 local ours, listed, writing = {}, false, false
 local function IsOurs(index)
 	local name, _, body = GetMacroInfo(index)
-	-- A whole line, so a macro of the player's that only mentions it stays theirs.
-	return name == MACRO_NAME and body ~= nil and ("\n" .. body .. "\n"):find("\n" .. REST_BODY .. "\n", 1, true) ~= nil
+	-- At the start of a line, so a macro of the player's that only mentions it stays theirs.
+	return name == MACRO_NAME and body ~= nil and ("\n" .. body):find("\n" .. REST_BODY, 1, true) ~= nil
 end
 
 local function Ours()

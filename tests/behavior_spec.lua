@@ -637,9 +637,11 @@ describe("Buff Next macro", function()
 
 	it("writes the macro again after the player edits it", function()
 		macro()
-		world.macros[1].body = "/dance\n" .. REST
-		client.Fire("UPDATE_MACROS")
-		assert.are.equal(REST, world.macros[1].body)
+		for _, edit in ipairs({ "/dance\n" .. REST, REST .. " LeftButton" }) do
+			world.macros[1].body = edit
+			client.Fire("UPDATE_MACROS")
+			assert.are.equal(REST, world.macros[1].body)
+		end
 	end)
 
 	-- EditMacro fires UPDATE_MACROS inside the call; its handler edited again before the guard was set, until a C stack overflow.
