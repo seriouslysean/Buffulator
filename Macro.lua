@@ -3,6 +3,7 @@
 -- button that runs macro text (docs/design.md, "Buff Next").
 local addonName, ns = ...
 local L = ns.L
+local Readable = ns.toolkit.Readable
 
 -- The macro is found by this name and its text, so the name is a fixed string rather than translated text.
 local MACRO_NAME = addonName
@@ -141,11 +142,38 @@ function ns.MacrosChanged(need)
 	ns.UpdateMacro(need)
 end
 
+-- The game's queue in seconds. Its unit is not documented (SpellDocumentation.lua), and no queue is 10 seconds long, so a
+-- larger number is milliseconds.
+--@debug@
+local tracedQueue
+--@end-debug@
+local function QueueSeconds()
+	local window = C_Spell.GetSpellQueueWindow()
+	--@debug@
+	if window ~= tracedQueue then
+		tracedQueue = window
+		ns.toolkit:Trace(ns.module, "spell queue", "window", window)
+	end
+	--@end-debug@
+	return window > 10 and window / 1000 or window
+end
+
+-- Whether a cast now would only fail as not ready: the cooldown left is longer than the game's queue, which keeps a press
+-- made just before the spell is ready.
+local function TooEarly(spellID)
+	local cooldown = C_Spell.GetSpellCooldown(spellID)
+	if not (cooldown and cooldown.isActive and Readable(cooldown.startTime) and Readable(cooldown.duration)) then
+		return false
+	end
+	return cooldown.startTime + cooldown.duration - GetTime() > QueueSeconds()
+end
+
 -- The macro's first line presses this one. The cast is taken out again on the next frame, after the macro has run.
 local pressed = CreateFrame("Button", addonName .. "Macro", UIParent)
 ns.macroButton = pressed
 pressed:SetScript("OnClick", function()
-	if InCombatLockdown() or not wantedText then
+	-- An early press edits nothing: each edit takes 3 to 6 ms (docs/design.md, "Buff Next"), and there are two a press.
+	if InCombatLockdown() or not wantedText or TooEarly(ns.CurrentNeed().spellID) then
 		return
 	end
 	-- This press takes a fight's leftover cast out itself; left to UpdateMacro, the edit's UPDATE_MACROS would, mid-run.

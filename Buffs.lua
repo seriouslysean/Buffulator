@@ -1026,10 +1026,12 @@ local function OnPress(_, _, down)
 	if down or not current or not current.key or not ns.Armed() then
 		return
 	end
-	-- A press during the global cooldown casts nothing through no fault of the player, so it holds no one back.
+	-- A press during the global cooldown, or without the mana, casts nothing through no fault of the player, so it holds no
+	-- one back.
 	local cooldown = C_Spell.GetSpellCooldown(current.spellID)
+	local _, noMana = C_Spell.IsSpellUsable(current.spellID)
 	local press = { key = current.key, guid = current.guid, scanName = current.scanName, name = current.name,
-		spellID = current.spellID, buff = current.buff, waiting = cooldown and cooldown.isActive }
+		spellID = current.spellID, buff = current.buff, waiting = (cooldown and cooldown.isActive) or noMana }
 	presses[#presses + 1] = press
 	C_Timer.After(CAST_WAIT, function()
 		-- A sent cast is settled by its own result, however long it takes.

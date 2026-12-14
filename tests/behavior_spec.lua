@@ -119,7 +119,12 @@ C_Spell = {
 		if U(unit) and U(unit).unchecked then return nil end
 		return not (U(unit) and U(unit).far)
 	end,
-	GetSpellCooldown = function() return { isActive = world.now < (world.gcdUntil or 0) } end,
+	GetSpellCooldown = function()
+		local left = (world.gcdUntil or 0) - world.now
+		return { isActive = left > 0, startTime = left > 0 and world.gcdUntil - 1.5 or 0, duration = left > 0 and 1.5 or 0 }
+	end,
+	GetSpellQueueWindow = function() return world.queue or 400 end,
+	IsSpellUsable = function() return not world.noMana, world.noMana == true end,
 	GetSpellName = function(id) return NAMES[id] end,
 	GetSpellSubtext = function(id) return world.subtext[id] end,
 	GetSpellTexture = function(id) return id end,
@@ -488,6 +493,22 @@ describe("Buff Next macro", function()
 			world.macros[1].body)
 		later(0)
 		assert.are.equal(REST, world.macros[1].body)
+	end)
+
+	-- A press that could only fail as not ready edited the macro twice, 3 to 6 ms each.
+	it("leaves the macro alone on a press too early to queue", function()
+		world.units.nameplate1 = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }
+		macro()
+		world.gcdUntil = world.now + 0.5
+		run()
+		assert.are.equal(REST, world.macros[1].body)
+		world.gcdUntil = world.now + 0.3
+		for _, queue in ipairs({ 400, 0.4 }) do -- milliseconds, then seconds
+			world.queue = queue
+			run()
+			assert.is_truthy(world.macros[1].body:find("/targetexact Lowbie", 1, true))
+			later(0)
+		end
 	end)
 
 	-- The macro list is kept between reads, so a macro the player adds ahead of ours must move ours in it.
@@ -1054,6 +1075,14 @@ describe("A press that does not cast", function()
 			assert.are.equal(case.after, macro())
 		end)
 	end
+
+	-- Your empty mana sent each player you pressed for to the back.
+	it("keeps the player on the line when you have no mana", function()
+		world.noMana = true
+		press()
+		later(2)
+		assert.are.equal(FIRST, macro())
+	end)
 
 	-- A failed player left alone was held 15 s with an empty line; now they are tried again after a wait that
 	-- doubles with each failure in a row, and the line looks again by itself when it ends.
