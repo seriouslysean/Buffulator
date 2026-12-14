@@ -48,7 +48,7 @@ end
 UnitExists = function(unit) return U(unit) ~= nil end
 UnitIsPlayer = function(unit) return U(unit) ~= nil and not U(unit).mob end
 UnitCanAssist = function(_, unit) return U(unit) ~= nil and not U(unit).mob end
-UnitIsDeadOrGhost = function() return false end
+UnitIsDeadOrGhost = function(unit) return U(unit) ~= nil and U(unit).dead == true end
 UnitIsConnected = function() return true end
 UnitLevel = function(unit) return U(unit) and U(unit).level or 0 end
 UnitGUID = function(unit) return U(unit) and U(unit).guid end
@@ -639,7 +639,7 @@ describe("Buff Next macro", function()
 
 	it("writes the macro again after the player edits it", function()
 		macro()
-		for _, edit in ipairs({ "/dance\n" .. REST, REST .. " LeftButton" }) do
+		for _, edit in ipairs({ "/dance\n" .. REST, REST .. " LeftButton", (REST:gsub(" ", "  ")) }) do
 			world.macros[1].body = edit
 			client.Fire("UPDATE_MACROS")
 			assert.are.equal(REST, world.macros[1].body)
@@ -867,7 +867,12 @@ describe("A tester build", function()
 		world.units.nameplate1.far = true
 		assert.are.equal(1, scans(macro))
 		world.units.nameplate2 = { guid = "Player-1-0006", name = "Next", level = 20, auras = {}, far = true }
+		-- Nor are they counted for a line not written.
+		local speed, reads = GetUnitSpeed, 0
+		GetUnitSpeed = function(unit) reads = reads + 1 return speed(unit) end
 		assert.are.equal(0, scans(macro))
+		GetUnitSpeed = speed
+		assert.are.equal(0, reads)
 		world.now = world.now + 61
 		assert.are.equal(1, scans(macro))
 	end)
@@ -1860,20 +1865,68 @@ describe("Rebuff", function()
 		end)
 
 		-- A buff you gave them counted as worn until a reload, so it was never offered again from off screen.
-		it("is offered a buff you gave them again once it has run out", function()
-			world.units.player.auras = { { MARK_3, expires = world.now + 3600, duration = 3600 }, 1075 }
-			client.Fire("UNIT_AURA", "player", { isFullUpdate = true })
-			assert.are.equal(AGON, macro())
-			local button = _G.BuffulatorBuffNext
-			button.scripts.OnClick(button, "LeftButton", false)
-			client.Fire("UNIT_SPELLCAST_SENT", "player", "Agon Eilli", "Cast-1", MARK_3)
-			client.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-1", MARK_3)
-			world.units.player.auras = { MARK_3, 1075 }
-			client.Fire("UNIT_AURA", "player", { isFullUpdate = true })
-			later(3599)
-			aura(2, 1461, "Player-1-0007")
+		describe("after you buffed them", function()
+			local function gave()
+				world.units.nameplate1 = { guid = "Player-1-0007", name = "Agon Eilli", level = 38, auras = {} }
+				assert.are.equal(AGON, macro())
+				local button = _G.BuffulatorBuffNext
+				button.scripts.OnClick(button, "LeftButton", false)
+				client.Fire("UNIT_SPELLCAST_SENT", "player", "Agon Eilli", "Cast-1", MARK_3)
+				client.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-1", MARK_3)
+			end
+			local function wears(...)
+				world.units.nameplate1.auras = { ... }
+				client.Fire("UNIT_AURA", "nameplate1", {})
+				macro()
+			end
+			local function offered()
+				return _G.BuffulatorBuffNext:GetAttribute("macrotext") == AGON
+			end
+
+			-- Nothing else changes as it runs out, so the line must look again by itself.
+			for _, case in ipairs({ { what = "the end read on them", lasts = 1800, read = true }, { what = "an hour when never read", lasts = 3600 } }) do
+				it("is offered it again after " .. case.what, function()
+					gave()
+					if case.read then wears({ MARK_3, expires = world.now + case.lasts, duration = case.lasts }) end
+					world.units.nameplate1 = nil
+					later(case.lasts - 1)
+					aura(2, 1461, "Player-1-0007")
+					assert.are.equal("none", macro())
+					later(1)
+					later(0)
+					assert.is_true(offered())
+				end)
+			end
+
+			it("is offered it again once it was read gone", function()
+				gave()
+				wears({ MARK_3, expires = world.now + 1800, duration = 1800 })
+				wears()
+				world.units.nameplate1 = nil
+				aura(2, 1461, "Player-1-0007")
+				assert.are.equal(AGON, macro())
+			end)
+		end)
+
+		-- A buff seen on them in its last seconds kept them off the line for good once their plate was gone.
+		it("is offered a buff once the one last seen on them runs out", function()
+			world.units.nameplate1 = { guid = "Player-1-0007", name = "Agon Eilli", level = 38,
+				auras = { { MARK_3, expires = world.now + 3, duration = 1800 } } }
 			assert.are.equal("none", macro())
-			later(1)
+			world.units.nameplate1 = nil
+			assert.are.equal("none", macro())
+			later(3)
+			assert.are.equal(AGON, macro())
+		end)
+
+		-- A dead player's token still held the last target's buffs, which were kept as theirs.
+		it("is offered a buff only the player targeted before them wore", function()
+			world.units.target = { guid = "Player-1-0009", name = "Other", level = 38, auras = { MARK_3 } }
+			macro()
+			world.units.target = { guid = "Player-1-0007", name = "Agon Eilli", level = 38, auras = {}, dead = true }
+			client.Fire("PLAYER_TARGET_CHANGED")
+			macro()
+			world.units.target = nil
 			assert.are.equal(AGON, macro())
 		end)
 

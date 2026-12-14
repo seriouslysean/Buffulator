@@ -13,6 +13,8 @@ _G["BINDING_NAME_" .. ns.BINDING] = L["Buff Next"]
 -- The macro's one line at rest. It clicks a plain button of ours, whose code writes the cast below it; the game runs
 -- the rest of a macro edited while it runs in its new text (kit decision 0094).
 local REST_BODY = "/click " .. addonName .. "Macro"
+-- The line as a hand edit may leave it: more spaces or words after it, never a button with a longer name.
+local REST_PATTERN = "\n" .. REST_BODY:gsub(" ", " +") .. "%s"
 local EMPTY_ICON = 134400 -- the question mark the game gives a macro with no spell
 -- A general macro, so one serves every character.
 local PER_CHARACTER = false
@@ -40,9 +42,8 @@ local leftover = false
 local ours, listed, writing = {}, false, false
 local function IsOurs(index)
 	local name, _, body = GetMacroInfo(index)
-	-- At the start of a line and the button's whole name, so a macro of the player's that mentions it, or clicks a button
-	-- with a longer name, stays theirs.
-	return name == MACRO_NAME and body ~= nil and ("\n" .. body .. "\n"):find("\n" .. REST_BODY .. "%s") ~= nil
+	-- At the start of a line, so a macro of the player's that only mentions it stays theirs.
+	return name == MACRO_NAME and body ~= nil and ("\n" .. body .. "\n"):find(REST_PATTERN) ~= nil
 end
 
 local function Ours()
@@ -92,7 +93,9 @@ function ns.UpdateMacro(need)
 	if text ~= wantedText then
 		button:SetAttribute("macrotext", text)
 		wantedText = text
-		ns.toolkit:Trace(ns.module, "macro set", "text", text and (text:gsub("\n", " | ")))
+		if not ns.TESTER then
+			ns.toolkit:Trace(ns.module, "macro set", "text", text and (text:gsub("\n", " | ")))
+		end
 	end
 	local icon = text and C_Spell.GetSpellTexture(need.spellID) or ns.IdleIcon() or EMPTY_ICON
 	local changed = icon ~= wantedIcon or leftover

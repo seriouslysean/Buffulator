@@ -210,9 +210,6 @@ local function ReadBuffs(unit, has)
 				if worn.expires == nil or expires > worn.expires then
 					worn.expires, worn.duration = expires, duration
 				end
-				if rankOf[aura.spellId] ~= GROUP then
-					buff.lasts = duration
-				end
 			elseif worn.expires ~= nil or worn.duration == nil then
 				worn.expires, worn.duration = nil, 0
 				if not (Readable(expires) and Readable(duration)) then
@@ -594,10 +591,15 @@ local skipped, lastScan, lastScanAt = {}, nil, nil
 local whyByKey, tracedTarget = {}, nil
 -- A crowd walking by changes the counts all the time, so a tester build's short log takes them this far apart.
 local TESTER_SCAN_SECONDS = 60
-local function TraceScan(counts)
-	if ns.TESTER and lastScanAt and GetTime() - lastScanAt < TESTER_SCAN_SECONDS then
-		return
+-- Whether this scan's line could be written, so nothing is counted for one that is dropped; a release drops them all.
+local function Counting()
+	if not ns.toolkit:IsLogging(ns.module) then
+		return false
 	end
+	return not ns.TESTER
+		or not ns.module.release and (lastScanAt == nil or GetTime() - lastScanAt >= TESTER_SCAN_SECONDS)
+end
+local function TraceScan(counts)
 	local reasons = {}
 	for reason in pairs(skipped) do
 		reasons[#reasons + 1] = reason
@@ -674,11 +676,30 @@ end
 local NOTHING_WORN = {}
 -- By GUID, for a player who buffed you: their name and buffs as the scan last read them.
 local lastSeen = {}
--- By GUID: when your presses last landed each buff on a player. It counts for as long as that buff lasts, by the last one
--- a scan read (buff.lasts), or for the session when none was.
+-- By GUID: the buffs your presses landed on each player, each as { expires, read }: when it runs out, and whether a scan
+-- has read it on them since. Until one has, it counts for an hour, the longest any of these lasts (kit decision 0080).
 local gaveTo = {}
-local function StillWorn(gave, buff)
-	return gave[buff] ~= nil and GetTime() - gave[buff] < (buff.lasts or math.huge)
+local LONGEST_BUFF = 3600
+local function UpdateGiven(given, has)
+	for buff, gave in pairs(given) do
+		local worn = has[buff]
+		if worn then
+			gave.expires, gave.read = worn.expires, true
+		elseif gave.read then
+			-- Read on them before and not now: it is gone. Never read, it may not have shown on them yet.
+			given[buff] = nil
+		end
+	end
+end
+-- Whether a buff last read on a player, or given to them, is on them yet; the scan runs again when it ends.
+local function StillWorn(worn)
+	if worn and worn.expires then
+		if GetTime() >= worn.expires then
+			return false
+		end
+		WatchWindow(worn.expires)
+	end
+	return worn ~= nil
 end
 local function OffScreenNeed(guid, buffer)
 	if ns.db.buffFlagged == false or GetTime() - buffer.at >= OFF_SCREEN_SECONDS then
@@ -705,7 +726,7 @@ local function OffScreenNeed(guid, buffer)
 	local blessing = BlessingFor(learned, level, worn)
 	for _, entry in ipairs(known) do
 		local buff = entry.buff
-		local spellID = not (worn[buff] or StillWorn(gave, buff)) and (not buff.blessing or buff == blessing)
+		local spellID = not (StillWorn(worn[buff]) or StillWorn(gave[buff])) and (not buff.blessing or buff == blessing)
 			and Allowed(buff, learned) and RankFor(entry.ranks, level)
 		if spellID then
 			return { guid = guid, key = guid, name = name, scanName = name, buff = buff, spellID = spellID, why = "missing",
@@ -727,8 +748,7 @@ function ns.NextNeed(shown)
 			lastSeen[guid] = nil
 		end
 	end
-	local logging = ns.toolkit:IsLogging(ns.module)
-	local counts = logging and { units = 0, friendly = 0, plates = 0, needs = 0 }
+	local counts = Counting() and { units = 0, friendly = 0, plates = 0, needs = 0 }
 	wipe(seen)
 	wipe(skipped)
 	wipe(whyByKey)
@@ -787,14 +807,19 @@ function ns.NextNeed(shown)
 				need.key, need.scanName = key, name
 				need.buffedYou = guid ~= nil and ns.buffedBy[guid] ~= nil
 			end
-			local read = guid and ns.buffedBy[guid] and wearingOf[unit]
-			if read and read.readable and name then
+			-- Only this player's own read: a token keeps its last player's until they are read.
+			local read = wearingOf[unit]
+			read = guid and read and read.key == key and read.readable and read
+			if read and gaveTo[guid] then
+				UpdateGiven(gaveTo[guid], read.has)
+			end
+			if read and ns.buffedBy[guid] and name then
 				local last = lastSeen[guid] or { worn = {} }
 				last.name = name
 				wipe(last.worn)
 				-- Copied, as the scan reuses its own tables; whose a blessing is decides which one they get (BlessingFor).
 				for buff, worn in pairs(read.has) do
-					last.worn[buff] = { mine = worn.mine, casterHidden = worn.casterHidden }
+					last.worn[buff] = { mine = worn.mine, casterHidden = worn.casterHidden, expires = worn.expires }
 				end
 				lastSeen[guid] = last
 			end
@@ -1098,7 +1123,7 @@ local function CastEnded(failed)
 					end
 					if press.guid then
 						gaveTo[press.guid] = gaveTo[press.guid] or {}
-						gaveTo[press.guid][press.buff] = GetTime()
+						gaveTo[press.guid][press.buff] = { expires = GetTime() + LONGEST_BUFF }
 					end
 					lastCastAt = GetTime()
 					-- The run's wider window opens now, and closes RUN_SECONDS later with nothing else changing.
