@@ -123,7 +123,7 @@ C_Spell = {
 		local left = (world.gcdUntil or 0) - world.now
 		return { isActive = left > 0, startTime = left > 0 and world.gcdUntil - 1.5 or 0, duration = left > 0 and 1.5 or 0 }
 	end,
-	GetSpellQueueWindow = function() return world.queue or 400 end,
+	GetSpellQueueWindow = function() return 400 end,
 	IsSpellUsable = function() return not world.noMana, world.noMana == true end,
 	GetSpellName = function(id) return NAMES[id] end,
 	GetSpellSubtext = function(id) return world.subtext[id] end,
@@ -503,12 +503,8 @@ describe("Buff Next macro", function()
 		run()
 		assert.are.equal(REST, world.macros[1].body)
 		world.gcdUntil = world.now + 0.3
-		for _, queue in ipairs({ 400, 0.4 }) do -- milliseconds, then seconds
-			world.queue = queue
-			run()
-			assert.is_truthy(world.macros[1].body:find("/targetexact Lowbie", 1, true))
-			later(0)
-		end
+		run()
+		assert.is_truthy(world.macros[1].body:find("/targetexact Lowbie", 1, true))
 	end)
 
 	-- The line is empty through a fight while the cast stays set, so a press in the frame it ends was an error.

@@ -145,22 +145,6 @@ function ns.MacrosChanged(need)
 	ns.UpdateMacro(need)
 end
 
--- The game's queue in seconds. Its unit is not documented (SpellDocumentation.lua), and no queue is 10 seconds long, so a
--- larger number is milliseconds.
---@debug@
-local tracedQueue
---@end-debug@
-local function QueueSeconds()
-	local window = C_Spell.GetSpellQueueWindow()
-	--@debug@
-	if window ~= tracedQueue then
-		tracedQueue = window
-		ns.toolkit:Trace(ns.module, "spell queue", "window", window)
-	end
-	--@end-debug@
-	return window > 10 and window / 1000 or window
-end
-
 -- Whether a cast now would only fail as not ready: the cooldown left is longer than the game's queue, which keeps a press
 -- made just before the spell is ready.
 local function TooEarly(spellID)
@@ -168,7 +152,8 @@ local function TooEarly(spellID)
 	if not (cooldown and cooldown.isActive and Readable(cooldown.startTime) and Readable(cooldown.duration)) then
 		return false
 	end
-	return cooldown.startTime + cooldown.duration - GetTime() > QueueSeconds()
+	-- The queue is in milliseconds: it read 400 in game (docs/design.md, "Buff Next").
+	return cooldown.startTime + cooldown.duration - GetTime() > C_Spell.GetSpellQueueWindow() / 1000
 end
 
 -- The macro's first line presses this one. The cast is taken out again on the next frame, after the macro has run.
