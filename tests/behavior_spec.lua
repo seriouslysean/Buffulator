@@ -191,7 +191,6 @@ local function accountCount()
 	for index in pairs(world.macros) do if index <= 120 then count = math.max(count, index) end end
 	return count
 end
-GetActionInfo = function() end
 GetNumMacros = function() return accountCount(), characterCount() end
 GetMacroInfo = function(index)
 	local macro = world.macros[index]
@@ -628,11 +627,14 @@ describe("Buff Next macro", function()
 	end)
 
 	-- A macro of the player's that mentioned the line in a message was taken for ours and written over.
+	-- So was one that clicked a button whose name starts with ours.
 	it("leaves a macro of the player's that only mentions its line alone", function()
-		world.macros[2] = { name = "Buffulator", icon = 1, body = "/say Use " .. REST }
-		client.Fire("UPDATE_MACROS")
-		macro()
-		assert.are.equal("/say Use " .. REST, world.macros[2].body)
+		for _, body in ipairs({ "/say Use " .. REST, REST .. "Extra" }) do
+			world.macros[2] = { name = "Buffulator", icon = 1, body = body }
+			client.Fire("UPDATE_MACROS")
+			macro()
+			assert.are.equal(body, world.macros[2].body)
+		end
 	end)
 
 	it("writes the macro again after the player edits it", function()
@@ -1857,6 +1859,24 @@ describe("Rebuff", function()
 			assert.are.equal("none", macro())
 		end)
 
+		-- A buff you gave them counted as worn until a reload, so it was never offered again from off screen.
+		it("is offered a buff you gave them again once it has run out", function()
+			world.units.player.auras = { { MARK_3, expires = world.now + 3600, duration = 3600 }, 1075 }
+			client.Fire("UNIT_AURA", "player", { isFullUpdate = true })
+			assert.are.equal(AGON, macro())
+			local button = _G.BuffulatorBuffNext
+			button.scripts.OnClick(button, "LeftButton", false)
+			client.Fire("UNIT_SPELLCAST_SENT", "player", "Agon Eilli", "Cast-1", MARK_3)
+			client.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-1", MARK_3)
+			world.units.player.auras = { MARK_3, 1075 }
+			client.Fire("UNIT_AURA", "player", { isFullUpdate = true })
+			later(3599)
+			aura(2, 1461, "Player-1-0007")
+			assert.are.equal("none", macro())
+			later(1)
+			assert.are.equal(AGON, macro())
+		end)
+
 		it("is not offered while you skip PvP-flagged players, since their flag cannot be read", function()
 			ns.db.buffFlagged = false
 			assert.are.equal("none", macro())
@@ -2058,6 +2078,17 @@ describe("Thanks", function()
 		-- They leave while you stay: a player outside your group again.
 		world.units.party1 = nil
 		assert.are.equal(3, lands(4))
+	end)
+
+	-- A thanks waiting as you died marked its player thanked, so their next buff got none.
+	it("thanks a player for their next buff when you die before the first thanks", function()
+		aura(1, 1243, "Player-1-0005")
+		client.Fire("PLAYER_DEAD")
+		later(11)
+		assert.are.same({}, world.emotes)
+		aura(2, 1243, "Player-1-0005")
+		later(11)
+		assert.are.same({ "THANK Kindly" }, world.emotes)
 	end)
 
 	-- A thanks waiting out its delay still went out after joining a raid with raid thanks off.
@@ -2263,6 +2294,10 @@ describe("Thanks", function()
 			end
 			client.Fire("PLAYER_REGEN_DISABLED")
 			blessing()
+			client.Fire("PLAYER_REGEN_ENABLED")
+			-- A tester build drops these lines, and walked your buffs for them all the same.
+			ns.TESTER = true
+			client.Fire("PLAYER_REGEN_DISABLED")
 			client.Fire("PLAYER_REGEN_ENABLED")
 			ns.toolkit.Trace, ns.toolkit.IsLogging = trace, isLogging
 			assert.are.same({ "fight start buffs=" .. MARK_3 .. ",1075", "fight end buffs=" .. MARK_3 .. ",1075,1243" }, said)

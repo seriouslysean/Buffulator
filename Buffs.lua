@@ -210,6 +210,9 @@ local function ReadBuffs(unit, has)
 				if worn.expires == nil or expires > worn.expires then
 					worn.expires, worn.duration = expires, duration
 				end
+				if rankOf[aura.spellId] ~= GROUP then
+					buff.lasts = duration
+				end
 			elseif worn.expires ~= nil or worn.duration == nil then
 				worn.expires, worn.duration = nil, 0
 				if not (Readable(expires) and Readable(duration)) then
@@ -671,8 +674,12 @@ end
 local NOTHING_WORN = {}
 -- By GUID, for a player who buffed you: their name and buffs as the scan last read them.
 local lastSeen = {}
--- By GUID: the buffs your presses landed on each player.
+-- By GUID: when your presses last landed each buff on a player. It counts for as long as that buff lasts, by the last one
+-- a scan read (buff.lasts), or for the session when none was.
 local gaveTo = {}
+local function StillWorn(gave, buff)
+	return gave[buff] ~= nil and GetTime() - gave[buff] < (buff.lasts or math.huge)
+end
 local function OffScreenNeed(guid, buffer)
 	if ns.db.buffFlagged == false or GetTime() - buffer.at >= OFF_SCREEN_SECONDS then
 		return nil
@@ -698,7 +705,7 @@ local function OffScreenNeed(guid, buffer)
 	local blessing = BlessingFor(learned, level, worn)
 	for _, entry in ipairs(known) do
 		local buff = entry.buff
-		local spellID = not (worn[buff] or gave[buff]) and (not buff.blessing or buff == blessing)
+		local spellID = not (worn[buff] or StillWorn(gave, buff)) and (not buff.blessing or buff == blessing)
 			and Allowed(buff, learned) and RankFor(entry.ranks, level)
 		if spellID then
 			return { guid = guid, key = guid, name = name, scanName = name, buff = buff, spellID = spellID, why = "missing",
@@ -768,25 +775,18 @@ function ns.NextNeed(shown)
 				skipped.secret_identity = (skipped.secret_identity or 0) + 1
 			end
 		end
-		local failure = key and Failure(guid, name)
-		if failure and not seen[key] then
+		if key and not seen[key] then
 			seen[key] = true
-			local need, _, farSpell = NeedFor(unit, guid, key, name)
+			local failure = Failure(guid, name)
+			local need, why, farSpell = NeedFor(unit, guid, key, name)
 			if unit ~= "player" and unit ~= "mouseover" then
 				near[unit], far[unit] = need and need.spellID, farSpell
 			end
-			if need and failure.retryAt <= now and (not retry or failure.at < retryAt) then
+			if need then
+				-- Held back by GUID and by name, so a GUID that turns readable or hidden meanwhile still finds it.
 				need.key, need.scanName = key, name
 				need.buffedYou = guid ~= nil and ns.buffedBy[guid] ~= nil
-				retry, retryAt = need, failure.at
 			end
-			if counts then
-				skipped.failed_before = (skipped.failed_before or 0) + 1
-				whyByKey[key] = "failed_before"
-			end
-		elseif key and not seen[key] then
-			seen[key] = true
-			local need, why, farSpell = NeedFor(unit, guid, key, name)
 			local read = guid and ns.buffedBy[guid] and wearingOf[unit]
 			if read and read.readable and name then
 				local last = lastSeen[guid] or { worn = {} }
@@ -798,10 +798,16 @@ function ns.NextNeed(shown)
 				end
 				lastSeen[guid] = last
 			end
-			if farSpell and unit ~= "mouseover" then
-				far[unit] = farSpell
+			if failure then
+				if need and failure.retryAt <= now and (not retry or failure.at < retryAt) then
+					retry, retryAt = need, failure.at
+				end
+				why = "failed_before"
 			end
-			if counts then
+			if counts and failure then
+				skipped[why] = (skipped[why] or 0) + 1
+				whyByKey[key] = why
+			elseif counts then
 				local friendly = why ~= "not_friendly_player" and why ~= "secret_unit"
 				counts.friendly = counts.friendly + (friendly and 1 or 0)
 				--@debug@
@@ -820,16 +826,10 @@ function ns.NextNeed(shown)
 					whyByKey[key] = why
 				end
 			end
-			if need then
-				-- Held back by GUID and by name, so a GUID that turns readable or hidden meanwhile still finds it.
-				need.key, need.scanName = key, name
+			if need and not failure then
 				need.counted, waiting = true, waiting + 1
 				seen[key] = "needs"
 				reachedAt[key] = reachedAt[key] or now
-				if unit ~= "player" and unit ~= "mouseover" then
-					near[unit] = need.spellID
-				end
-				need.buffedYou = guid ~= nil and ns.buffedBy[guid] ~= nil
 				need.tier = TierOf(need)
 				need.moving = OnTheMove(need)
 				if Before(need, best, shown) then
@@ -1098,7 +1098,7 @@ local function CastEnded(failed)
 					end
 					if press.guid then
 						gaveTo[press.guid] = gaveTo[press.guid] or {}
-						gaveTo[press.guid][press.buff] = true
+						gaveTo[press.guid][press.buff] = GetTime()
 					end
 					lastCastAt = GetTime()
 					-- The run's wider window opens now, and closes RUN_SECONDS later with nothing else changing.

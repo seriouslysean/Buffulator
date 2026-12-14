@@ -40,8 +40,9 @@ local leftover = false
 local ours, listed, writing = {}, false, false
 local function IsOurs(index)
 	local name, _, body = GetMacroInfo(index)
-	-- At the start of a line, so a macro of the player's that only mentions it stays theirs.
-	return name == MACRO_NAME and body ~= nil and ("\n" .. body):find("\n" .. REST_BODY, 1, true) ~= nil
+	-- At the start of a line and the button's whole name, so a macro of the player's that mentions it, or clicks a button
+	-- with a longer name, stays theirs.
+	return name == MACRO_NAME and body ~= nil and ("\n" .. body .. "\n"):find("\n" .. REST_BODY .. "%s") ~= nil
 end
 
 local function Ours()
@@ -57,21 +58,6 @@ local function Ours()
 	return ours
 end
 
---@debug@
--- What each edit costs, beside what it changed and what could listen to it: the macros, and the action slots that hold
--- one. The same edit takes 0.3 ms on one character and 6 ms on another (Steam Deck, 2026-12-13).
-local ACTION_SLOTS = 180 -- 15 pages of 12 (Blizzard_ActionBar/Shared/MultiActionBars.lua, MULTIBAR_7_ACTIONBAR_PAGE)
-local function TraceEdit(ms, iconChanged, bodyChanged)
-	local account, character = GetNumMacros()
-	local slots = 0
-	for slot = 1, ACTION_SLOTS do
-		slots = slots + (GetActionInfo(slot) == "macro" and 1 or 0)
-	end
-	ns.toolkit:Trace(ns.module, "macro edit", "ms", math.floor(ms * 10 + 0.5) / 10, "icon", iconChanged, "body", bodyChanged,
-		"macros", account + character, "slots", slots)
-end
---@end-debug@
-
 -- Writes body into our macros where it is not there already. EditMacro fires UPDATE_MACROS inside the call, whose handler
 -- comes back to UpdateMacro; held is set first, so that call matches and stops.
 local function Write(body, icon, force)
@@ -85,14 +71,7 @@ local function Write(body, icon, force)
 				listed = false
 			elseif force or GetMacroBody(index) ~= held[index] then
 				held[index] = body
-				--@debug@
-				local _, iconWas, bodyWas = GetMacroInfo(index)
-				local started = debugprofilestop()
-				--@end-debug@
 				EditMacro(index, MACRO_NAME, icon, body)
-				--@debug@
-				TraceEdit(debugprofilestop() - started, icon ~= iconWas, body ~= bodyWas)
-				--@end-debug@
 				held[index] = GetMacroBody(index)
 			end
 		end

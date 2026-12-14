@@ -238,10 +238,10 @@ local function Instances()
 	return ids
 end
 
--- The log lists your buffs at a fight's edges and a full update, so a buff that came then shows; the walk is skipped
--- while nothing is logged.
+-- The log lists your buffs at a fight's edges and a full update, so a buff that came then shows. A tester build keeps no
+-- such line, so it walks no buffs for one.
 local function Logging()
-	return ns.toolkit:IsLogging(ns.module)
+	return not ns.TESTER and ns.toolkit:IsLogging(ns.module)
 end
 
 -- After a fight, once buffs read again: each buff that began in it goes through Landed as if it had just. One already
@@ -291,8 +291,7 @@ function ns.InitThanks()
 					return
 				end
 			end
-			-- A full update is the client listing every aura again (login, zoning), not a buff landing. The log lists your
-			-- buffs then, so a buff that came in one shows.
+			-- A full update is the client listing every aura again (login, zoning), not a buff landing.
 			if info.isFullUpdate then
 				if Logging() then
 					ns.toolkit:Trace(ns.module, "aura full update", "buffs", (BuffList()))
@@ -317,9 +316,14 @@ function ns.InitThanks()
 			end
 			CatchUp()
 		end,
-		-- Dying takes every buff off: the players outside your group who buff you again are thanked again.
+		-- Dying takes every buff off: the players outside your group who buff you again are thanked again. A thanks still
+		-- waiting is dropped, or its players would count as thanked after all.
 		PLAYER_DEAD = function()
 			wipe(thankedUntil)
+			if waiting then
+				waiting.timer:Cancel()
+				waiting = nil
+			end
 		end,
 		GROUP_LEFT = function()
 			wipe(thankedInGroup)
