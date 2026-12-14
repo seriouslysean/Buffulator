@@ -23,6 +23,9 @@ ROOTS = (
     ("POWER_WORD_FORTITUDE", 1243, 21562),
     ("DIVINE_SPIRIT", 14752, 27681),
     ("SHADOW_PROTECTION", 976, 27683),
+    ("BLESSING_OF_KINGS", 20217, 25898),
+    ("BLESSING_OF_MIGHT", 19740, 25782),
+    ("BLESSING_OF_WISDOM", 19742, 25894),
 )
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Data", "Seed.lua")

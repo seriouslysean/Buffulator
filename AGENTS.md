@@ -6,41 +6,93 @@ Client: WoW Forever 1.60.1 (Interface 16001). Blizzard's UI source for this clie
 
 ## Toolkit
 
-A module of Jig Boltgrip's Toolkit. Every module follows the toolkit's shared [standards](https://github.com/seriouslysean/JigBoltgripToolkit/blob/main/docs/standards.md) and meets its [quality bar](https://github.com/seriouslysean/JigBoltgripToolkit/blob/main/docs/quality-bar.md) before a release; this file adds only what is specific to this module. `Libs/JigBoltgripToolkit` is the toolkit's own file: change it in the toolkit repository, never here.
+This is a module of Jig Boltgrip's Toolkit.
 
-- `scripts/check` runs everything CI runs. Turn on the pre-push hook once per clone with `git config core.hooksPath .githooks`, and never skip it. A clone symlinked into the game's `AddOns` folder also sets `git config core.fileMode false`; a new script gets its execute bit with `git update-index --chmod=+x`.
-- Mouse and keyboard and gamepad are both first-class: nothing releases until both are checked in game.
-- Comments say why, never history; measurements go in `docs/`, decisions in the toolkit's [docs/decisions](https://github.com/seriouslysean/JigBoltgripToolkit/tree/main/docs/decisions).
-- Review each committed batch and each release or Deck copy with the toolkit's `module-review` skill (`~/Developer/JigBoltgripToolkit/.claude/skills/module-review/SKILL.md`).
+- Follow the toolkit's [rules](https://github.com/seriouslysean/JigBoltgripToolkit/blob/main/docs/rules.md).
+- Meet its [quality bar](https://github.com/seriouslysean/JigBoltgripToolkit/blob/main/docs/rules.md#part-4-quality-bar) before a release.
+- Add only this module's own rules below.
+- Never change `Libs/JigBoltgripToolkit` here. Change it in the toolkit repository.
+
+Check.
+
+- Run `scripts/check` before every push. It runs everything CI runs.
+- Turn the hook on once per clone with `git config core.hooksPath .githooks`.
+- Never skip the hook.
+- Set `git config core.fileMode false` in a clone symlinked into the game's `AddOns` folder.
+- Give a new script its bit with `git update-index --chmod=+x`.
+
+Build.
+
+- Find Blizzard's form for a job first, from its source.
+- Get a measured reason and the owner's approval before a departure.
+- Record a departure in `docs/design.md`, "Departs from Blizzard".
+- Check mouse and keyboard and gamepad in game before a release.
+- Read saved data and the game's data before stating a game fact or asking for one.
+- Put decisions in the toolkit's [docs/decisions](https://github.com/seriouslysean/JigBoltgripToolkit/tree/main/docs/decisions).
+
+Write.
+
+- Write short imperative lines.
+- Give each line one idea.
+- Use plain, everyday words.
+- State the fact. Cut filler, history and inline reasons.
+- Never join clauses with a colon or semicolon.
+- Keep exact names and numbers.
+- Write only what was asked.
+- Say why or a measurement in a comment. Never history.
+
+Answer.
+
+- Restate a missed point in one line. Wait for a yes.
+- Answer why, or what something means, with the effect seen in game and one example.
+- Write the rule the first time a correction costs a round.
+
+Test in game.
+
+- Write steps for one module at a time.
+- Give each step one named action.
+- Use buttons and menu actions only.
+- Never ask to press every one of something.
+- Ask for no Reload UI or settings change unless it is the test.
+
+Skills are in `~/Developer/JigBoltgripToolkit/.claude/skills/<name>/SKILL.md`.
+
+- Load `module-build` before building or changing a feature or a pattern.
+- Load `module-review` after every committed batch, and before every release and Deck copy.
+- Load `module-profile` to debug, profile or measure in game.
+  - Read the module's records and logs first.
+  - Ask the owner only for what they do not hold.
+  - Ask one question per run.
+- Load `client-audit` on every client update, and when Gethe's `forever` branch moves.
 
 ## Rules
 
-- One job: buffs between you and the players around you. See who needs yours, give it, thank the players who buff you. Ask before building anything beyond that (kit standards, rule 4, "Do one job").
-- Purely additive: no CVar or setting changes, no key set for the player (the Keybindings row lets them choose one), no minimap icon. The one frame shows only while someone needs a buff, out of combat.
-- One cast per press of Buff Next: its key binding, its one-line `/click` macro, which the player places on any bar, or a tap or click on the line under the portrait. Nothing casts on its own; only the thanks emote is sent without a press.
-- Group members, you and your target are cast on directly; anyone else through `/targetexact` and back (docs/client-notes.md).
+- One job: buffs between you and the players around you. See who needs yours, give it, thank the players who buff you. Ask before building anything beyond that (toolkit `docs/rules.md`, "Does one job").
+- Purely additive: no CVar or setting changes, no key set for the player; it makes one macro, Buffulator, for you once, never again after you delete it (the Keybindings row lets them choose one), no minimap icon. The one frame shows only while someone needs a buff, out of combat.
+- One cast per press of Buff Next: its key binding, its general macro, shared by every character, one fixed `/click` line the player places on any bar and which gets its cast as it is pressed, or a tap or click on the line under the portrait. Nothing casts on its own; only the thanks emote is sent without a press.
+- Group members, you and your target are cast on directly; anyone else through `/targetexact` and back (docs/design.md, "Buff Next").
 - Write docs and comments imperatively in one voice: no third person, no attributions or quotes of who decided (toolkit decision 0081).
 
 ## Layout
 
-| File | What it does |
-|---|---|
-| `Core.lua` | Libraries, the module record, saved data |
-| `Buffs.lua` | Who needs which buff and rank; the macro text that casts it |
-| `Macro.lua` | The Buff Next secure button, its key binding and its `/click` character macro; sets its text out of combat |
-| `Bindings.xml` | The Buff Next key binding |
-| `NeedFrame.lua` | The frame under your portrait naming the next player to buff |
-| `Thanks.lua` | The thanks emote when another player's buff lands on you |
-| `Settings.lua` | Options page and commands |
-| `Troubleshooting.lua` | Working build only: the log of Blizzard settings and our options at load, each scan, each press and its cast result or error |
-| `Data/Seed.lua` | Generated by `tools/seed.py`: each buff's rank spell IDs |
+- `Core.lua`: Libraries, the module record, saved data
+- `Buffs.lua`: Who needs which buff and rank; the macro text that casts it
+- `Macro.lua`: The Buff Next secure button, its key binding and its general macro; sets the button out of combat and writes the cast into the macro as it runs
+- `Bindings.xml`: The Buff Next key binding
+- `NeedFrame.lua`: The frame under your portrait naming the next player to buff
+- `Thanks.lua`: The thanks emote when another player's buff lands on you
+- `Settings.lua`: Options page and commands
+- `Voice.lua`: The voiced chat lines
+- `Troubleshooting.lua`: The log of Blizzard settings and our options at load, each scan, each press and its cast result or error; a tagged build keeps the kit's own lines and only those `Core.lua` lists, a release fewer than a beta
+- `Data/Seed.lua`: Generated by `tools/seed.py`: each buff's rank spell IDs
 
 ## Docs
 
 | File | What it holds |
 |---|---|
 | [Toolkit `docs/decisions/`](https://github.com/seriouslysean/JigBoltgripToolkit/blob/main/docs/decisions/README.md) | Every decision, one file each, Buffulator's marked by scope, with dates, reasons, versions, tests and what would reopen each |
-| `docs/using.md` | What a player does with it: Buff Next, the line under the portrait, thanks |
-| `docs/data.md` | The seed, its query, the rank rule, and the TOC icon |
-| `docs/client-notes.md` | What the client does, and what is still to check in game |
-| `docs/emotes.md` | The thanks emotes offered, their text, and why |
+| `README.md` | The player page: what it does, Buff Next, the line under the portrait, thanks, settings |
+| `docs/design.md` | Buffulator's rules and choices with their evidence: who needs a buff, blessings, Buff Next, the line, thanks and its emotes, departures from Blizzard |
+| `docs/data.md` | Saved data and the wire |
+| `docs/voice.md` | The chat lines |
+| `docs/dev.md` | Setup, checks, commands, the working build, seeding, release |

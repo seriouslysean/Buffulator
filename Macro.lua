@@ -1,19 +1,23 @@
--- GPL-3.0 with additional terms under section 7: README.md, "License".
-
--- Buff Next is one secure button: a key binding presses it, and a one-line /click character macro presses it from
--- any bar slot, keyboard or controller, the same way in every module (kit docs/options.md, "Order and grouping").
--- The button's macro text is set out of combat to buff the next player who needs it; the press casts it.
+-- Buff Next is a secure button (key binding, a tap on the line) and a general macro for any bar slot. The button holds
+-- the cast for the next player, set out of combat; the macro gets it as it is pressed, since a macro cannot /click a
+-- button that runs macro text (docs/design.md, "Buff Next").
 local addonName, ns = ...
 local L = ns.L
+local Readable = ns.toolkit.Readable
 
--- The macro is found by this name and its /click line, so the name is a fixed string rather than translated text.
-local MACRO_NAME = "Buff Next"
+-- The macro is found by this name and its text, so the name is a fixed string rather than translated text.
+local MACRO_NAME = addonName
 ns.BUTTON_NAME = addonName .. "BuffNext"
 ns.BINDING = "CLICK " .. ns.BUTTON_NAME .. ":LeftButton"
 _G["BINDING_NAME_" .. ns.BINDING] = L["Buff Next"]
-local MACRO_BODY = "/click " .. ns.BUTTON_NAME
+-- The macro's one line at rest. It clicks a plain button of ours, whose code writes the cast below it; the game runs
+-- the rest of a macro edited while it runs in its new text (kit decision 0094).
+local REST_BODY = "/click " .. addonName .. "Macro"
+-- The line as a hand edit may leave it: more spaces or words after it, never a button with a longer name.
+local REST_PATTERN = "\n" .. REST_BODY:gsub(" ", " +") .. "%s"
 local EMPTY_ICON = 134400 -- the question mark the game gives a macro with no spell
-local PER_CHARACTER = true -- the buffs and ranks belong to this character
+-- A general macro, so one serves every character.
+local PER_CHARACTER = false
 
 local button = CreateFrame("Button", ns.BUTTON_NAME, UIParent, "SecureActionButtonTemplate")
 button:RegisterForClicks("AnyDown", "AnyUp")
@@ -22,18 +26,61 @@ button:SetAttribute("type", "macro")
 -- key binding both cast (SecureActionButton_OnClick, Blizzard_FrameXML/SecureTemplates.lua).
 button:SetAttribute("useOnKeyDown", false)
 
--- The macro text and icon last asked for, and the macro text the game held right after. A different held text
+-- The macro text and icon last asked for, and per macro the text the game held right after. A different held text
 -- later means the player changed the macro, and it is written again.
-local wantedText, wantedIcon, held
+local wantedText, wantedIcon
+-- The spell the text casts. The text outlasts the need through a fight, so it is kept with the text.
+local wantedSpell
+local held = {}
+-- The macros changed since they were last read, so they are read again; a scan runs far more often than that.
+local unread = true
+-- A press's cast was still in the macro when a fight began.
+local leftover = false
 
--- Ours is the character macro that presses the button; an account macro or the player's own of this name is never edited.
-local function Index()
-	local first = Constants.MacroConsts.MAX_ACCOUNT_MACROS
-	local _, characterCount = GetNumMacros()
-	for index = first + 1, first + characterCount do
-		local name, _, body = GetMacroInfo(index)
-		if name == MACRO_NAME and body and body:find(MACRO_BODY, 1, true) then return index end
+-- Ours are the general macros of this name holding our line; the player's own macro of this name is never edited.
+-- The list is read again only after a change we did not make: our own edit keeps the name, so no index moves.
+local ours, listed, writing = {}, false, false
+local function IsOurs(index)
+	local name, _, body = GetMacroInfo(index)
+	-- At the start of a line, so a macro of the player's that only mentions it stays theirs.
+	return name == MACRO_NAME and body ~= nil and ("\n" .. body .. "\n"):find(REST_PATTERN) ~= nil
+end
+
+local function Ours()
+	if not listed then
+		wipe(ours)
+		for index = 1, (GetNumMacros()) do
+			if IsOurs(index) then
+				ours[#ours + 1] = index
+			end
+		end
+		listed = true
 	end
+	return ours
+end
+
+-- Writes body into our macros where it is not there already. EditMacro fires UPDATE_MACROS inside the call, whose handler
+-- comes back to UpdateMacro; held is set first, so that call matches and stops.
+local function Write(body, icon, force)
+	local was = writing
+	writing = true
+	-- Each index is checked before its edit, so a list gone stale never writes over a macro of the player's; a stale
+	-- list is read again once and the write repeated.
+	for _ = 1, 2 do
+		for _, index in ipairs(Ours()) do
+			if not IsOurs(index) then
+				listed = false
+			elseif force or GetMacroBody(index) ~= held[index] then
+				held[index] = body
+				EditMacro(index, MACRO_NAME, icon, body)
+				held[index] = GetMacroBody(index)
+			end
+		end
+		if listed then
+			break
+		end
+	end
+	writing = was
 end
 
 -- Sets the button's text, and the macro's icon to the spell it casts; nothing in combat, when the game refuses.
@@ -42,38 +89,131 @@ function ns.UpdateMacro(need)
 		return
 	end
 	local text = ns.MacroBody(need)
+	wantedSpell = need and need.spellID
 	if text ~= wantedText then
 		button:SetAttribute("macrotext", text)
 		wantedText = text
-		ns.toolkit:Trace(ns.module, "macro set", "text", text and (text:gsub("\n", " | ")))
+		if ns.toolkit:Keeps(ns.module, "macro set") then
+			ns.toolkit:Trace(ns.module, "macro set", "text", text and (text:gsub("\n", " | ")))
+		end
 	end
-	local index = Index()
-	if not index then
-		return
+	local icon = text and C_Spell.GetSpellTexture(need.spellID) or ns.IdleIcon() or EMPTY_ICON
+	local changed = icon ~= wantedIcon or leftover
+	wantedIcon = icon
+	if changed or unread then
+		unread, leftover = false, false
+		--@debug@
+		-- Whether the macro edit is what makes a refresh slow (docs/dev.md, "Development commands").
+		-- An edit fires UPDATE_MACROS, which comes back here: only the outer one counts.
+		local started = changed and not writing and debugprofilestop()
+		--@end-debug@
+		Write(REST_BODY, icon, changed)
+		--@debug@
+		if started then
+			ns.toolkit:Time(ns.module, "macro write", started)
+		end
+		--@end-debug@
 	end
-	local icon = text and C_Spell.GetSpellTexture(need.spellID) or EMPTY_ICON
-	if icon == wantedIcon and GetMacroBody(index) == held then
-		return
-	end
-	EditMacro(index, MACRO_NAME, icon, MACRO_BODY)
-	wantedIcon, held = icon, GetMacroBody(index)
 end
 
--- Run from the options page or chat: makes the macro once, then the player places it on a bar.
+-- Whether a press has a cast to make; not while the spell's rank text is still loading.
+function ns.Armed()
+	return wantedText ~= nil
+end
+
+-- UPDATE_MACROS: the game reports every macro change, ours included.
+function ns.MacrosChanged(need)
+	unread = true
+	listed = listed and writing
+	ns.UpdateMacro(need)
+end
+
+-- Whether a cast now would only fail as not ready: the cooldown left is longer than the game's queue, which keeps a press
+-- made just before the spell is ready.
+local function TooEarly(spellID)
+	local cooldown = C_Spell.GetSpellCooldown(spellID)
+	if not (cooldown and cooldown.isActive and Readable(cooldown.startTime) and Readable(cooldown.duration)) then
+		return false
+	end
+	-- The queue is in milliseconds: it read 400 in game (docs/design.md, "Buff Next").
+	return cooldown.startTime + cooldown.duration - GetTime() > C_Spell.GetSpellQueueWindow() / 1000
+end
+
+-- The macro's first line presses this one. The cast is taken out again on the next frame, after the macro has run.
+local pressed = CreateFrame("Button", addonName .. "Macro", UIParent)
+ns.macroButton = pressed
+pressed:SetScript("OnClick", function()
+	-- An early press edits nothing: each edit takes 3 to 6 ms (docs/design.md, "Buff Next"), and there are two a press.
+	if InCombatLockdown() or not wantedText or TooEarly(wantedSpell) then
+		return
+	end
+	-- This press takes a fight's leftover cast out itself; left to UpdateMacro, the edit's UPDATE_MACROS would, mid-run.
+	leftover = false
+	Write(REST_BODY .. "\n" .. wantedText:gsub("^#showtooltip\n", ""), wantedIcon, true)
+	ns.toolkit:Trace(ns.module, "macro run")
+	C_Timer.After(0, function()
+		leftover = InCombatLockdown()
+		if not leftover then
+			Write(REST_BODY, wantedIcon, true)
+		end
+	end)
+end)
+
+local function Make()
+	CreateMacro(MACRO_NAME, EMPTY_ICON, REST_BODY, PER_CHARACTER)
+	-- Said so once made: a macro the player deletes stays deleted (ns.AutoMakeMacro).
+	ns.account.macroMade = true
+	ns.account.macroFullTold = nil
+	wantedIcon = nil
+	listed = false
+	wipe(held)
+	ns.RequestRefresh()
+	ns.toolkit:Print(L["%s macro created in General Macros. Drag it to an action bar."]:format(addonName))
+end
+
+local function Full()
+	return GetNumMacros() >= Constants.MacroConsts.MAX_ACCOUNT_MACROS
+end
+
+-- The game's red error area, through Blizzard's door for addons (Blizzard_UIErrorsFrame/Mainline/UIErrorsFrame.lua), and
+-- chat, which keeps what to do about it.
+local function SayFull()
+	ns.account.macroFullTold = true
+	UIErrorsFrame:AddExternalErrorMessage(L["Your general macros are full."])
+	ns.toolkit:Print(L["Your general macros are full. Delete one, then press Make in Options, Jig Boltgrip's Toolkit, Buffulator."])
+end
+
+-- Made once for you, for any character that has a buff to give; a macro you delete is never made again here.
+function ns.AutoMakeMacro()
+	-- Read afresh: a list taken before the game had read its macros would be empty.
+	listed = false
+	if InCombatLockdown() or ns.account.macroMade or #Ours() > 0 or not ns.IdleIcon() then
+		return
+	end
+	if Full() then
+		ns.toolkit:Trace(ns.module, "macro not made", "reason", "full")
+		-- Once, not at every login, until a macro is made.
+		if not ns.account.macroFullTold then
+			SayFull()
+		end
+		return
+	end
+	Make()
+end
+
+-- Run from the options page or chat: makes the macro when there is none, which also brings back a deleted one.
 function ns.MakeMacro()
 	if InCombatLockdown() then
 		ns.toolkit:Print(ERR_NOT_IN_COMBAT)
 		return
 	end
-	if not Index() then
-		local _, characterCount = GetNumMacros()
-		if characterCount >= Constants.MacroConsts.MAX_CHARACTER_MACROS then
-			ns.toolkit:Print(L["Your character macros are full."])
-			return
-		end
-		CreateMacro(MACRO_NAME, EMPTY_ICON, MACRO_BODY, PER_CHARACTER)
+	if #Ours() > 0 then
+		ns.toolkit:Print(L["%s is already in your macros."]:format(addonName))
+		return
 	end
-	wantedIcon, held = nil, nil
-	ns.RequestRefresh()
-	ns.toolkit:Print(L["Buff Next is in your character macros. Put it on any action bar."])
+	if Full() then
+		SayFull()
+		return
+	end
+	Make()
 end

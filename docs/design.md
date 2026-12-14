@@ -1,0 +1,166 @@
+# Design
+
+Buffulator's own rules and choices, each with the evidence behind it. What the game does for any addon is in the toolkit's [docs](https://github.com/seriouslysean/JigBoltgripToolkit/tree/main/docs).
+
+- Seen: in game on 1.60.1, with device, date and build where recorded.
+- Source: read in [Blizzard's UI source](https://github.com/Gethe/wow-ui-source/tree/forever) at d9c22e3, build 71139, or in game data.
+- Not seen: open until checked in game.
+
+## Who needs a buff
+
+- Offer each buff to anyone missing it whom it can land on: a rank lands on a player at most 10 levels below the level it is learned at ([warcraft.wiki.gg, World buff](https://warcraft.wiki.gg/wiki/World_buff)). Mark of the Wild's ranks are learned at 1, 10, 20, 30, 40, 50, 60 (build 71139), so a level 29 druid's rank 3 needs a target of level 10 or more (seen).
+- Read each rank's learned level with `C_Spell.GetSpellLevelLearned`; ship only the rank spell IDs (`Data/Seed.lua`, [dev.md](dev.md), "Seeding").
+- Skip a player wearing the group buff that covers the single one (Gift of the Wild, Arcane Brilliance, the Prayers, the Greater Blessings).
+- Order by tier, the closest to you first (`TierOf`, `Buffs.lua`). Tiers 1, 2, 4 and 5 are for a buff the player has none of.
+  1. You.
+  2. Your party or raid, whoever of them buffed you first.
+  3. A stranger who buffed you, for any buff you can give.
+  4. Your target.
+  5. Other strangers.
+  6. A weaker rank or a buff about to run out on you or your group.
+  7. A weaker rank on a stranger.
+- Keep the player on the line ahead of others in their tier while they need the same buff for the same reason. A closer tier or a failed cast moves it on. With no tiers, an upgrade held the line for 4 and 5 seconds while a player with none ran past (Steam Deck, 2026-12-13, 6b21b30). The order tokens are read in changes at each refresh in a crowd (plates come and go, the mouseover moves, each press changes your target): the line moved between players at a press 59 times in 112 with no cast landing and nobody held back (Steam Deck, Stormwind, 2026-12-09, 0d47a9a).
+- Among players in one tier, take whoever has been in reach longest once the line is free. Start a player over who leaves reach or whose cast failed. In a simulated crowd, with a stranger every 0.5 seconds and a press every 1.5 seconds, a newest first rule reached 34% of the strangers who stood still, against all of them for longest first; it also reached more of those running past, 32% against 4%.
+- Put a stranger who is away (`UnitIsAFK`) behind the others in tier 5. The game hides it in a dungeon or raid (`UnitDocumentation.lua`); count them as here then. Not seen: whether `PLAYER_FLAGS_CHANGED` comes for a nameplate's player; without it their place changes at the next scan.
+- Once the line is free, take a stranger on the move (`GetUnitSpeed` above 0) before one standing still, who is easier to reach later; among each, whoever has been in reach longest. Keep the player on the line when they stop or another starts to move. The game gave the speed of every friendly stranger in 22 of 22 scans that saw one (Steam Deck, open world, up to 2 strangers, 2026-12-13, 7baf16c). Count a hidden speed as standing. Not seen: a city crowd, a dungeon.
+- When your target is passed over, the working log says why once per target and reason (`target passed over ... reason=`): `out_of_range` is too far, `no_range_answer` is the game giving no range answer, `secret_identity` is a player whose GUID and name are both hidden, `level_unknown` is a level the game has not given yet, `not_allowed` is a buff they lack that an option or rule keeps from them (Thorns for a stranger, either druid buff for a druid), and `has_buffs` is every buff they may have from you worn. Target a player who is not offered to ask.
+- A press whose cast fails or casts nothing sends that player behind everyone who can take a buff; when only they are left, they come back after 5, 10, 20, 40, then 60 seconds. The working log shows `held back ... reason=failed` or `reason=no_cast`.
+  - Hold nobody back for a press during the global cooldown, or without the mana (`C_Spell.IsSpellUsable`): two players went to the back for it (Steam Deck, 2026-12-14, 8f57b07).
+  - Not seen: whether 1.5 seconds is long enough for a cast to report back, and whether `UNIT_SPELLCAST_SENT`'s target name matches the name the macro used, with or without the realm.
+- Arcane Intellect and Divine Spirit go to players with mana before warriors and rogues, within your group and within strangers; an option turns those two off for warriors and rogues.
+- Thorns lasts 10 minutes and adds threat, so it goes only to you and your group's tanks: a member whose role is TANK (`UnitGroupRolesAssigned`), or who wears a tank's form or stance (Defensive Stance 71, Bear Form 5487, Dire Bear Form 9634, Righteous Fury 25780 and 407627: the spells players are taught under those names, SpellName and SkillLineAbility, build 71139). Targeting a player gives them no Thorns. A role is set only through the group finder (`Blizzard_GroupFinder_VanillaStyle/Blizzard_LFGVanilla_Listing.lua`), so most parties have none. A shield or a spec would need an inspect per player, which the server drops when flooded (`Blizzard_InspectUI/Camelot/Blizzard_InspectUI.lua`), and the inspect frame has no talents. Not seen: whether another player's form or stance reads as an aura.
+- Offer no Mark of the Wild or Thorns to another druid, who casts their own. A paladin still gets a blessing they lack: their own blessing is one of the three, and another paladin's is a different one.
+- Buffing a PvP-flagged stranger flags you: allowed by default, said once in chat the first time, with an option to skip them.
+- Read every aura and unit field through the kit's `Readable` before use. In a fight `UNIT_AURA`'s update info has secret fields; a boolean test on `isFullUpdate` raised a Lua error (Steam Deck, 2026-11-26, build 1126.1655). Lua stand-ins cannot make a boolean test fail, so no offline spec guards it.
+
+### Players outside your group
+
+- See them through friendly nameplates, your target and your mouseover; the frame says once when Friendly Player Nameplates are off. Not seen: how far away a nameplate shows their buffs.
+- Offer a player who buffed you by name even with no unit to read, as when they stand behind you with no nameplate (Steam Deck, 2026-12-09, 0d47a9a), for 30 seconds (a guess).
+  - Name them as the scan last read them, or as their GUID gives (`GetPlayerInfoByGUID`, `PlayerScriptDocumentation.lua`, joined as `NameUtil.GetFullNameWithoutRealm` does); rank by the level it gives, or with none, the least level their own buff lands on. A failed cast holds them back until its retry, as for anyone.
+  - Their buffs, range and PvP flag cannot be read: offer no buff the scan last saw on them or that you gave them, and none while flagged players are skipped. Each counts until it runs out, or until a scan reads it gone. One you gave whose end no scan has read counts for an hour. The scan keeps what it saw only for a player who had already buffed you, so one who buffs you for the first time from behind can be offered a buff they wear. Not seen in game.
+  - Not seen: the offer by name in game; whether `GetPlayerInfoByGUID` gives a stranger's level and surname; a `/targetexact` miss casting on your own friendly target.
+- No event says when a player walks into or out of your spell's range: a stranger has none, and a group member's `UNIT_IN_RANGE_UPDATE` follows `UnitInRange`, not a spell's range (`UnitDocumentation.lua`). While a player in view needs a buff, check their range alone every `TOOLTIP_UPDATE_TIME` (0.2 s) and scan again once one comes into reach or leaves it, as Blizzard checks a quest item's range only while it is shown (`Blizzard_ObjectiveTracker/Blizzard_ObjectiveTrackerShared.lua`). Check nothing with none left, in a fight, or for the mouseover.
+
+### Scan cost
+
+- Keep each player's buffs as last read and read them again only on a `UNIT_AURA` for that token, a plate, target or roster change, or the token naming another player, as Blizzard's raid frames read a unit's auras only once marked dirty (`Blizzard_UnitFrame/Shared/CompactUnitFrame.lua`, `CompactUnitFrame_CheckNeedsUpdate`). Reading every player's buffs on every scan took 4.0 ms a scan on average over 67 scans, up to 24.3 ms, with frames of 5 to 8 ms as plates came and went (Steam Deck, 2026-12-08, working builds 35bf2b0 and 594bd1e).
+- Scan only for a change on a player you can buff: a mob's aura or plate starts none.
+- Read no name for a mob whose GUID reads.
+- Read a player's class and group once a scan.
+- Draw the line again only when it was hidden, or its buff icon, return arrow, name, count, color or place changed.
+- Not seen: the scan's time with this in place, and whether `UNIT_AURA` comes for every nameplate token as its player's buffs change.
+- A crowd of about 40 plates took 5 to 14 ms in 33 frames (working build, Steam Deck, Stormwind, 2026-12-09, 0d47a9a). The working build's timing lines split the scan ([dev.md](dev.md)) for the next crowd.
+- Offer no nearest first: `UnitDistanceSquared`, which Blizzard's raid frames read (`CompactUnitFrame.lua`), measured no stranger in 6890 scans (Steam Deck, working logs to 2026-12-13).
+
+### Blessings
+
+- Give a player one blessing from you, the first of their class's order that they do not already wear from anyone (toolkit decision 0095). Primary Blessing on the options page comes first where it suits the class.
+
+  | Class | Order |
+  |---|---|
+  | Warrior, rogue | Kings, Might |
+  | Mage, priest, warlock | Wisdom, Kings |
+  | Hunter | Kings, Wisdom |
+  | Druid, shaman | Kings, Wisdom, Might |
+  | Paladin | Kings, Might, Wisdom |
+  | Class hidden | Kings |
+  | Your group's healer, by role | Wisdom, Kings |
+
+  - Each order is what the class gains most outside a raid in Forever's sims at levels 20, 40 and 60, solo and in a dungeon (2026-12-01): Kings beats Might for warriors at every level; casters tie between Kings and Wisdom, and drinking favors Wisdom.
+- Keep a blessing of yours a player already wears, or raise its rank. A blessing whose caster is hidden counts as worn, so nobody wearing it is offered another.
+  - Not seen: a blessing on another player reading as yours with `GetAuraCasterGUID`; Blessing of Kings, which has no rank, casting by name on a stranger and on you.
+- Camp benefits: each is "mutually exclusive with" one buff (spell text, build 71139), so a cast would wipe it: Fish Bowl 1230098 with Kings, Lodestone 1230164 with Might, Mana Well 1230587 with Wisdom, Incense Candle 1229513 with Arcane Intellect, First Aid Kit 1230124 with Fortitude, Faction Banner 1229718 with Divine Spirit, Enchanted Lute 1230653 with Mark of the Wild. The umbrella aura is Camp Benefits 1229741.
+  - The working log says once per spell ID that a camp benefit was read (`camp benefit read`), and decides nothing.
+  - Not seen: whether a player's camp benefits read by spell ID, on you and on a stranger. If they do, a blessing whose camp benefit a player wears gives way to their next one.
+
+## Buff Next
+
+- Make one general macro, Buffulator, shared by every character, with one fixed line, `/click BuffulatorMacro`. The gamepad bar editor places macros on controller bar slots, where the slot art shows the pad glyph (source, `Blizzard_GamepadActionBars/ActionBarEditFrame.lua`, `BindMacro`).
+- Write the cast into the macro as it runs: the button's `OnClick` calls `EditMacro` to add the cast below the `/click` line, and removes it the next frame (toolkit decision 0094). A macro edited while it runs runs the rest in its new text: five presses on strangers in gamepad mode, four landed and one answered "Out of range." (Steam Deck, 2026-11-28, build 67b0c4a). The macro was back to its one line in the saved file.
+  - A plain button, never one that runs macro text: since 11.0.2 a macro "may no longer /click buttons that would execute another macro" ([warcraft.wiki.gg, MACRO click](https://warcraft.wiki.gg/wiki/MACRO_click)); presses cast nothing in gamepad mode (Steam Deck, 2026-11-28, build fa2f410).
+  - `EditMacro` is not in Forever's generated API docs; Blizzard's own macro window calls it (source, `Blizzard_MacroUI.lua`).
+- Cast with `[@unit]` on you, your target and your group. Cast on anyone else with `/targetexact` and their full name, `/cast [help,nodead]`, then `/targetlasttarget` (or `/cleartarget`).
+  - Never on a nameplate token: a `/click` on a secure spell button cast on "player" and nothing on "nameplateN" (24 presses on six strangers; builds 7eca742 and 55a283d). A nameplate token "cannot be targeted by spells" ([warcraft.wiki.gg, UnitToken](https://warcraft.wiki.gg/wiki/UnitToken)).
+  - Not seen: `/targetexact First Surname` finding a player whose name has a space; a `/targetexact` miss landing on a friendly player you had targeted; `/cast [@mouseover]` on a stranger.
+- Find the macro by its name and `/click` line.
+- Read the macro list again after a macro change Buffulator did not make, before making the macro, and when a listed macro no longer matches.
+- Check each listed macro just before its edit, so a stale list never writes over a macro of the player's.
+- Change no macro on a press too early to cast: one with more of the cooldown left than the game's queue (`C_Spell.GetSpellQueueWindow`) keeps. It read 400, so milliseconds (client build 71346, Steam Deck, 2026-12-14). Each press changes it twice, and a change took 3.3 ms on average over 177 with 7 action slots holding a macro, and about 6.5 ms with 14 (Steam Deck, 2026-12-13 and 2026-12-14). 26 of 95 presses in a crowd came too early.
+- Make the macro once, 10 seconds after login, the first time you know a buff; never again after you delete it. Press Make on the options page to make it again. Full general macros say so in the error area and in chat.
+- Undo a hand edit of the macro as it is saved. Not seen in game.
+- Its icon: the buff the button will cast, or Spell_ChargeNegative (135768, a minus sign) while nobody needs one: it reads as none, no player spell uses it, and a slot with nothing to cast does not look ready. Not seen in game.
+- One cast per press: the key binding, the macro, or a tap or click on the line under the portrait. Nothing casts on its own.
+  - Not seen: a press leaving no blocked-action line and Interact still working; the binding row under Keybindings reachable by d-pad; a press on you and a group member from a mouse and keyboard bar, with a target kept, and nothing in a fight.
+
+## The line under the portrait
+
+- One line, out of combat only: your buff's icon and the next player's name, in class color while Use Class Color for Names is on (`nameplateUseClassColorForFriendlyPlayerUnitNames`). A tap, click or gamepad cursor press casts Buff Next once.
+- Count after the name how many others in range can take a buff (`Testa Player +2`), so a player who comes in reach shows while the name holds still. A player held back by a failed cast is not counted. Every scan reads everyone in view. That took 1.0 ms on average and 2.3 ms at most with up to 16 nameplates (working build, Steam Deck, Ironforge, 2026-12-13, 6b21b30). Not measured: a release, or a bigger crowd.
+- Put a small return arrow on the corner of your buff's icon on a player who buffed you, 2 minutes at most. It is `common-icon-undo`, which Blizzard lays over a merchant's buyback item (source, `Blizzard_UIPanels_Game/Mainline/MerchantFrame.xml`, `UndoFrame`). Not seen: the arrow in Forever, and whether 12 pixels reads on the Steam Deck.
+- Sit below a pet frame or a druid's combo points when they show.
+- Hide as a fight starts with a state driver; the specs cannot run one. Not seen: the line's placement on the Deck, its hiding in a fight with no blocked-action line, and `PlayerFrame` under the gamepad interface.
+
+## Thanks
+
+- Thank a player when their buff lands on you, with an emote from a timer and no key press: seen on Steam Deck, 2026-11-26, build 1126.1643.
+- Name a player outside your group who buffs you with `C_UnitAuras.GetAuraCasterGUID`, which is secret when unit auras are restricted (source, `UnitAuraDocumentation.lua`). Not seen: whether a stranger is named the first time you see them; the working log shows `buffed by` or `aura skipped ... reason=caster_unnamed`.
+- Not seen: whether `UnitNameFromGUID`'s second return is the surname or the realm; the thanks targets the first name only.
+- Count a thanks once attempted. `C_ChatInfo.PerformEmote` returned false for a nod that went out (Mac, 2026-11-27); its return is logged (`returned=`), never trusted.
+- A refresh from the same player is not a new aura: new ones come in `addedAuras`, refreshed ones in `updatedAuraInstanceIDs` (source, `UnitConstantsDocumentation.lua`). Not seen in game.
+- A player outside your group counts as thanked until the buff they gave would run out, so a refresh cycle gets one thanks. Dying clears that, and drops a thanks still waiting.
+- Thank a group member once until you leave the group (`GROUP_LEFT`), whatever they cast. Dying does not clear that. A warrior's Battle Shout was thanked each time it ran out and landed again, 6 minutes apart (Steam Deck, 2026-12-12, spell 11549). Set no shortest length instead: one that stops 10-minute buffs from repeating drops them all. A reload forgets who was thanked.
+- Wait out a delay the player picks: Quick, 1.5 to 2.5 seconds (the default), or Relaxed, 2.5 to 3.5. Each thanks draws its own time inside the range. Quick starts at the fastest typed thanks, by the sum below (toolkit decision 0117). Not seen: whether Quick reads as typed, since 1 to 3 seconds once felt instant in play (toolkit decision 0097).
+  - Two players running at each other close about 14 yards a second (7 each, not measured in Forever), so one who buffs you from 30 yards passes in about 2 seconds. Quick reaches some of them in time. Relaxed does not.
+  - A simple visual reaction is about 190 to 220 ms and choosing adds 100 to 300 ms (BioNumbers 110799, after Laming 1968); typing `/ty` and Enter is five keys at an average 52 words a minute (Dhakal et al., CHI 2018), about 1.2 s. Noticing a new buff icon mid-play takes longer (an estimate).
+- A second buff from the same player leaves the wait alone. A buff from another player restarts it, never past 10 seconds after the first (a guess). One player gets the emote aimed at them; two or more get one emote at nobody.
+- Off in a party or a raid until Thank in a Party or Thank in a Raid is checked; skipped while away or stealthed.
+- Thank a buff that lands in a fight once it ends. In a fight an update's fields are hidden (`C_Secrets.ShouldAurasBeSecret`), so note when it starts (`PLAYER_REGEN_DISABLED`) and, once it is over and buffs read again, thank each buff whose start, its end less its duration, is after that and whose aura instance was not worn as it began: a refresh in place moves a buff's end but keeps its instance, and out of a fight a refresh is never thanked either. Blizzard's aura frames read every aura again at both edges of a fight (`Blizzard_AuraContainer/Blizzard_CustomAuraContainer.lua`, `FullAuraRefreshEvents`). A start time holds when buffs were hidden as the fight began or an update gave them new instances, where a list of instances did not. A paladin's blessing went unthanked with no line in the log (Steam Deck, 2026-12-10, 5e1ec30). The working log lists your buffs' spell IDs as each fight starts and ends (`fight start`, `fight end`) and at each full update (`aura full update`), and counts a fight's hidden updates (`fight auras hidden`). Not seen: whether buffs read at `PLAYER_REGEN_ENABLED` or only at the next `UNIT_AURA`, which also tries; a buff that lands and falls off within a fight is not thanked. A buff refreshed in a fight that began with your buffs hidden can be thanked again.
+
+### Emotes
+
+The emotes offered, in options order, with what each shows at one player and at nobody and whether it animates (`EmotesText`, `EmotesTextData` and `Emotes`, build 71139). Jig is the sender.
+
+| Emote | At one player, they see | At nobody, everyone sees | Animates |
+|---|---|---|---|
+| `/thank` | Jig thanks you. | Jig thanks everyone. | Yes |
+| `/praise` | Jig lavishes praise upon you. | Jig praises the Light. | No |
+| `/commend` | Jig commends you on a job well done. | Jig commends everyone on a job well done. | Yes |
+| `/applaud` | Jig applauds at you. Bravo! | Jig applauds. Bravo! | Yes |
+| `/bow` | Jig bows before you. | Jig bows down graciously. | Yes |
+| `/salute` | Jig salutes you with respect. | Jig stands at attention and salutes. | Yes |
+| `/curtsey` | Jig curtsies before you. | Jig curtsies. | Yes |
+| `/nod` | Jig nods at you. | Jig nods. | Yes |
+| `/wave` | Jig waves at you. | Jig waves. | Yes |
+| `/smile` | Jig smiles at you. | Jig smiles. | No |
+| `/happy` | Jig is very happy with you! | Jig is filled with happiness! | No |
+| `/cheer` | Jig cheers at you. | Jig cheers! | Yes |
+| `/drink` | Jig raises a drink to you. Cheers! | Jig raises a drink in the air before chugging it down. Cheers! | Yes |
+| `/grin` | Jig grins at you wickedly. | Jig grins wickedly. | No |
+| `/flex` | Jig flexes at you. Oooooh so strong! | Jig flexes his muscles. Oooooh so strong! | Yes |
+| `/roar` | Jig roars with bestial vigor at you. So fierce! | Jig roars with bestial vigor. So fierce! | Yes |
+
+- Start with `/thank` alone checked, the game's default thank emote.
+- Pick one checked emote at random for each thanks. Skip the last one sent while another is checked.
+- Send only the emotes the player checked, at one player or at several.
+- Offer 16 under four plain headings straight after Thanks, four to each: Thankful, Respectful, Friendly, Playful. Each greys while Thank Players Who Buff You is off.
+- Thanks and the emotes hold 19 checkboxes. A page of 18 checkboxes under three headings passed on the Steam Deck (toolkit `docs/options.md`). Not seen: gamepad moves through 16 rows whose switch is in a section above.
+- Do not fold the groups. With Blizzard's folding row (`SettingsExpandableSectionTemplate`) on the page, the d-pad stayed on one checkbox above the groups for 12 presses, and opening the page took one 117.7 ms frame (Steam Deck, 2026-12-12, 0501feb). The cause is not proven: the other addons were on and `taint.log` was empty.
+- Leave out `/hail` (a greeting), `/whoa` (surprise) and `/highfive`, which at nobody asks ("puts up his hand for a high five").
+- Leave out copies (`/clap` of `/applaud`, `/toast` of `/drink`, whose line at nobody says "Cheres!").
+- Leave out `/hug`, `/kiss`, `/love` and `/proud` (personal), `/golfclap` (unimpressed), `/kneel` (leaves you kneeling), `/wink` (a leer), `/congratulate` (an achievement) and `/yw` (says you did the helping).
+- List them in the table's order, `/thank` first.
+- Label each with the game's own slash command (`EMOTEnn_CMD1`), so it follows the player's language.
+
+## TOC icon
+
+- `Interface\Icons\Spell_Holy_WordFortitude`, Power Word: Fortitude's icon, one of the buffs it casts: file 135987 in the community listfile (wowdev/wow-listfile). Not seen in the AddOns list.
+
+## Departs from Blizzard
+
+Neither row is approved.
+
+| Blizzard | Buffulator | Reason and measurement | Approved | Returns when |
+|---|---|---|---|---|
+| A burst or late data is waited for with a zero-delay deferral or the event that ends the wait | Two fixed waits (`Buffs.lua`): `AUTO_MACRO_SECONDS`, 10 s after login before the macro is made, so one the game has not read yet is not made twice; `CAST_WAIT`, 1.5 s after a press before it counts as having cast nothing, since a `/targetexact` miss sends no event | Not measured: whether macros are readable at `UPDATE_MACROS` or `PLAYER_LOGIN`; how long a cast takes to report | No | An event says the macros are read; a measured cast time gives the wait, or an event reports a press that casts nothing |
+| An addon declares `AddonCompartmentFunc` in its TOC for the game's addon menu | No entry | None recorded. Not measured: the addon menu under the Gamepad UI, and what a press may open there (toolkit `docs/game.md`, "Addon list and menu") | No | The entry is in the TOC |

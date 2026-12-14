@@ -1,13 +1,50 @@
 # Buffulator
 
-A WoW Forever addon for buffing players who need it and thanking those who buff you.
+[![CurseForge](https://img.shields.io/badge/CurseForge-Buffulator-F16436?logo=curseforge&logoColor=white)](https://www.curseforge.com/wow/addons/buffulator)
+[![Version](https://img.shields.io/github/v/tag/seriouslysean/Buffulator?label=version&sort=semver)](https://github.com/seriouslysean/Buffulator/releases)
+[![GitHub stars](https://img.shields.io/github/stars/seriouslysean/Buffulator?style=social)](https://github.com/seriouslysean/Buffulator)
 
-Part of [Jig Boltgrip's Toolkit](https://github.com/seriouslysean/JigBoltgripToolkit), the main repository: the shared library, the standards and the list of addons. What it does and how to use it: [docs/using.md](docs/using.md).
+Ever lose a buff in a crowd, or forget who just buffed you? Buffulator finds who needs yours, buffs them one press at a time, and thanks whoever buffs you back.
+
+> The name's Jig Boltgrip! I make gadgets to make my life easier. Why, you ask? It's simple. I may be smart, but I'm a warrior at heart. Every second saved is another for smashing!
+
+## Features
+
+- Buffs the next player who needs one of yours, one press at a time
+- Picks the best rank each player can take
+- Buffs you first, then your group, whoever just buffed you, your target and players around you
+- Stays on each player until you buff them or they leave range
+- Sends a player your cast failed on to the back
+- Shows the next player's name under your portrait, out of combat
+- Gives each player the blessing that suits their class
+- Sees players outside your group through their nameplates
+- Thanks players who buff you with an emote
+- Works with a controller
+
+Buff Next is a key under Keybindings, or the Buffulator macro in General Macros for any bar.
+
+Turn on Friendly Player Nameplates under Options, Nameplates to see everyone around you.
+
+## Settings
+
+You'll find these under AddOns, in Jig Boltgrip's Toolkit.
+
+- **Buffs** turns each buff your class casts on or off
+- **Primary Blessing** is the blessing to give first, or **Best for Class**
+- **Intellect for Warriors and Rogues** and **Spirit for Warriors and Rogues** buff them after players with mana
+- **Buff PvP-Flagged Players** buffs strangers whose PvP is on, which turns yours on too
+- **Show Who Needs a Buff** shows the line under your portrait
+- **Buffulator Macro** has Make, which puts the macro back
+- **Thank Players Who Buff You** sends a thanks emote when another player's buff lands on you. Choose the emotes, the delay, and whether it thanks in a party or raid.
 
 ## Install
 
-No release yet. A copy of this repository in the game's `Interface/AddOns` folder, named `Buffulator`, runs as a working build: it logs and shows Lua errors.
+Get it from [CurseForge](https://www.curseforge.com/wow/addons/buffulator), or download the latest [release](https://github.com/seriouslysean/Buffulator/releases) and put the `Buffulator` folder in the game's `Interface/AddOns` folder.
 
-## License
+## Bugs, Suggestions?
 
-GPL-3.0; the full text is in `LICENSE`. As section 7 of that license allows, three terms are added: a modified version must be marked as changed and must not be presented as the original (7c); the authors' names may not be used to publicize a modified version (7d); and no trademark right is granted to the name Jig Boltgrip's Toolkit or to the name of any of its addons (7e).
+Open an issue on [GitHub](https://github.com/seriouslysean/Buffulator/issues) and attach your log.
+
+`_forever_\WTF\Account\<account>\SavedVariables\Buffulator.lua`
+
+Part of [Jig Boltgrip's Toolkit](https://github.com/seriouslysean/JigBoltgripToolkit).

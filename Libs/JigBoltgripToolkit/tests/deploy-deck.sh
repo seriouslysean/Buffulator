@@ -3,7 +3,7 @@
 # builds the same way. A module's scripts/deploy-deck runs it from the module's root:
 #   exec Libs/JigBoltgripToolkit/tests/deploy-deck.sh "$@"
 # It runs the module's checks first, copies only what the game loads, and stamps the copied TOC's version (below): the
-# corner line shows its first word, the session log all of it (docs/standards.md, "Working build"). The release
+# corner line shows its first word, the session log all of it (docs/rules.md, "Working build"). The release
 # packager fills the version from the tag instead; the repository's TOC keeps its token.
 #   scripts/deploy-deck [ssh-host]
 # The Deck is named outside the repository: JBT_DECK_HOST (its ssh host) and JBT_DECK_ADDONS (its AddOns folder), from the
@@ -16,10 +16,16 @@ config=${JBT_DECK_CONFIG:-$HOME/.config/jig-boltgrip-toolkit/deck.env}
 host=${1:-${JBT_DECK_HOST:-}}
 addons=${JBT_DECK_ADDONS:-}
 [[ -n $host && -n $addons ]] || {
-	echo "Set JBT_DECK_HOST and JBT_DECK_ADDONS (docs/standards.md, \"Working build\")." >&2
+	echo "Set JBT_DECK_HOST and JBT_DECK_ADDONS (docs/rules.md, \"Working build\")." >&2
 	exit 2
 }
-name=$(basename "$PWD")
+# The addon's name is its TOC's, not the folder's: a worktree's folder has another name.
+tocs=(*.toc)
+[[ ${#tocs[@]} -eq 1 && -f ${tocs[0]} ]] || {
+	echo "Run from a module's root, with one .toc in it." >&2
+	exit 2
+}
+name=${tocs[0]%.toc}
 scripts/check
 # The copy names its code by commit, so a log line traces to the code that ran: "a81c4ef@08", or "7bd31fa+@42" when it carries
 # uncommitted work. That work is kept as a snapshot commit (parent HEAD, the working tree's files) under refs/deck/, so the

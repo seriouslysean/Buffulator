@@ -2,7 +2,7 @@
 -- levels, buffs and range. Each case names the bug it guards; protected casts only run in the client.
 -- busted's own names are kept before this file switches to the client's real globals, which the addon
 -- files read and busted's private spec environment would hide.
-local describe, it, before_each, assert = describe, it, before_each, assert
+local describe, it, before_each, after_each, assert = describe, it, before_each, after_each, assert
 setfenv(1, getfenv(0))
 local repo = os.getenv("BUFFULATOR_REPO") or "."
 local client = dofile(repo .. "/Libs/JigBoltgripToolkit/tests/stubs.lua")
@@ -19,13 +19,18 @@ local NAMES = { [1126] = "Mark of the Wild", [5232] = "Mark of the Wild", [6756]
 -- A level 29 druid.
 local KNOWN = { [1126] = true, [5232] = true, [6756] = true, [467] = true, [782] = true, [1075] = true }
 
+local BASE_KNOWN = {}
+for id in pairs(KNOWN) do BASE_KNOWN[id] = true end
+
 local world
 local function reset()
 	-- Each case loads the addon afresh; the last load's frames must not hear this one's events.
 	client.ClearFrames()
+	for id in pairs(KNOWN) do KNOWN[id] = nil end
+	for id in pairs(BASE_KNOWN) do KNOWN[id] = true end
 	for i = #client.chat, 1, -1 do client.chat[i] = nil end
 	world = {
-		combat = false, raid = false, now = 100, cvars = {}, timers = {}, emotes = {}, subtext = SUBTEXT, macros = {}, loading = {},
+		combat = false, raid = false, now = 100, cvars = {}, timers = {}, frames = {}, emotes = {}, subtext = SUBTEXT, macros = {}, loading = {},
 		units = {
 			player = { guid = "Player-1-0001", name = "Tester", level = 29, auras = { MARK_3, 1075 } },
 		},
@@ -41,42 +46,40 @@ end
 
 -- The client calls the addon reads, answered from the world (signatures from Blizzard's API docs).
 UnitExists = function(unit) return U(unit) ~= nil end
-UnitIsPlayer = function(unit) return U(unit) ~= nil end
-UnitCanAssist = function(_, unit) return U(unit) ~= nil end
-UnitIsDeadOrGhost = function() return false end
+UnitIsPlayer = function(unit) return U(unit) ~= nil and not U(unit).mob end
+UnitCanAssist = function(_, unit) return U(unit) ~= nil and not U(unit).mob end
+UnitIsDeadOrGhost = function(unit) return U(unit) ~= nil and U(unit).dead == true end
 UnitIsConnected = function() return true end
 UnitLevel = function(unit) return U(unit) and U(unit).level or 0 end
 UnitGUID = function(unit) return U(unit) and U(unit).guid end
 GetUnitName = function(unit) return U(unit) and U(unit).name end
-UnitClass = function() return "Druid", "DRUID" end
+-- You are a druid, and anyone else a priest, unless the world says otherwise.
+UnitClass = function(unit)
+	local class = U(unit) and U(unit).class or (same(unit, "player") and "DRUID" or "PRIEST")
+	return class, class
+end
 UnitIsUnit = function(a, b) return same(a, b) end
 UnitInParty = function(unit) return U(unit) and U(unit).party or false end
 UnitInRaid = function() return nil end
 UnitGroupRolesAssigned = function(unit) return U(unit) and U(unit).role or "NONE" end
 IsInGroup = function() return world.units.party1 ~= nil end
 IsInRaid = function() return world.raid end
+C_PartyInfo = { IsGUIDInGroup = function(guid)
+	return world.units.party1 ~= nil and world.units.party1.guid == guid
+end }
 GetNumSubgroupMembers = function() return (world.units.party1 and 1 or 0) + (world.units.party2 and 1 or 0) end
 GetNumGroupMembers = function() return GetNumSubgroupMembers() + (world.units.party1 and 1 or 0) end
 InCombatLockdown = function() return world.combat end
-UnitIsAFK = function() return world.afk == true end
+UnitIsAFK = function(unit) return unit == "player" and world.afk == true or U(unit) ~= nil and U(unit).away == true end
 IsStealthed = function() return world.stealthed == true end
 GetTime = function() return world.now end
 GetCVarBool = function(name) return world.cvars[name] == true end
--- The game runs state drivers; the line's hiding in a fight is checked in game (docs/client-notes.md).
+-- The game runs state drivers; the line's hiding in a fight is checked in game (docs/design.md, "The line under the portrait").
 RegisterStateDriver = function() end
 TargetFrameAuraContainerDefaults = { SmallAuraSize = 17 } -- Blizzard_UnitFrame/Shared/TargetFrameAuraShared.lua
 UnitIsPVP = function(unit) return U(unit) ~= nil and U(unit).pvp == true end
--- Blizzard's addon setting writes the saved table and calls back on a change (Blizzard_Settings_Shared/Blizzard_Setting.lua).
-local baseRegister = _G.Settings.RegisterAddOnSetting
-_G.Settings.RegisterAddOnSetting = function(category, variable, key, db, ...)
-	local setting = baseRegister(category, variable, key, db, ...)
-	function setting:SetValueChangedCallback(callback) self.changed = callback end
-	function setting:SetValue(value)
-		db[key] = value
-		if self.changed then self.changed(self, value) end
-	end
-	return setting
-end
+-- Yards a second (UnitDocumentation.lua, GetUnitSpeed).
+GetUnitSpeed = function(unit) return U(unit) and U(unit).speed or 0 end
 -- No IsPlayerSpell: it is a deprecated shim, gone when loadDeprecationFallbacks is off (Deprecated_SpellBook.lua).
 IsPlayerSpell = nil
 Enum.SpellBookSpellBank = { Player = 0 }
@@ -85,7 +88,11 @@ C_Secrets = {
 	ShouldAurasBeSecret = function() return world.aurasHidden == true end,
 	ShouldUnitIdentityBeSecret = function() return false end,
 }
-NameUtil = { GetUnmodifiedUnitFullName = function(unit) return U(unit) and U(unit).name end }
+NameUtil = { GetUnmodifiedUnitFullName = function(unit) return U(unit) and U(unit).name end,
+	-- Blizzard_FrameXMLUtil/Camelot/NameUtil.lua: first name and surname joined by a space.
+	GetFullNameWithoutRealm = function(first, surname)
+		return surname and surname ~= "" and first .. " " .. surname or first
+	end }
 -- Spell text loads when the world says so; a waiting callback runs then.
 Spell = { CreateFromSpellID = function(_, id)
 	return { ContinueOnSpellLoad = function(_, callback)
@@ -96,15 +103,28 @@ UnitNameFromGUID = function(guid)
 	for _, unit in pairs(world.units) do
 		if unit.guid == guid then return unit.name end
 	end
+	local away = world.offscreen and world.offscreen[guid]
+	return away and away.name
 end
-RunNextFrame = function(callback) callback() end
+-- A player the client knows by GUID with no unit to read: off screen, with no nameplate.
+GetPlayerInfoByGUID = function(guid)
+	local away = world.offscreen and world.offscreen[guid]
+	if away then
+		return away.class, away.class, "Human", "Human", 2, away.name, away.surname or "", away.level
+	end
+end
 C_Spell = {
 	GetSpellLevelLearned = function(id) return LEARNED[id] or 0 end,
 	IsSpellInRange = function(_, unit)
 		if U(unit) and U(unit).unchecked then return nil end
 		return not (U(unit) and U(unit).far)
 	end,
-	GetSpellCooldown = function() return { isActive = world.now < (world.gcdUntil or 0) } end,
+	GetSpellCooldown = function()
+		local left = (world.gcdUntil or 0) - world.now
+		return { isActive = left > 0, startTime = left > 0 and world.gcdUntil - 1.5 or 0, duration = left > 0 and 1.5 or 0 }
+	end,
+	GetSpellQueueWindow = function() return 400 end,
+	IsSpellUsable = function() return not world.noMana, world.noMana == true end,
 	GetSpellName = function(id) return NAMES[id] end,
 	GetSpellSubtext = function(id) return world.subtext[id] end,
 	GetSpellTexture = function(id) return id end,
@@ -113,11 +133,24 @@ C_UnitAuras = {
 	GetBuffDataByIndex = function(unit, index)
 		local aura = U(unit) and U(unit).auras[index]
 		if aura == nil then return nil end
+		-- In a fight every field reads secret (UnitAuraDocumentation.lua, SecretWhenUnitAuraRestricted).
+		if world.aurasHidden and world.secret == "none" then return nil end
+		if world.timesHidden and type(aura) == "table" then
+			return { spellId = aura[1], duration = world.timesHidden, expirationTime = world.timesHidden,
+				auraInstanceID = aura, isHelpful = true }
+		end
+		if world.aurasHidden and world.secret then
+			return { auraInstanceID = world.secret, spellId = world.secret, isHelpful = world.secret }
+		end
 		-- A plain spell ID is a buff with no time shown; { id, expires = time, duration = seconds } runs out.
-		if type(aura) ~= "table" then return { spellId = aura } end
-		return { spellId = aura[1], duration = aura.duration, expirationTime = aura.expires }
+		if type(aura) ~= "table" then return { spellId = aura, isHelpful = true } end
+		return { spellId = aura[1], duration = aura.duration, expirationTime = aura.expires, auraInstanceID = aura,
+			isHelpful = true }
 	end,
-	GetAuraCasterGUID = function(_, auraInstanceID) return world.casters[auraInstanceID] end,
+	GetAuraCasterGUID = function(_, auraInstanceID)
+		if type(auraInstanceID) == "table" then return auraInstanceID.caster end
+		return world.casters[auraInstanceID]
+	end,
 }
 C_Timer = {
 	After = function(seconds, callback) table.insert(world.timers, { at = world.now + seconds, run = callback }) end,
@@ -127,7 +160,20 @@ C_Timer = {
 		table.insert(world.timers, timer)
 		return timer
 	end,
+	-- Each run sets the next; Cancel stops the one waiting.
+	NewTicker = function(seconds, callback)
+		local ticker = {}
+		local function arm()
+			ticker.timer = { at = world.now + seconds, run = function() arm() callback() end }
+			table.insert(world.timers, ticker.timer)
+		end
+		function ticker:Cancel() self.timer.done = true end
+		arm()
+		return ticker
+	end,
 }
+TOOLTIP_UPDATE_TIME = 0.2 -- Blizzard_SharedXML/SharedConstants.lua
+C_PlayerInfo = { GUIDIsPlayer = function(guid) return guid:sub(1, 7) == "Player-" end }
 C_ChatInfo = { PerformEmote = function(emote, name)
 	table.insert(world.emotes, emote .. " " .. tostring(name))
 	return not world.emoteRefusedButSent
@@ -140,13 +186,35 @@ local function characterCount()
 	for index in pairs(world.macros) do count = math.max(count, index - 120) end
 	return count
 end
-GetNumMacros = function() return world.macros[1] and 1 or 0, characterCount() end
+local function accountCount()
+	local count = 0
+	for index in pairs(world.macros) do if index <= 120 then count = math.max(count, index) end end
+	return count
+end
+GetNumMacros = function() return accountCount(), characterCount() end
 GetMacroInfo = function(index)
 	local macro = world.macros[index]
 	if macro then return macro.name, macro.icon, macro.body end
 end
-CreateMacro = function(name, icon, body) world.macros[121 + characterCount()] = { name = name, icon = icon, body = body } end
-EditMacro = function(index, name, icon, body) world.macros[index] = { name = name, icon = icon, body = body } end
+CreateMacro = function(name, icon, body, perCharacter)
+	local index = perCharacter and 121 + characterCount() or 1 + accountCount()
+	world.macros[index] = { name = name, icon = icon, body = body }
+end
+-- Nil keeps what is there; a rename re-sorts the general macros by name, as the game does.
+EditMacro = function(index, name, icon, body)
+	local macro = world.macros[index]
+	local renamed = name and name ~= macro.name
+	macro.name, macro.icon, macro.body = name or macro.name, icon or macro.icon, body or macro.body
+	if renamed and index <= 120 then
+		local general = {}
+		for slot = 1, 120 do
+			if world.macros[slot] then table.insert(general, world.macros[slot]) end
+			world.macros[slot] = nil
+		end
+		table.sort(general, function(a, b) return a.name < b.name end)
+		for slot, sorted in ipairs(general) do world.macros[slot] = sorted end
+	end
+end
 GetMacroBody = function(index) return world.macros[index] and world.macros[index].body end
 
 -- Nothing shows under the portrait.
@@ -156,12 +224,14 @@ local baseCreateFrame = CreateFrame
 CreateFrame = function(_, name)
 	local frame = baseCreateFrame()
 	frame.shown = true
+	table.insert(world.frames, frame)
 	function frame:Show() self.shown = true end
 	function frame:Hide() self.shown = false end
 	function frame:CreateFontString()
 		world.lineFrame = self
 		local text = {}
 		function text.SetText(fontString, value) fontString.text = value end
+		function text.GetUnboundedStringWidth(fontString) return 6 * #fontString.text end
 		return setmetatable(text, { __index = function() return function() end end })
 	end
 	function frame:CreateTexture()
@@ -192,21 +262,30 @@ local function load()
 end
 
 local ns
-local function start()
+-- The kit's shared part, where a spec turns the log on: the module's own copy asks it.
+local core
+local function startWithoutMacro()
 	ns = load()
+	core = LibStub("JigBoltgripToolkit-2.0")
 	_G[ADDON .. "DB"] = {}
-	ns.db = _G[ADDON .. "DB"]
+	ns.account = _G[ADDON .. "DB"]
+	ns.db = {}
 	for key, value in pairs(ns.DEFAULTS) do ns.db[key] = value end
 	ns.InitSettings()
 	ns.InitBuffs()
 	ns.InitThanks()
+end
+local function start()
+	startWithoutMacro()
 	ns.MakeMacro()
 end
 
 -- The macro's text once the world has changed, as the player's next press would cast it. No plate event is
 -- fired: a plate already up at login sends none, and the scan missed everyone around you.
+local later
 local function macro()
 	ns.RequestRefresh()
+	later(0)
 	return _G.BuffulatorBuffNext:GetAttribute("macrotext") or "none"
 end
 local HEAD = "#showtooltip\n/stopmacro [combat]\n"
@@ -218,12 +297,18 @@ local function aura(instance, spellId, caster)
 		isHelpful = true, duration = 1800 } } })
 end
 
-local function later(seconds)
+function later(seconds)
 	world.now = world.now + seconds
 	for _, timer in ipairs(world.timers) do
 		if not timer.done and timer.at <= world.now then
 			timer.done = true
 			timer.run()
+		end
+	end
+	-- The client draws the next frame: each shown frame's OnUpdate, after the timers.
+	for _, frame in ipairs(world.frames) do
+		if frame.shown and frame.scripts.OnUpdate then
+			frame.scripts.OnUpdate(frame, seconds)
 		end
 	end
 end
@@ -255,10 +340,30 @@ describe("Buff Next macro", function()
 		assert.is_truthy(world.lineFrame.name.text:find("Near", 1, true))
 	end)
 
-	-- A range check the game could not make (nil) was read as a hidden answer and the player skipped.
-	it("offers a player whose range the game could not check", function()
-		world.units.nameplate1 = { guid = "Player-1-0003", name = "Near", level = 40, auras = {}, unchecked = true }
+	-- Players run past while another held the line were never seen on it.
+	it("counts after the name the others in reach who wait", function()
+		world.units.nameplate1 = { guid = "Player-1-0003", name = "Near", level = 40, auras = {} }
+		macro()
+		assert.are.equal("", world.lineFrame.count.text)
+		world.units.nameplate2 = { guid = "Player-1-0004", name = "Newcomer", level = 40, auras = {} }
+		world.units.nameplate3 = { guid = "Player-1-0005", name = "Faraway", level = 40, auras = {}, far = true }
+		macro()
+		assert.is_truthy(world.lineFrame.name.text:find("Near", 1, true))
+		assert.are.equal("+1", world.lineFrame.count.text)
+	end)
+
+	-- A group member too far away to see has no range answer (nil); read as in reach, they were offered.
+	it("passes over a group member whose range the game could not check", function()
+		world.units.party1 = { guid = "Player-1-0002", name = "Faraway", level = 40, party = true, auras = {}, unchecked = true }
+		world.units.nameplate1 = { guid = "Player-1-0003", name = "Near", level = 40, auras = {} }
 		assert.are.equal(HEAD .. "/targetexact Near\n/cast [help,nodead] Mark of the Wild(Rank 3)\n/cleartarget", macro())
+	end)
+
+	-- You need no range answer: a nil for yourself must not hide your own missing buff.
+	it("offers you a buff whatever the range check says about you", function()
+		world.units.player.auras = { 1075 }
+		world.units.player.unchecked = true
+		assert.is_truthy(macro():find("Mark of the Wild", 1, true))
 	end)
 
 	-- The line used class colors even with Blizzard's Use Class Color for Names off.
@@ -266,7 +371,7 @@ describe("Buff Next macro", function()
 		it("colors the name by class only when Blizzard's setting is " .. (case.on and "on" or "off"), function()
 			world.cvars.nameplateUseClassColorForFriendlyPlayerUnitNames = case.on
 			local stubColors = RAID_CLASS_COLORS
-			RAID_CLASS_COLORS = { DRUID = { WrapTextInColorCode = function(_, text) return "|cffff7c0a" .. text .. "|r" end } }
+			RAID_CLASS_COLORS = { PRIEST = { WrapTextInColorCode = function(_, text) return "|cffff7c0a" .. text .. "|r" end } }
 			world.units.nameplate1 = { guid = "Player-1-0003", name = "Near", level = 40, auras = {} }
 			macro()
 			RAID_CLASS_COLORS = stubColors
@@ -311,12 +416,25 @@ describe("Buff Next macro", function()
 		assert.are.equal("none", macro())
 	end)
 
-	-- In a group with no roles set, Thorns went to nobody, not even the player you targeted.
-	it("gives Thorns to a group member you target", function()
-		world.units.party1 = { guid = "Player-1-0002", name = "Friend", level = 40, party = true, auras = { MARK_3 } }
-		world.units.target = world.units.party1
-		assert.are.equal(HEAD .. "/cast [@party1] Thorns(Rank 3)", macro())
-	end)
+	-- Thorns went to strangers and to any group member you targeted, though only a tank wants its threat; in a group
+	-- with no roles set it reached no tank at all. And a druid was offered the buffs they cast themselves.
+	local THORNS_3 = HEAD .. "/cast [@party1] Thorns(Rank 3)"
+	for _, case in ipairs({
+		{ what = "a group member in Defensive Stance", member = { auras = { MARK_3, 71 } }, macro = THORNS_3 },
+		{ what = "a group member whose role is tank", member = { auras = { MARK_3 }, role = "TANK" }, macro = THORNS_3 },
+		{ what = "a group member you target", member = { auras = { MARK_3 } }, targeted = true, macro = "none" },
+		{ what = "a stranger in Bear Form you target", member = { auras = { MARK_3, 5487 }, party = false },
+			targeted = true, macro = "none" },
+		{ what = "a druid in your group with nothing", member = { auras = {}, class = "DRUID" }, macro = "none" },
+	}) do
+		it("gives " .. (case.macro == "none" and "nothing to " or "Thorns to ") .. case.what, function()
+			local member = { guid = "Player-1-0002", name = "Friend", level = 40, party = true }
+			for field, value in pairs(case.member) do member[field] = value end
+			world.units.party1 = member.party and member or nil
+			world.units.target = case.targeted and member or nil
+			assert.are.equal(case.macro, macro())
+		end)
+	end
 
 	-- Without the rank text, /cast named no rank and cast the top one, which a low-level player cannot take.
 	it("arms nothing while the rank text is not loaded", function()
@@ -334,6 +452,7 @@ describe("Buff Next macro", function()
 		assert.are.equal("none", macro())
 		world.subtext = SUBTEXT
 		for _, callback in ipairs(world.loading) do callback() end
+		later(0)
 		assert.are.equal(HEAD .. "/targetexact Lowbie\n/cast [help,nodead] Mark of the Wild(Rank 2)\n/cleartarget",
 			_G.BuffulatorBuffNext:GetAttribute("macrotext"))
 	end)
@@ -344,46 +463,652 @@ describe("Buff Next macro", function()
 		assert.are.equal("none", macro())
 	end)
 
-	-- Edited by hand with its /click line kept, the macro held the player's text until the next player needed a buff.
-	it("writes the macro again after the player edits it", function()
+	local REST = "/click BuffulatorMacro"
+	local function run()
+		local button = _G.BuffulatorMacro
+		button.scripts.OnClick(button, "LeftButton", false)
+	end
+
+	-- The macro at rest held the next player's cast, rewritten for each, and read as a one-off for one player; with
+	-- nobody to buff it kept your buff's icon and looked ready to cast.
+	it("keeps one fixed line in the macro at rest, with the next buff's icon or the minus icon", function()
 		world.units.nameplate1 = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }
 		macro()
-		world.macros[121].body = "/dance\n/click BuffulatorBuffNext"
-		client.Fire("UPDATE_MACROS")
-		assert.are.equal("/click BuffulatorBuffNext", world.macros[121].body)
+		assert.are.same({ REST, MARK_2 }, { world.macros[1].body, world.macros[1].icon })
+		world.units.nameplate1 = nil
+		macro()
+		assert.are.same({ REST, 135768 }, { world.macros[1].body, world.macros[1].icon })
 	end)
 
-	-- A routine refresh replaced an account macro named Buff Next holding /wave with the /click line.
+	it("writes the cast below the fixed line as the macro runs, and takes it out on the next frame", function()
+		world.units.nameplate1 = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }
+		macro()
+		local edit = EditMacro
+		-- The game reports the edit inside the call, whose handler must not put the fixed line back mid-run.
+		EditMacro = function(...)
+			edit(...)
+			client.Fire("UPDATE_MACROS")
+		end
+		run()
+		EditMacro = edit
+		assert.are.equal(REST .. "\n/stopmacro [combat]\n/targetexact Lowbie\n/cast [help,nodead] Mark of the Wild(Rank 2)\n/cleartarget",
+			world.macros[1].body)
+		later(0)
+		assert.are.equal(REST, world.macros[1].body)
+	end)
+
+	-- A press that could only fail as not ready edited the macro twice, 3 to 6 ms each.
+	it("leaves the macro alone on a press too early to queue", function()
+		world.units.nameplate1 = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }
+		macro()
+		world.gcdUntil = world.now + 0.5
+		run()
+		assert.are.equal(REST, world.macros[1].body)
+		world.gcdUntil = world.now + 0.3
+		run()
+		assert.is_truthy(world.macros[1].body:find("/targetexact Lowbie", 1, true))
+	end)
+
+	-- The line is empty through a fight while the cast stays set, so a press in the frame it ends was an error.
+	it("casts nothing, with no error, on a press in the frame a fight ends", function()
+		world.units.nameplate1 = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }
+		macro()
+		world.combat = true
+		client.Fire("PLAYER_REGEN_DISABLED")
+		later(0)
+		world.combat = false
+		client.Fire("PLAYER_REGEN_ENABLED")
+		assert.is_nil(ns.CurrentNeed())
+		local edit = EditMacro
+		EditMacro = function(...)
+			edit(...)
+			client.Fire("UPDATE_MACROS")
+		end
+		run()
+		EditMacro = edit
+		assert.are.equal(REST, world.macros[1].body)
+	end)
+
+	-- A hidden cooldown cannot be compared, and is no reason to drop a press.
+	it("takes a press when the cooldown is hidden", function()
+		world.units.nameplate1 = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }
+		macro()
+		local SECRET, baseSecret, baseCooldown = {}, issecretvalue, C_Spell.GetSpellCooldown
+		issecretvalue = function(value) return value == SECRET end
+		C_Spell.GetSpellCooldown = function() return { isActive = true, startTime = SECRET, duration = SECRET } end
+		run()
+		issecretvalue, C_Spell.GetSpellCooldown = baseSecret, baseCooldown
+		assert.is_truthy(world.macros[1].body:find("/targetexact Lowbie", 1, true))
+	end)
+
+	-- The macro list is kept between reads, so a macro the player adds ahead of ours must move ours in it.
+	it("writes the cast into our macro after the player adds one ahead of it", function()
+		world.units.nameplate1 = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }
+		macro()
+		world.macros[2], world.macros[1] = world.macros[1], { name = "Aaa", body = "/dance" }
+		client.Fire("UPDATE_MACROS")
+		run()
+		assert.are.equal("/dance", world.macros[1].body)
+		assert.is_truthy(world.macros[2].body:find("Lowbie", 1, true))
+	end)
+
+	-- A list kept from before the macros moved, with no report of the move, wrote the cast over the player's macro.
+	it("never writes over the player's macro when ours moved unreported", function()
+		world.units.nameplate1 = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }
+		world.macros[2], world.macros[1] = world.macros[1], { name = "Aaa", body = "/dance" }
+		client.Fire("UPDATE_MACROS")
+		macro()
+		world.macros[1], world.macros[2] = world.macros[2], { name = "Zzz", body = "/wave" }
+		run()
+		assert.are.equal("/wave", world.macros[2].body)
+		assert.is_truthy(world.macros[1].body:find("Lowbie", 1, true))
+	end)
+
+	-- A press as a fight ended, before the refresh, put the fixed line back inside its own edit, and cast nothing.
+	it("keeps the cast for a press that comes before the refresh after a fight", function()
+		world.units.nameplate1 = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }
+		macro()
+		run()
+		world.combat = true
+		later(0)
+		world.combat = false
+		local edit = EditMacro
+		EditMacro = function(...)
+			edit(...)
+			client.Fire("UPDATE_MACROS")
+		end
+		run()
+		EditMacro = edit
+		assert.is_truthy(world.macros[1].body:find("/cast", 1, true))
+		later(0)
+		assert.are.equal(REST, world.macros[1].body)
+	end)
+
+	-- A fight starting before that frame left the cast in the macro for good: a press with nobody to buff then cast it.
+	it("takes the cast out after a fight that began before the next frame", function()
+		world.units.nameplate1 = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }
+		macro()
+		run()
+		world.combat = true
+		later(0)
+		world.combat = false
+		client.Fire("PLAYER_REGEN_ENABLED")
+		later(0)
+		assert.are.equal(REST, world.macros[1].body)
+	end)
+
+	for _, case in ipairs({
+		{ what = "in a fight", setup = function() world.combat = true end },
+		{ what = "with nobody to buff", setup = function() world.units.nameplate1 = nil macro() end },
+	}) do
+		it("leaves the macro at its fixed line when pressed " .. case.what, function()
+			world.units.nameplate1 = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }
+			macro()
+			case.setup()
+			run()
+			assert.are.equal(REST, world.macros[1].body)
+		end)
+	end
+
+	it("holds back a player whose bar press casts nothing", function()
+		world.units.nameplate1 = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }
+		macro()
+		run()
+		later(2)
+		assert.are.equal("none", macro())
+	end)
+
+	-- A press while the spell's rank text was still loading, which casts nothing, held the player back as if a cast had failed.
+	it("holds no one back for a press with no cast to make yet", function()
+		world.subtext = {}
+		world.units.nameplate1 = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }
+		macro()
+		run()
+		later(2)
+		world.subtext = SUBTEXT
+		assert.is_truthy(macro():find("Lowbie", 1, true))
+	end)
+
+	-- A macro of the player's that mentioned the line in a message was taken for ours and written over.
+	-- So was one that clicked a button whose name starts with ours.
+	it("leaves a macro of the player's that only mentions its line alone", function()
+		for _, body in ipairs({ "/say Use " .. REST, REST .. "Extra" }) do
+			world.macros[2] = { name = "Buffulator", icon = 1, body = body }
+			client.Fire("UPDATE_MACROS")
+			macro()
+			assert.are.equal(body, world.macros[2].body)
+		end
+	end)
+
+	it("writes the macro again after the player edits it", function()
+		macro()
+		for _, edit in ipairs({ "/dance\n" .. REST, REST .. " LeftButton", (REST:gsub(" ", "  ")) }) do
+			world.macros[1].body = edit
+			client.Fire("UPDATE_MACROS")
+			assert.are.equal(REST, world.macros[1].body)
+		end
+	end)
+
+	-- EditMacro fires UPDATE_MACROS inside the call; its handler edited again before the guard was set, until a C stack overflow.
+	it("edits the macro once when the game reports the edit inside the call", function()
+		local edit, edits = EditMacro, 0
+		EditMacro = function(...)
+			edits = edits + 1
+			assert(edits < 5, "EditMacro recursed")
+			edit(...)
+			client.Fire("UPDATE_MACROS")
+		end
+		world.units.nameplate1 = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }
+		macro()
+		EditMacro = edit
+		assert.are.equal(1, edits)
+	end)
+
+	-- A routine refresh replaced an account macro of our name holding /wave with the /click line.
 	it("leaves an account macro and the player's own character macro of the same name alone", function()
-		world.macros[1] = { name = "Buff Next", body = "/wave" }
-		world.macros[121] = { name = "Buff Next", body = "/dance" }
+		world.macros[1] = { name = "Buffulator", body = "/wave" }
+		world.macros[121] = { name = "Buffulator", body = "/dance" }
+		world.macros[122] = { name = "Buffulator", body = "#showtooltip\n/stopmacro [combat]\n/cast Heal" }
 		start()
 		macro()
 		client.Fire("UPDATE_MACROS")
 		assert.are.equal("/wave", world.macros[1].body)
 		assert.are.equal("/dance", world.macros[121].body)
-		assert.are.equal("/click BuffulatorBuffNext", world.macros[122].body)
+		assert.are.equal("#showtooltip\n/stopmacro [combat]\n/cast Heal", world.macros[122].body)
+		assert.are.equal("/click BuffulatorMacro", world.macros[2].body)
 	end)
 end)
 
--- While logging the scan reads every unit to count them, instead of stopping at the answer; the answer must
--- not change, or the working build would buff someone a release would not.
-describe("Scan with the working log on", function()
-	before_each(reset)
+-- Buff Next was made only when the player found the Make row.
+describe("Buff Next macro made by itself", function()
+	before_each(function()
+		reset()
+		startWithoutMacro()
+	end)
 
-	for _, logging in ipairs({ false, true }) do
-		it("offers the player who buffed you first with logging " .. (logging and "on" or "off"), function()
-			start()
-			local isLogging = ns.toolkit.IsLogging
-			ns.toolkit.IsLogging = function() return logging end
-			world.units.party1 = { guid = "Player-1-0002", name = "Plain", level = 40, party = true, auras = {} }
-			world.units.nameplate1 = { guid = "Player-1-0005", name = "Kindly", level = 40, auras = {} }
-			aura(1, 1243, "Player-1-0005")
-			local text = macro()
-			ns.toolkit.IsLogging = isLogging
-			assert.are.equal(HEAD .. "/targetexact Kindly\n/cast [help,nodead] Mark of the Wild(Rank 3)\n/cleartarget", text)
+	it("is made in General Macros 10 seconds after login, once", function()
+		later(9)
+		assert.is_nil(world.macros[1])
+		later(1)
+		assert.are.equal("Buffulator", world.macros[1].name)
+		later(30)
+		assert.is_nil(world.macros[2])
+	end)
+
+	for _, case in ipairs({
+		{ what = "you deleted it before", setup = function() ns.account.macroMade = true end },
+		{ what = "one of ours is there already", setup = function()
+			world.macros[1] = { name = "Buffulator", body = "/click BuffulatorMacro" }
+		end },
+		{ what = "your general macros are full", setup = function()
+			for index = 1, 120 do world.macros[index] = { name = "Mine", body = "/dance" } end
+		end },
+		{ what = "you are in combat", setup = function() world.combat = true end },
+		{ what = "you know no buff", setup = function()
+			for id in pairs(KNOWN) do KNOWN[id] = nil end
+			client.Fire("SPELLS_CHANGED")
+		end },
+	}) do
+		it("is not made when " .. case.what, function()
+			local known = {}
+			for id, value in pairs(KNOWN) do known[id] = value end
+			case.setup()
+			local before = 0
+			for _ in pairs(world.macros) do before = before + 1 end
+			later(10)
+			local after = 0
+			for _ in pairs(world.macros) do after = after + 1 end
+			for id, value in pairs(known) do KNOWN[id] = value end
+			assert.are.equal(before, after)
 		end)
 	end
+end)
+
+-- The macro was tried for once, so a paladin learning a first buff or a fight at that moment meant none until the next login.
+describe("Buff Next macro kept from being made", function()
+	before_each(function()
+		reset()
+		startWithoutMacro()
+	end)
+
+	it("is made when the fight ends", function()
+		world.combat = true
+		later(10)
+		world.combat = false
+		client.Fire("PLAYER_REGEN_ENABLED")
+		assert.are.equal("Buffulator", world.macros[1].name)
+	end)
+
+	it("is made when a first buff is learned", function()
+		for id in pairs(KNOWN) do KNOWN[id] = nil end
+		client.Fire("SPELLS_CHANGED")
+		later(10)
+		KNOWN[MARK] = true
+		client.Fire("SPELLS_CHANGED")
+		assert.are.equal("Buffulator", world.macros[1].name)
+	end)
+
+	it("is not made before the game has read its macros", function()
+		client.Fire("SPELLS_CHANGED")
+		client.Fire("PLAYER_REGEN_ENABLED")
+		assert.is_nil(world.macros[1])
+	end)
+
+	it("is not made again after you delete it", function()
+		later(10)
+		world.macros[1] = nil
+		client.Fire("SPELLS_CHANGED")
+		ns.AutoMakeMacro()
+		assert.is_nil(world.macros[1])
+	end)
+end)
+
+-- With no room for the macro nothing said so, and the player never learned why they had none.
+describe("Full general macros", function()
+	local errors
+	local FULL = "Your general macros are full."
+	local function told()
+		local count = 0
+		for _, text in ipairs(client.chat) do
+			if text:find(FULL, 1, true) then count = count + 1 end
+		end
+		return { errors = #errors, chat = count }
+	end
+	before_each(function()
+		reset()
+		errors = {}
+		UIErrorsFrame = { AddExternalErrorMessage = function(_, text) errors[#errors + 1] = text end }
+		for index = 1, 120 do world.macros[index] = { name = "Mine", body = "/dance" } end
+		startWithoutMacro()
+	end)
+
+	it("says so once, in the error area and in chat, when Buff Next cannot make itself", function()
+		later(10)
+		assert.are.same({ errors = 1, chat = 1 }, told())
+		assert.are.equal(FULL, errors[1])
+		ns.AutoMakeMacro()
+		assert.are.same({ errors = 1, chat = 1 }, told())
+	end)
+
+	it("says so on every press of Make", function()
+		ns.MakeMacro()
+		ns.MakeMacro()
+		assert.are.same({ errors = 2, chat = 2 }, told())
+	end)
+
+	it("makes it once there is room, and may say full again after that", function()
+		later(10)
+		world.macros[120] = nil
+		ns.AutoMakeMacro()
+		assert.are.equal("Buffulator", world.macros[120].name)
+		assert.is_nil(ns.account.macroFullTold)
+	end)
+end)
+
+-- Options were saved for the account, so an emote picked on one character changed every character's thanks.
+describe("Saved options", function()
+	local function loadSaved(account, character)
+		reset()
+		local loaded
+		EventUtil.ContinueOnAddOnLoaded = function(name, callback)
+			if name == ADDON then loaded = callback end
+		end
+		_G[ADDON .. "DB"], _G[ADDON .. "CharDB"] = account, character
+		ns = load()
+		-- A character the game has no saved table for yet reads as nil, not a stand-in.
+		client.unset[ADDON .. "CharDB"] = character == nil or nil
+		loaded()
+		client.unset[ADDON .. "CharDB"] = nil
+		return ns
+	end
+	it("keeps a character's own options apart from the account's", function()
+		loadSaved({ schema = 5, emoteBOW = true }, { schema = 5, emoteBOW = false, emoteCHEER = true })
+		assert.is_false(ns.db.emoteBOW)
+		assert.is_true(ns.db.emoteCHEER)
+	end)
+end)
+
+-- A build handed to players read the whole crowd for lines its log drops.
+-- The release build drops the working log's debug block; there it must be gone.
+local working
+do
+	local file = io.open("Troubleshooting.lua")
+	working = file:read("*a"):find("--@debug@", 1, true) ~= nil
+	file:close()
+end
+
+describe("A tester build", function()
+	local metadata = C_AddOns.GetAddOnMetadata
+	before_each(function()
+		reset()
+		C_AddOns.GetAddOnMetadata = function(addon, field)
+			-- A beta: a tag with "beta" in it (toolkit Work.lua, IsRelease); a release keeps fewer lines.
+			if field == "Version" then return "v1.0.0-beta1" end
+			return field == "X-Toolkit-Build" and "tester" or metadata(addon, field)
+		end
+		start()
+	end)
+	after_each(function() C_AddOns.GetAddOnMetadata = metadata end)
+
+	local function lines(run)
+		local trace, isLogging, found = ns.toolkit.Trace, core.IsLogging, {}
+		core.IsLogging = function() return true end
+		ns.toolkit.Trace = function(_, _, event, ...) found[#found + 1] = { event = event, text = ns.toolkit.LogLine(event, ...) } end
+		run()
+		ns.toolkit.Trace, core.IsLogging = trace, isLogging
+		return found
+	end
+
+	it("counts a scan only when it found nobody, at most once a minute", function()
+		local function scans(run)
+			local count = 0
+			for _, line in ipairs(lines(run)) do count = count + (line.event == "scan" and 1 or 0) end
+			return count
+		end
+		world.units.nameplate1 = { guid = "Player-1-0005", name = "Near", level = 20, auras = {} }
+		assert.are.equal(0, scans(macro))
+		world.units.nameplate1.far = true
+		assert.are.equal(1, scans(macro))
+		world.units.nameplate2 = { guid = "Player-1-0006", name = "Next", level = 20, auras = {}, far = true }
+		-- Nor are they counted for a line not written.
+		local speed, reads = GetUnitSpeed, 0
+		GetUnitSpeed = function(unit) reads = reads + 1 return speed(unit) end
+		assert.are.equal(0, scans(macro))
+		assert.are.equal(0, reads)
+		world.now = world.now + 61
+		assert.are.equal(1, scans(macro))
+		GetUnitSpeed = speed
+		-- A beta's line leaves the speeds out, so it reads none for it.
+		assert.are.equal(0, reads)
+	end)
+
+	-- The error's own words went into the file a player sends, and they can hold a name.
+	it("says the range check stopped without the error's words", function()
+		world.units.nameplate1 = { guid = "Player-1-0005", name = "Near", level = 20, auras = {} }
+		macro()
+		local inRange, said = C_Spell.IsSpellInRange, nil
+		C_Spell.IsSpellInRange = function() error("Kindlyname") end
+		for _, line in ipairs(lines(function() later(1) end)) do
+			if line.event == "range check failed" then said = line.text end
+		end
+		C_Spell.IsSpellInRange = inRange
+		assert.is_truthy(said)
+		assert.is_nil(said:find("Kindlyname", 1, true))
+	end)
+
+	-- The Deck pass could not tell whether a camp benefit reads by spell ID on you or on a stranger; a release never asks.
+	for _, case in ipairs({ { unit = "player", spell = 1230098 }, { unit = "nameplate1", guid = "Player-1-0005", spell = 1230164 } }) do
+		it("says once which camp benefit it read, on " .. case.unit, function()
+			local function camp(run)
+				local said = {}
+				for _, line in ipairs(lines(run)) do
+					if line.event == "camp benefit read" then said[#said + 1] = line.text end
+				end
+				return said
+			end
+			local unit = world.units[case.unit] or { guid = case.guid, name = "Camper", level = 20 }
+			world.units[case.unit] = unit
+			unit.auras = { case.spell }
+			local said = camp(macro)
+			if not working then return assert.are.equal(0, #said) end
+			assert.are.equal(1, #said)
+			assert.is_truthy(said[1]:find("spell=" .. case.spell, 1, true))
+			assert.is_truthy(said[1]:find("unit=" .. case.unit, 1, true))
+			assert.are.equal(0, #camp(macro))
+		end)
+	end
+
+	it("keeps no player's name in its log, and only its casts and kept lines", function()
+		if not working then return assert.is_nil(ns.StartWorkingLog) end
+		ns.account.watch = true
+		ns.StartWorkingLog()
+		world.units.nameplate1 = { guid = "Player-1-0005", name = "Kindlyname", level = 20, auras = {} }
+		macro()
+		local button = _G.BuffulatorBuffNext
+		button.scripts.OnClick(button, "LeftButton", false)
+		later(2)
+		macro()
+		local log = table.concat(ns.account.devLog, "\n")
+		assert.is_truthy(log:find("held back name=peer%-%d"))
+		assert.is_nil(log:find("Kindlyname", 1, true))
+		for _, event in ipairs({ " press ", "next buff", "macro set" }) do
+			assert.is_nil(log:find(event, 1, true), event)
+		end
+	end)
+
+	-- An option whose name is no log key, or a setting left out, would leave a report without what was on.
+	it("says its options and Blizzard's nameplate settings in one state line", function()
+		if not working then return assert.is_nil(ns.StartWorkingLog) end
+		ns.account.watch = true
+		ns.StartWorkingLog()
+		local getCVar = C_CVar.GetCVar
+		C_CVar.GetCVar = function() return "1" end
+		-- What a repair set aside, and the character's number, went into the file a player sends.
+		ns.db.setAside, ns.db.character = "junk", 7
+		client.Fire("PLAYER_ENTERING_WORLD")
+		C_CVar.GetCVar = getCVar
+		local log = table.concat(ns.account.devLog, "\n")
+		for _, part in ipairs({ "state ", "show_need=true", "emote_thank=true", "thank_delay=quick", "nameplateshowall=1" }) do
+			assert.is_truthy(log:find(part, 1, true), part)
+		end
+		assert.is_nil(log:find("set_aside", 1, true))
+		assert.is_nil(log:match("state [^\n]* character="))
+		assert.is_nil(log:find("handler error", 1, true))
+	end)
+
+	-- A watch event with no handler is dropped without a word, and the log would lose that cast's result.
+	-- Another spell's failure within seconds of a press was logged as the press's own (Steam Deck, 2026-12-14, spell 1289723).
+	it("logs each cast result it watches after a press", function()
+		if not working then return assert.is_nil(ns.StartWorkingLog) end
+		ns.account.watch = true
+		ns.StartWorkingLog()
+		world.units.nameplate1 = { guid = "Player-1-0005", name = "Near", level = 38, auras = {} }
+		macro()
+		local button = _G.BuffulatorBuffNext
+		for event in pairs(ns.module.releaseWatch) do
+			button.scripts.OnClick(button, "LeftButton", false)
+			client.Fire(event, "player", "Cast-1", MARK_3)
+			client.Fire(event, "player", "Cast-2", 1289723)
+		end
+		button.scripts.OnClick(button, "LeftButton", false)
+		client.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-3", MARK_3)
+		client.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-4", MARK_3)
+		local log = table.concat(ns.account.devLog, "\n")
+		for _, result in ipairs({ "succeeded", "failed", "failed_quiet" }) do
+			assert.is_truthy(log:find("result=" .. result .. " ", 1, true), result)
+		end
+		-- One for each of the two presses that landed, none for the cast made by hand after.
+		assert.are.equal(2, select(2, log:gsub("result=succeeded ", "")))
+		assert.is_nil(log:find("1289723", 1, true))
+	end)
+
+	-- A release's log keeps only the kit's own lines unless a module lists more; a player's report could not say why a
+	-- press did nothing.
+	it("keeps in a release how a cast ended and who it held back, and no scan", function()
+		if not working then return assert.is_nil(ns.StartWorkingLog) end
+		local beta = C_AddOns.GetAddOnMetadata
+		C_AddOns.GetAddOnMetadata = function(addon, field)
+			if field == "Version" then return "v1.0.0" end
+			return beta(addon, field)
+		end
+		ns.account.watch = true
+		ns.StartWorkingLog()
+		world.units.nameplate1 = { guid = "Player-1-0005", name = "Kindlyname", level = 20, auras = {} }
+		macro()
+		local button = _G.BuffulatorBuffNext
+		button.scripts.OnClick(button, "LeftButton", false)
+		client.Fire("UNIT_SPELLCAST_FAILED", "player", "Cast-1", MARK_3)
+		later(2)
+		-- A scan that finds nobody: a beta writes its line, a release does not.
+		world.units.nameplate1 = nil
+		macro()
+		local log = table.concat(ns.account.devLog, "\n")
+		assert.is_truthy(log:find("result=failed", 1, true))
+		assert.is_truthy(log:find("held back", 1, true))
+		assert.is_nil(log:find(" scan units=", 1, true))
+		assert.is_nil(log:find("Kindlyname", 1, true))
+	end)
+end)
+
+describe("Scan timing", function()
+	before_each(reset)
+
+	-- A crowd's slow frames could not say whether buffs, range or names took the time.
+	it("times each step of the scan for the log's timing lines", function()
+		start()
+		world.units.nameplate1 = { guid = "Player-1-0005", name = "Kindly", level = 40, auras = {} }
+		-- A clock that moves 1 ms each read, so a step that is timed is never 0.
+		local clock, ticks = _G.debugprofilestop, 0
+		_G.debugprofilestop = function() ticks = ticks + 1 return ticks end
+		macro()
+		_G.debugprofilestop = clock
+		-- The lines the log writes at logout (toolkit Work.lua, WriteTimings).
+		local timings = table.concat(ns.toolkit:TimingLines(ns.module), "\n")
+		for _, step in ipairs({ "scan", "scan auras", "scan range", "scan names" }) do
+			local total = timings:match("timing name=\"?" .. step .. "\"? runs=%d+ avg_ms=[%d.]+ max_ms=[%d.]+ total_ms=([%d.]+)")
+			assert.are.equal(working, total ~= nil and tonumber(total) > 0, step)
+		end
+	end)
+end)
+
+-- A player in range went unoffered and the log could not say why: it counted the players passed over without naming them,
+-- and "out of range" also held the game giving no range answer.
+describe("Your target passed over", function()
+	before_each(function()
+		reset()
+		start()
+	end)
+
+	local function said(run)
+		local trace, isLogging, found = ns.toolkit.Trace, core.IsLogging, {}
+		core.IsLogging = function() return true end
+		ns.toolkit.Trace = function(_, _, event, ...)
+			if event == "target passed over" then found[#found + 1] = ns.toolkit.LogLine(event, ...) end
+		end
+		run()
+		ns.toolkit.Trace, core.IsLogging = trace, isLogging
+		return found
+	end
+
+	for _, case in ipairs({ { what = "too far", field = "far", reason = "out_of_range" },
+		{ what = "with no range answer from the game", field = "unchecked", reason = "no_range_answer" },
+		-- Both were said as has_buffs, as though the player wore everything.
+		{ what = "for a level not known yet", field = "level", value = 0, reason = "level_unknown" },
+		{ what = "for Thorns a stranger may not have", field = "auras", value = { MARK_3 }, reason = "not_allowed" } }) do
+		it("says once why, " .. case.what, function()
+			world.units.target = { guid = "Player-1-0003", name = "Rogue", level = 40, auras = {} }
+			world.units.target[case.field] = case.value == nil or case.value
+			local lines = said(macro)
+			assert.are.equal(1, #lines)
+			assert.is_truthy(lines[1]:find("name=Rogue", 1, true))
+			assert.is_truthy(lines[1]:find("reason=" .. case.reason, 1, true))
+			assert.are.equal(0, #said(macro))
+		end)
+	end
+
+	it("says nothing about a target who is offered", function()
+		world.units.target = { guid = "Player-1-0003", name = "Rogue", level = 40, auras = {} }
+		assert.are.equal(0, #said(macro))
+	end)
+end)
+
+-- A stranger who walked into reach was never offered: no event comes for that, so nothing scanned again.
+-- And every scan read every player's buffs, a mob's aura change started one, and the Deck's scans took 4 to 8 ms.
+describe("Scan work", function()
+	before_each(function()
+		reset()
+		start()
+	end)
+
+	-- With no event for it, one who walked off stayed on the line until something else changed.
+	it("drops a stranger who walks out of reach", function()
+		world.units.nameplate1 = { guid = "Player-1-0003", name = "Rogue", level = 40, auras = {} }
+		assert.is_truthy(macro():find("Rogue", 1, true))
+		world.units.nameplate1.far = true
+		later(0.2)
+		assert.is_false(world.lineFrame.shown)
+	end)
+
+	it("offers a stranger who walks into reach", function()
+		world.units.nameplate1 = { guid = "Player-1-0003", name = "Rogue", level = 40, auras = {}, far = true }
+		assert.are.equal("none", macro())
+		world.units.nameplate1.far = nil
+		later(0.2)
+		later(0)
+		assert.are.equal(HEAD .. "/targetexact Rogue\n/cast [help,nodead] Mark of the Wild(Rank 3)\n/cleartarget",
+			_G.BuffulatorBuffNext:GetAttribute("macrotext"))
+	end)
+
+	-- Buffs are read again only after the game says they changed; a stale read would never offer this player.
+	it("offers a player again once their buff is gone", function()
+		world.units.nameplate1 = { guid = "Player-1-0003", name = "Worn", level = 40, auras = { MARK_3 } }
+		assert.are.equal("none", macro())
+		world.units.nameplate1.auras = {}
+		client.Fire("UNIT_AURA", "nameplate1")
+		later(0)
+		assert.are.equal(HEAD .. "/targetexact Worn\n/cast [help,nodead] Mark of the Wild(Rank 3)\n/cleartarget",
+			_G.BuffulatorBuffNext:GetAttribute("macrotext"))
+	end)
 end)
 
 -- After one buff the line never switched: a press that cast nothing left the same
@@ -429,13 +1154,134 @@ describe("A press that does not cast", function()
 		end)
 	end
 
-	-- The hold ended with nothing asking the line to look again, so it stayed on the next player.
-	it("offers the held player again after 15 seconds on its own", function()
+	-- Your empty mana sent each player you pressed for to the back.
+	it("keeps the player on the line when you have no mana", function()
+		world.noMana = true
+		press()
+		later(2)
+		assert.are.equal(FIRST, macro())
+	end)
+
+	-- A failed player left alone was held 15 s with an empty line; now they are tried again after a wait that
+	-- doubles with each failure in a row, and the line looks again by itself when it ends.
+	it("tries a lone failed player again after 5, then 10 seconds", function()
+		world.units.nameplate2 = nil
+		press()
+		cast("UNIT_SPELLCAST_FAILED")
+		later(0)
+		assert.are.equal("none", line())
+		later(4)
+		assert.are.equal("none", line())
+		later(2)
+		assert.are.equal(FIRST, line())
+		press()
+		cast("UNIT_SPELLCAST_FAILED")
+		later(6)
+		assert.are.equal("none", line())
+		later(5)
+		assert.are.equal(FIRST, line())
+	end)
+
+	it("tries a lone failed player at most 60 seconds later, and from 5 again once 2 minutes pass", function()
+		world.units.nameplate2 = nil
+		for _, wait in ipairs({ 5, 10, 20, 40, 60, 60 }) do
+			press()
+			cast("UNIT_SPELLCAST_FAILED")
+			later(wait - 1)
+			assert.are.equal("none", line())
+			later(2)
+			assert.are.equal(FIRST, line())
+		end
+		later(130)
+		macro()
+		press()
+		cast("UNIT_SPELLCAST_FAILED")
+		later(6)
+		later(0)
+		assert.are.equal(FIRST, line())
+	end)
+
+	-- A player whose cast failed took the line back once forgotten, as the one longest in reach.
+	it("puts a held back player behind who came into reach before their turn came", function()
+		assert.are.equal(FIRST, macro())
 		press()
 		cast("UNIT_SPELLCAST_FAILED")
 		assert.are.equal(SECOND, macro())
+		later(10)
+		world.units.nameplate3 = { guid = "Player-1-0005", name = "Third", level = 40, auras = {} }
+		assert.are.equal(SECOND, macro())
+		later(120)
+		assert.are.equal(SECOND, macro())
 		world.units.nameplate2 = nil
-		later(16)
+		assert.is_truthy(macro():find("/targetexact Third", 1, true))
+	end)
+
+	-- Nothing watched their range, so the line kept them after they walked off.
+	it("drops a player held back before who walks out of reach", function()
+		world.units.nameplate2 = nil
+		macro()
+		press()
+		cast("UNIT_SPELLCAST_FAILED")
+		later(6)
+		later(0)
+		assert.are.equal(FIRST, line())
+		world.units.nameplate1.far = true
+		later(0.2)
+		later(0)
+		assert.are.equal("none", line())
+		world.units.nameplate1.far = nil
+		later(0.2)
+		later(0)
+		assert.are.equal(FIRST, line())
+	end)
+
+	it("tries the player who failed longest ago first", function()
+		assert.are.equal(FIRST, macro())
+		press()
+		cast("UNIT_SPELLCAST_FAILED")
+		later(2)
+		assert.are.equal(SECOND, macro())
+		press()
+		cast("UNIT_SPELLCAST_FAILED")
+		world.units.nameplate1, world.units.nameplate2 = world.units.nameplate2, world.units.nameplate1
+		later(20)
+		assert.are.equal(FIRST, macro())
+	end)
+
+	-- One burst of presses counted as a failure each, so seven quick presses put a player on the 60 second wait.
+	it("counts a burst of failed presses as one failure", function()
+		world.units.nameplate2 = nil
+		for _ = 1, 7 do
+			press()
+		end
+		later(2)
+		assert.are.equal("none", line())
+		later(6)
+		assert.are.equal(FIRST, line())
+	end)
+
+	-- A party member who failed stayed first, ahead of a stranger who could take the buff.
+	it("puts a failed party member behind a stranger who can take the buff", function()
+		world.units.nameplate1 = nil
+		world.units.party1 = { guid = "Player-1-0003", name = "First", level = 40, party = true, auras = {} }
+		assert.are.equal(HEAD .. "/cast [@party1] Mark of the Wild(Rank 3)", macro())
+		press()
+		cast("UNIT_SPELLCAST_FAILED", "First")
+		assert.are.equal(SECOND, macro())
+	end)
+
+	-- A player buffed at last started their next failure at the long wait their old failures had built.
+	it("starts a player's wait over once a cast on them lands", function()
+		world.units.nameplate2 = nil
+		press()
+		cast("UNIT_SPELLCAST_FAILED")
+		later(6)
+		press()
+		cast("UNIT_SPELLCAST_SUCCEEDED")
+		world.units.nameplate1.auras = {}
+		press()
+		cast("UNIT_SPELLCAST_FAILED")
+		later(6)
 		assert.are.equal(FIRST, line())
 	end)
 
@@ -454,6 +1300,39 @@ describe("A press that does not cast", function()
 		press()
 		later(2)
 		assert.are.equal(FIRST, line())
+	end)
+
+	-- A press made too early took the next press's cast, and that next press held the player for casting nothing.
+	it("holds no one back when a cast lands after an earlier press that could not cast", function()
+		world.gcdUntil = world.now + 0.75
+		press()
+		later(0.8)
+		press()
+		cast("UNIT_SPELLCAST_SUCCEEDED")
+		later(2)
+		assert.are.equal(FIRST, line())
+	end)
+
+	-- A press as a fight began cast nothing, and the player was held back when the fight ended.
+	it("holds no one back for a press as a fight begins", function()
+		world.combat = true
+		press()
+		world.combat = false
+		later(2)
+		assert.are.equal(FIRST, macro())
+	end)
+
+	-- The arrow went missing once their turn came again.
+	it("keeps the arrow of a player who buffed you when their turn comes again", function()
+		world.units.nameplate2 = nil
+		aura(1, 1243, "Player-1-0003")
+		macro()
+		press()
+		cast("UNIT_SPELLCAST_FAILED")
+		later(6)
+		later(0)
+		assert.are.equal(FIRST, line())
+		assert.is_true(world.lineFrame.back.shown)
 	end)
 
 	-- A slow cast reported nothing within the wait and was held while still casting.
@@ -488,8 +1367,381 @@ describe("A press that does not cast", function()
 	end)
 end)
 
+-- Arcane Intellect went to a warrior who came first on the list while a mage beside them went without.
+describe("Casters first", function()
+	local AI = 1459
+	local function who(...)
+		world.units.player.auras = { MARK_3, 1075, AI }
+		for index, unit in ipairs({ ... }) do
+			local token, class = unit[1], unit[2]
+			world.units[token] = { guid = "Player-1-01" .. index, name = unit[3] or class, level = 40, class = class,
+				party = token:find("^party") and true or nil, auras = { MARK_3, 1075 } }
+		end
+		return (macro():match("/targetexact (%w+)") or macro():match("@(%w+)") or "none")
+	end
+	before_each(function()
+		reset()
+		start()
+		KNOWN[AI], LEARNED[AI], SUBTEXT[AI], NAMES[AI] = true, 1, "Rank 1", "Arcane Intellect"
+		client.Fire("SPELLS_CHANGED")
+	end)
+	for _, logging in ipairs({ false, true }) do
+		local with = logging and " while logging" or ""
+		for _, case in ipairs({
+			{ what = "a stranger mage before a warrior seen first", units = { { "nameplate1", "WARRIOR" }, { "nameplate2", "MAGE" } }, who = "MAGE" },
+			{ what = "a warrior when nobody else needs it", units = { { "nameplate1", "ROGUE" } }, who = "ROGUE" },
+			{ what = "a group warrior when nobody else needs it", units = { { "party1", "WARRIOR" } }, who = "party1" },
+			{ what = "a group mage before a group warrior", units = { { "party1", "WARRIOR" }, { "party2", "MAGE" } }, who = "party2" },
+			{ what = "a group warrior before a stranger mage", units = { { "party1", "WARRIOR" }, { "nameplate1", "MAGE" } }, who = "party1" },
+			{ what = "a group warrior before a stranger rogue", units = { { "party1", "WARRIOR" }, { "nameplate1", "ROGUE" } }, who = "party1" },
+			{ what = "a group warrior before your mage target", units = { { "party1", "WARRIOR" }, { "target", "MAGE" } }, who = "party1" },
+			{ what = "your warrior target before a stranger mage", units = { { "target", "WARRIOR" }, { "nameplate1", "MAGE" } }, who = "target" },
+		}) do
+			it("buffs " .. case.what .. with, function()
+				local isLogging = core.IsLogging
+				core.IsLogging = function() return logging end
+				local got = who(unpack(case.units))
+				core.IsLogging = isLogging
+				assert.are.equal(case.who, got)
+			end)
+		end
+	end
+
+	it("skips warriors and rogues with Intellect for Warriors and Rogues off, even your target", function()
+		ns.db.buffNoMana = false
+		assert.are.equal("none", who({ "party1", "WARRIOR" }, { "target", "ROGUE" }, { "nameplate1", "WARRIOR" }))
+	end)
+
+	it("still buffs a mage with Intellect for Warriors and Rogues off", function()
+		ns.db.buffNoMana = false
+		assert.are.equal("MAGE", who({ "party1", "WARRIOR" }, { "nameplate1", "MAGE" }))
+	end)
+
+	it("still gives a warrior Mark of the Wild with Intellect for Warriors and Rogues off", function()
+		ns.db.buffNoMana = false
+		world.units.player.auras = { MARK_3, 1075, AI }
+		world.units.nameplate1 = { guid = "Player-1-0201", name = "Fighter", level = 40, class = "WARRIOR", auras = {} }
+		assert.is_truthy(macro():find("Mark of the Wild", 1, true))
+	end)
+
+	it("puts the row under Arcane Intellect for a mage", function()
+		world.units.player.class = "MAGE"
+		ns.InitSettings()
+		assert.is_truthy(ns.settings.buffNoMana)
+		assert.are.equal("Intellect for Warriors and Rogues", ns.settings.buffNoMana.label)
+	end)
+
+	-- A wrong string number left an emote's row with no label and passed every check.
+	it("labels each emote's row with its slash command", function()
+		for _, emote in ipairs(ns.EMOTES) do
+			assert.are.equal("/" .. emote.token:lower(), client.GlobalStrings()["EMOTE" .. emote.number .. "_CMD1"])
+			assert.are.equal(_G["EMOTE" .. emote.number .. "_CMD1"], ns.settings["emote" .. emote.token].label)
+		end
+	end)
+
+	it("shows no such row to a druid", function()
+		assert.is_nil(ns.settings.buffNoMana)
+	end)
+
+	-- Only the caster buffs wait; everyone wants Mark of the Wild.
+	it("does not make a warrior wait for Mark of the Wild", function()
+		world.units.player.auras = { MARK_3, 1075, AI }
+		world.units.nameplate1 = { guid = "Player-1-0201", name = "Fighter", level = 40, class = "WARRIOR", auras = { AI } }
+		world.units.nameplate2 = { guid = "Player-1-0202", name = "Mage", level = 40, class = "MAGE", auras = { AI } }
+		assert.is_truthy(macro():find("/targetexact Fighter", 1, true))
+	end)
+end)
+
+-- A paladin's three blessings were counted as three buffs, each cast wiping the last.
+describe("Paladin blessings", function()
+	local KINGS, MIGHT, MIGHT_2, WISDOM, GREATER_KINGS = 20217, 19740, 19834, 19742, 25898
+	local ME, OTHER, SECRET = "Player-1-0001", "Player-1-0077", {}
+	local spells = {
+		[KINGS] = { 20, "", "Blessing of Kings" }, [MIGHT] = { 4, "Rank 1", "Blessing of Might" },
+		[MIGHT_2] = { 12, "Rank 2", "Blessing of Might" }, [WISDOM] = { 14, "Rank 1", "Blessing of Wisdom" },
+	}
+	local function know(...)
+		for id in pairs(KNOWN) do KNOWN[id] = nil end
+		for _, id in ipairs({ ... }) do KNOWN[id] = true end
+		client.Fire("SPELLS_CHANGED")
+	end
+	before_each(function()
+		reset()
+		for id, spell in pairs(spells) do LEARNED[id], SUBTEXT[id], NAMES[id] = spell[1], spell[2], spell[3] end
+		world.units.player = { guid = ME, name = "Me", level = 30, class = "PALADIN",
+			auras = { { KINGS, caster = ME, duration = 0 } } }
+		start()
+		know(KINGS, MIGHT, MIGHT_2, WISDOM)
+	end)
+	-- What a press casts on a player of this class wearing these buffs: the spell as the macro names it.
+	local function cast(class, ...)
+		world.units.nameplate1 = { guid = "Player-1-0005", name = "Near", level = 30, class = class, auras = { ... } }
+		client.Fire("UNIT_AURA", "nameplate1")
+		return macro():match("%] (Blessing[^\n]+)") or "none"
+	end
+
+	for class, picks in pairs({
+		WARRIOR = { "Kings", "Might", "none" }, ROGUE = { "Kings", "Might", "none" },
+		MAGE = { "Wisdom", "Kings", "none" }, PRIEST = { "Wisdom", "Kings", "none" }, WARLOCK = { "Wisdom", "Kings", "none" },
+		HUNTER = { "Kings", "Wisdom", "none" }, DRUID = { "Kings", "Wisdom", "Might" },
+		PALADIN = { "Kings", "Might", "Wisdom" }, SHAMAN = { "Kings", "Wisdom", "Might" },
+	}) do
+		it("gives a " .. class:lower() .. " " .. table.concat(picks, ", then "), function()
+			local ids = { Might = MIGHT_2, Kings = KINGS, Wisdom = WISDOM }
+			local names = { Might = "Blessing of Might(Rank 2)", Kings = "Blessing of Kings",
+				Wisdom = "Blessing of Wisdom(Rank 1)", none = "none" }
+			local worn = {}
+			for _, pick in ipairs(picks) do
+				assert.are.equal(names[pick], cast(class, unpack(worn)))
+				worn[#worn + 1] = { ids[pick], caster = OTHER }
+			end
+		end)
+	end
+
+	for _, case in ipairs({
+		{ what = "leaves a blessing of yours of another kind alone", class = "WARRIOR", worn = { WISDOM, caster = ME }, cast = "none" },
+		{ what = "raises the rank of yours", class = "MAGE", worn = { MIGHT, caster = ME }, cast = "Blessing of Might(Rank 2)" },
+		{ what = "counts a Greater Blessing as that blessing", class = "WARRIOR", worn = { GREATER_KINGS, caster = OTHER }, cast = "Blessing of Might(Rank 2)" },
+		{ what = "passes over a blessing whose caster is hidden", class = "WARRIOR", worn = { KINGS, caster = SECRET }, cast = "none" },
+	}) do
+		it(case.what, function()
+			local baseSecret = issecretvalue
+			issecretvalue = function(value) return value == SECRET end
+			local text = cast(case.class, case.worn)
+			issecretvalue = baseSecret
+			assert.are.equal(case.cast, text)
+		end)
+	end
+
+	for _, case in ipairs({
+		{ primary = "BLESSING_OF_MIGHT", class = "WARRIOR", cast = "Blessing of Might(Rank 2)" },
+		{ primary = "BLESSING_OF_WISDOM", class = "DRUID", cast = "Blessing of Wisdom(Rank 1)" },
+		{ primary = "BLESSING_OF_WISDOM", class = "WARRIOR", cast = "Blessing of Kings" },
+		{ primary = "BLESSING_OF_MIGHT", class = "MAGE", cast = "Blessing of Wisdom(Rank 1)" },
+		{ primary = "BLESSING_OF_WISDOM", class = "DRUID", worn = { WISDOM, caster = OTHER }, cast = "Blessing of Kings" },
+	}) do
+		it("gives a " .. case.class:lower() .. (case.worn and " wearing it" or "") .. " " .. case.cast .. " with "
+			.. case.primary .. " as primary", function()
+			ns.db.primaryBlessing = case.primary
+			assert.are.equal(case.cast, cast(case.class, case.worn))
+		end)
+	end
+
+	-- Regression: a group's healer got their class's first blessing, though the game says they heal.
+	for _, case in ipairs({
+		{ what = "gives a healer in your group Wisdom", unit = "party1", role = "HEALER", cast = "Blessing of Wisdom(Rank 1)" },
+		{ what = "gives a damage dealer in your group their class's first", unit = "party1", role = "DAMAGER", cast = "Blessing of Kings" },
+		{ what = "goes by class for a player outside your group", unit = "nameplate1", role = "HEALER", cast = "Blessing of Kings" },
+	}) do
+		it(case.what, function()
+			world.units[case.unit] = { guid = "Player-1-0005", name = "Near", level = 30, class = "DRUID", role = case.role,
+				party = case.unit == "party1", auras = {} }
+			assert.is_truthy(macro():find(case.cast, 1, true))
+		end)
+	end
+
+	-- A player wearing a blessing who buffed you and left view stopped the scan with an error.
+	it("gives a player who buffed you and left view the blessing they lack", function()
+		cast("WARRIOR", { KINGS, caster = OTHER })
+		aura(1, 1243, "Player-1-0005")
+		macro()
+		world.offscreen = { ["Player-1-0005"] = { class = "WARRIOR", name = "Near", level = 30 } }
+		world.units.nameplate1 = nil
+		assert.is_truthy(macro():find("Blessing of Might(Rank 2)", 1, true))
+	end)
+
+	-- Kings was picked for a player too low for any rank of it, and they got nothing.
+	it("gives a low level hunter the blessing that lands", function()
+		world.units.nameplate1 = { guid = "Player-1-0005", name = "Near", level = 5, class = "HUNTER", auras = {} }
+		assert.is_truthy(macro():find("Blessing of Wisdom(Rank 1)", 1, true))
+	end)
+
+	it("gives Kings to a player whose class is hidden", function()
+		local baseSecret = issecretvalue
+		issecretvalue = function(value) return value == SECRET end
+		local text = cast(SECRET)
+		issecretvalue = baseSecret
+		assert.are.equal("Blessing of Kings", text)
+	end)
+
+	it("offers no blessing with Blessings off", function()
+		ns.db.buffBLESSINGS = false
+		assert.are.equal("none", cast("WARRIOR"))
+	end)
+
+	it("shows a paladin one switch and one choice", function()
+		world.units.player.class = "PALADIN"
+		ns.InitSettings()
+		assert.is_truthy(ns.settings.buffBLESSINGS)
+		assert.is_truthy(ns.settings.primaryBlessing)
+		assert.is_nil(ns.settings.buffBLESSING_OF_KINGS)
+	end)
+
+	-- A level 6 paladin knows Might alone, which does nothing for a caster.
+	it("gives Might alone only to those it suits", function()
+		know(MIGHT)
+		world.units.player.auras = { { MIGHT, caster = ME } }
+		for class, spell in pairs({ WARRIOR = "Blessing of Might(Rank 1)", SHAMAN = "Blessing of Might(Rank 1)",
+			MAGE = "none", HUNTER = "none" }) do
+			assert.are.equal(spell, cast(class))
+		end
+	end)
+end)
+
 -- A buff running out is offered to you and your group in its last
 -- 2 minutes, 5 while you are already buffing; strangers only once it is gone; a weaker rank is upgraded.
+-- In a crowd the line moved to another player at each press with no cast landing: the order tokens are read in
+-- changes at each refresh (docs/design.md, "Who needs a buff").
+describe("The player on the line", function()
+	local ONE = HEAD .. "/targetexact One\n/cast [help,nodead] Mark of the Wild(Rank 3)\n/cleartarget"
+	local TWO = HEAD .. "/targetexact Two\n/cast [help,nodead] Mark of the Wild(Rank 3)\n/cleartarget"
+	before_each(function()
+		reset()
+		world.units.player = { guid = "Player-1-0001", name = "Me", level = 40, auras = { MARK_3, 1075 } }
+		world.units.nameplate1 = { guid = "Player-1-0011", name = "One", level = 40, auras = {} }
+		world.units.nameplate2 = { guid = "Player-1-0012", name = "Two", level = 40, auras = {} }
+		start()
+	end)
+
+	it("stays while the plates are read in another order", function()
+		assert.are.equal(ONE, macro())
+		world.units.nameplate1, world.units.nameplate2 = world.units.nameplate2, world.units.nameplate1
+		assert.are.equal(ONE, macro())
+	end)
+
+	it("gives way to your own missing buff", function()
+		assert.are.equal(ONE, macro())
+		world.units.player.auras = { 1075 }
+		client.Fire("UNIT_AURA", "player")
+		assert.are.equal(HEAD .. "/cast [@player] Mark of the Wild(Rank 3)", macro())
+	end)
+
+	-- Once on the line, your own top-up stayed ahead of a player who had no buff.
+	it("leaves your own buff about to run out for a player with none who walks up", function()
+		local one = world.units.nameplate1
+		world.units.nameplate1, world.units.nameplate2 = nil, nil
+		world.units.player.auras = { 1075, { MARK_3, expires = world.now + 60, duration = 1800 } }
+		client.Fire("UNIT_AURA", "player")
+		assert.are.equal(HEAD .. "/cast [@player] Mark of the Wild(Rank 3)", macro())
+		world.units.nameplate1 = one
+		assert.are.equal(ONE, macro())
+	end)
+
+	-- A passer-by with a weaker rank held the line for seconds while one with no buff ran past.
+	it("leaves a player with a weaker rank for one with no buff, and stays on them among weaker ranks", function()
+		local one, two = world.units.nameplate1, world.units.nameplate2
+		one.auras, world.units.nameplate2 = { MARK }, nil
+		client.Fire("UNIT_AURA", "nameplate1")
+		assert.are.equal(ONE, macro())
+		two.auras = { MARK }
+		world.units.nameplate1, world.units.nameplate2 = two, one
+		assert.are.equal(ONE, macro())
+		two.auras = {}
+		client.Fire("UNIT_AURA", "nameplate1")
+		assert.are.equal(TWO, macro())
+	end)
+
+	-- The order the plates are read in changes; whoever stays could be passed over for good.
+	it("goes, once free, to whoever has been in reach longest", function()
+		macro()
+		world.now = world.now + 1
+		world.units.nameplate3 = world.units.nameplate2
+		world.units.nameplate2 = { guid = "Player-1-0013", name = "Three", level = 40, auras = {} }
+		assert.are.equal(ONE, macro())
+		world.units.nameplate1 = nil
+		assert.are.equal(TWO, macro())
+	end)
+
+	it("starts a player over who leaves reach and comes back", function()
+		world.units.nameplate1 = nil
+		macro()
+		world.now = world.now + 1
+		world.units.nameplate1 = { guid = "Player-1-0011", name = "One", level = 40, auras = {} }
+		assert.are.equal(TWO, macro())
+		world.units.nameplate2.far = true
+		world.units.nameplate3 = { guid = "Player-1-0013", name = "Three", level = 40, auras = {} }
+		assert.are.equal(ONE, macro())
+		world.now = world.now + 1
+		world.units.nameplate2.far = nil
+		assert.are.equal(ONE, macro())
+		world.units.nameplate1 = nil
+		assert.is_truthy(macro():find("/targetexact Three", 1, true))
+	end)
+
+	it("goes, once free, to a stranger on the move before one standing still", function()
+		macro()
+		world.now = world.now + 1
+		world.units.nameplate3 = { guid = "Player-1-0013", name = "Three", level = 40, auras = {}, speed = 7 }
+		assert.are.equal(ONE, macro())
+		world.units.nameplate1 = nil
+		assert.is_truthy(macro():find("/targetexact Three", 1, true))
+		-- They stop and another sets off: the name stays.
+		world.units.nameplate3.speed, world.units.nameplate2.speed = 0, 7
+		assert.is_truthy(macro():find("/targetexact Three", 1, true))
+	end)
+
+	-- A fight or a dungeon can hide both; comparing a hidden value is an error in the game.
+	it("counts a stranger whose speed and away flag are hidden as standing and here", function()
+		local SECRET = {}
+		local baseSecret = issecretvalue
+		issecretvalue = function(value) return value == SECRET end
+		world.units.nameplate1.speed, world.units.nameplate1.away = SECRET, SECRET
+		local baseAway = UnitIsAFK
+		UnitIsAFK = function(unit) return U(unit) and U(unit).away or false end
+		local first = macro()
+		world.units.nameplate2.speed = 7
+		world.units.nameplate1.far = true
+		macro()
+		world.units.nameplate1.far = nil
+		local second = macro()
+		issecretvalue, UnitIsAFK = baseSecret, baseAway
+		assert.are.equal(ONE, first)
+		assert.are.equal(TWO, second)
+	end)
+
+	it("offers a stranger who is away after the others", function()
+		world.units.nameplate1.away = true
+		assert.are.equal(TWO, macro())
+		world.units.nameplate2 = nil
+		assert.are.equal(ONE, macro())
+	end)
+
+	-- Nothing scanned when they went away, so the line kept them.
+	it("leaves a player who goes away while on it", function()
+		assert.are.equal(ONE, macro())
+		world.units.nameplate1.away = true
+		client.Fire("PLAYER_FLAGS_CHANGED", "nameplate1")
+		later(0)
+		assert.are.equal(TWO, _G.BuffulatorBuffNext:GetAttribute("macrotext"))
+	end)
+
+	it("moves on once they are gone", function()
+		assert.are.equal(ONE, macro())
+		world.units.nameplate1, world.units.nameplate2 = world.units.nameplate2, nil
+		assert.are.equal(TWO, macro())
+	end)
+
+	-- Their plate's token, now someone else's, is read in its place in the order, not first.
+	it("moves on to your group once they are gone, ahead of whoever took their plate", function()
+		assert.are.equal(ONE, macro())
+		world.units.nameplate1, world.units.nameplate2 = world.units.nameplate2, nil
+		world.units.party1 = { guid = "Player-1-0002", name = "Pal", level = 40, party = true, auras = {} }
+		assert.are.equal(HEAD .. "/cast [@party1] Mark of the Wild(Rank 3)", macro())
+	end)
+
+	it("counts on the working log's scan line the strangers whose speed the game tells", function()
+		world.units.nameplate1.speed = 7
+		local trace, isLogging, line = ns.toolkit.Trace, core.IsLogging, nil
+		core.IsLogging = function() return true end
+		ns.toolkit.Trace = function(_, _, event, ...)
+			if event == "scan" then line = ns.toolkit.LogLine(event, ...) end
+		end
+		macro()
+		ns.toolkit.Trace, core.IsLogging = trace, isLogging
+		assert.are.equal(working, line:find("speeds_read=2 strangers_moving=1", 1, true) ~= nil)
+	end)
+end)
+
 describe("Rebuff", function()
 	local HOUR = 3600
 	local function wearing(left, spell, duration)
@@ -526,6 +1778,249 @@ describe("Rebuff", function()
 		end)
 	end
 
+	-- A stranger who buffed you came before you and your group, and one on the line stayed ahead of your group.
+	it("offers you first, then your group, a stranger who buffed you, your target, then other strangers", function()
+		local function bare(guid, name, group)
+			return { guid = guid, name = name, level = 40, party = group, auras = {} }
+		end
+		local function named(name)
+			return HEAD .. "/targetexact " .. name .. "\n/cast [help,nodead] Mark of the Wild(Rank 3)\n"
+		end
+		world.units.nameplate1 = bare("Player-1-0003", "Passer")
+		assert.are.equal(PASSER, macro())
+		world.units.target = bare("Player-1-0004", "Picked")
+		assert.are.equal(HEAD .. "/cast [@target] Mark of the Wild(Rank 3)", macro())
+		world.units.nameplate2 = bare("Player-1-0005", "Kindly")
+		ns.buffedBy["Player-1-0005"] = { name = "Kindly", at = world.now, spellID = 1243 }
+		assert.are.equal(named("Kindly") .. "/targetlasttarget", macro())
+		world.units.party1 = bare("Player-1-0002", "Pal", true)
+		assert.are.equal(PAL, macro())
+		world.units.player.auras = { 1075 }
+		client.Fire("UNIT_AURA", "player")
+		assert.are.equal(HEAD .. "/cast [@player] Mark of the Wild(Rank 3)", macro())
+	end)
+
+	it("offers the group member who buffed you before the others", function()
+		world.units.party1 = { guid = "Player-1-0002", name = "Pal", level = 40, party = true, auras = {} }
+		world.units.party2 = { guid = "Player-1-0006", name = "Friend", level = 40, party = true, auras = {} }
+		ns.buffedBy["Player-1-0006"] = { name = "Friend", at = world.now, spellID = 1243 }
+		assert.are.equal(HEAD .. "/cast [@party2] Mark of the Wild(Rank 3)", macro())
+	end)
+
+	-- A group member's top-up came before a stranger who had nothing, because they had buffed you.
+	it("offers a stranger with no buff before the top-up of a member who buffed you", function()
+		party(wearing(60))
+		ns.buffedBy[world.units.party1.guid] = { name = "Pal", at = world.now, spellID = 1243 }
+		stranger(nil)
+		assert.are.equal(PASSER, macro())
+	end)
+
+	-- A weaker rank, yours or a group member's, came before a stranger who had nothing.
+	it("offers a stranger with no buff before your own or a member's weaker rank", function()
+		world.units.player.auras = { wearing(HOUR, MARK), 1075 }
+		party(wearing(HOUR, MARK))
+		stranger(nil)
+		assert.are.equal(PASSER, macro())
+	end)
+
+	-- A mage who buffed you from behind was never offered: no nameplate, so no unit to read (Steam Deck, 0d47a9a).
+	describe("someone who buffed you from off screen", function()
+		local AGON = HEAD .. "/targetexact Agon Eilli\n/cast [help,nodead] Mark of the Wild(Rank 3)\n/cleartarget"
+		before_each(function()
+			world.offscreen = { ["Player-1-0007"] = { class = "MAGE", name = "Agon", surname = "Eilli", level = 38 } }
+			aura(1, 1461, "Player-1-0007")
+		end)
+
+		-- They rank with a player who buffed you in view: after your group, before other strangers.
+		it("comes after your group and before a stranger in view", function()
+			world.units.nameplate1 = { guid = "Player-1-0003", name = "Passer", level = 40, auras = {} }
+			assert.is_truthy(macro():find("/targetexact Agon Eilli", 1, true))
+			world.units.party1 = { guid = "Player-1-0002", name = "Pal", level = 40, party = true, auras = {} }
+			assert.are.equal(PAL, macro())
+		end)
+
+		it("is offered by name", function()
+			assert.are.equal(AGON, macro())
+		end)
+
+		it("is not offered the same buff again once it landed", function()
+			macro()
+			local button = _G.BuffulatorBuffNext
+			button.scripts.OnClick(button, "LeftButton", false)
+			client.Fire("UNIT_SPELLCAST_SENT", "player", "Agon Eilli", "Cast-1", MARK_3)
+			client.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-1", MARK_3)
+			assert.are.equal("none", macro())
+		end)
+
+		-- Only the latest was looked at: a second one took the line, and the first was lost once the second had their buff.
+		it("holds the line when a second one buffs you, who comes next", function()
+			assert.are.equal(AGON, macro())
+			world.offscreen["Player-1-0008"] = { class = "MAGE", name = "Bryn", level = 38 }
+			later(1)
+			aura(2, 1461, "Player-1-0008")
+			assert.are.equal(AGON, macro())
+			world.offscreen["Player-1-0007"] = nil
+			assert.is_truthy(macro():find("/targetexact Bryn", 1, true))
+		end)
+
+		-- They came back ahead of a player who could take the buff.
+		it("stays behind a stranger in view once a cast on them failed", function()
+			world.units.nameplate1 = { guid = "Player-1-0003", name = "Passer", level = 40, auras = {} }
+			assert.are.equal(AGON, macro())
+			local button = _G.BuffulatorBuffNext
+			button.scripts.OnClick(button, "LeftButton", false)
+			client.Fire("UNIT_SPELLCAST_SENT", "player", "Agon Eilli", "Cast-1", MARK_3)
+			client.Fire("UNIT_SPELLCAST_FAILED", "player", "Cast-1", MARK_3)
+			later(6)
+			assert.are.equal(PASSER, macro())
+			world.units.nameplate1 = nil
+			assert.are.equal(AGON, macro())
+		end)
+
+		it("is offered for 30 seconds only", function()
+			later(30)
+			assert.are.equal("none", macro())
+		end)
+
+		-- You buffed a passer, they buffed you back and stepped behind you: offered the buff they already had.
+		it("is not offered a buff you gave them before they buffed you", function()
+			world.offscreen["Player-1-0007"] = nil
+			world.units.nameplate1 = { guid = "Player-1-0007", name = "Agon Eilli", level = 38, auras = {} }
+			assert.are.equal(AGON, macro())
+			local button = _G.BuffulatorBuffNext
+			button.scripts.OnClick(button, "LeftButton", false)
+			client.Fire("UNIT_SPELLCAST_SENT", "player", "Agon Eilli", "Cast-1", MARK_3)
+			client.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-1", MARK_3)
+			world.units.nameplate1 = nil
+			world.offscreen["Player-1-0007"] = { class = "MAGE", name = "Agon", surname = "Eilli", level = 38 }
+			aura(2, 1461, "Player-1-0007")
+			assert.are.equal("none", macro())
+		end)
+
+		-- A buff you gave them counted as worn until a reload, so it was never offered again from off screen.
+		describe("after you buffed them", function()
+			local function gave()
+				world.units.nameplate1 = { guid = "Player-1-0007", name = "Agon Eilli", level = 38, auras = {} }
+				assert.are.equal(AGON, macro())
+				local button = _G.BuffulatorBuffNext
+				button.scripts.OnClick(button, "LeftButton", false)
+				client.Fire("UNIT_SPELLCAST_SENT", "player", "Agon Eilli", "Cast-1", MARK_3)
+				client.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-1", MARK_3)
+			end
+			local function wears(...)
+				world.units.nameplate1.auras = { ... }
+				client.Fire("UNIT_AURA", "nameplate1", {})
+				macro()
+			end
+			local function offered()
+				return _G.BuffulatorBuffNext:GetAttribute("macrotext") == AGON
+			end
+
+			-- Nothing else changes as it runs out, so the line must look again by itself.
+			for _, case in ipairs({ { what = "the end read on them", lasts = 1800, read = true }, { what = "an hour when never read", lasts = 3600 },
+				{ what = "an hour when read with its end hidden", lasts = 3600, noEnd = true } }) do
+				it("is offered it again after " .. case.what, function()
+					gave()
+					if case.read then wears({ MARK_3, expires = world.now + case.lasts, duration = case.lasts }) end
+					if case.noEnd then wears(MARK_3) end
+					world.units.nameplate1 = nil
+					later(case.lasts - 1)
+					aura(2, 1461, "Player-1-0007")
+					assert.are.equal("none", macro())
+					later(1)
+					later(0)
+					assert.is_true(offered())
+				end)
+			end
+
+			-- They buffed you while still in view, so the copy the scan kept of their buffs had no end either.
+			it("is offered it again after an hour when its end was hidden as they buffed you", function()
+				gave()
+				wears(MARK_3)
+				later(3590)
+				aura(2, 1461, "Player-1-0007")
+				macro()
+				world.units.nameplate1 = nil
+				assert.are.equal("none", macro())
+				later(10)
+				later(0)
+				assert.is_true(offered())
+			end)
+
+			-- The scan after the cast can still read the weaker rank it replaced, and took its last minute for the new one's.
+			it("is not offered it again as the weaker rank it replaced would have run out", function()
+				world.units.nameplate1 = { guid = "Player-1-0007", name = "Agon Eilli", level = 38,
+					auras = { { MARK_2, expires = world.now + 60, duration = 1800 } } }
+				assert.are.equal(AGON, macro())
+				local button = _G.BuffulatorBuffNext
+				button.scripts.OnClick(button, "LeftButton", false)
+				client.Fire("UNIT_SPELLCAST_SENT", "player", "Agon Eilli", "Cast-1", MARK_3)
+				client.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-1", MARK_3)
+				macro()
+				wears(MARK_3)
+				world.units.nameplate1 = nil
+				later(61)
+				aura(2, 1461, "Player-1-0007")
+				assert.are.equal("none", macro())
+			end)
+
+			it("is offered it again once it was read gone", function()
+				gave()
+				wears({ MARK_3, expires = world.now + 1800, duration = 1800 })
+				wears()
+				world.units.nameplate1 = nil
+				aura(2, 1461, "Player-1-0007")
+				assert.are.equal(AGON, macro())
+			end)
+		end)
+
+		-- A buff seen on them in its last seconds kept them off the line for good once their plate was gone.
+		it("is offered a buff once the one last seen on them runs out", function()
+			world.units.nameplate1 = { guid = "Player-1-0007", name = "Agon Eilli", level = 38,
+				auras = { { MARK_3, expires = world.now + 3, duration = 1800 } } }
+			assert.are.equal("none", macro())
+			world.units.nameplate1 = nil
+			assert.are.equal("none", macro())
+			later(3)
+			assert.are.equal(AGON, macro())
+		end)
+
+		-- A dead player's token still held the last target's buffs, which were kept as theirs.
+		it("is offered a buff only the player targeted before them wore", function()
+			world.units.target = { guid = "Player-1-0009", name = "Other", level = 38, auras = { MARK_3 } }
+			macro()
+			world.units.target = { guid = "Player-1-0007", name = "Agon Eilli", level = 38, auras = {}, dead = true }
+			client.Fire("PLAYER_TARGET_CHANGED")
+			macro()
+			world.units.target = nil
+			assert.are.equal(AGON, macro())
+		end)
+
+		it("is not offered while you skip PvP-flagged players, since their flag cannot be read", function()
+			ns.db.buffFlagged = false
+			assert.are.equal("none", macro())
+		end)
+	end)
+
+	-- Ahead of the plates, the player under the cursor took the line, and the name changed as the cursor crossed a crowd.
+	it("offers a player on a nameplate before one only under the cursor", function()
+		stranger(nil)
+		world.units.mouseover = { guid = "Player-1-0009", name = "Hovered", level = 40, auras = {} }
+		assert.are.equal(PASSER, macro())
+	end)
+
+	-- The count kept the player the cursor had left for a mob.
+	it("stops counting a player the cursor left", function()
+		stranger(nil)
+		world.units.mouseover = { guid = "Player-1-0009", name = "Hovered", level = 40, auras = {} }
+		macro()
+		assert.are.equal(1, ns.CurrentNeed().others)
+		world.units.mouseover = { guid = "Creature-1", name = "Wolf", level = 40, auras = {}, mob = true }
+		client.Fire("UPDATE_MOUSEOVER_UNIT")
+		later(0)
+		assert.are.equal(0, ns.CurrentNeed().others)
+	end)
+
 	-- A group member's top-up came before another member who had nothing.
 	it("offers a member with no buff before another member's top-up", function()
 		party(wearing(60))
@@ -551,6 +2046,7 @@ describe("Rebuff", function()
 		client.Fire("UNIT_SPELLCAST_SENT", "player", "Bare", "Cast-1", MARK_3)
 		client.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-1", MARK_3)
 		world.units.party2.auras = { wearing(HOUR) }
+		client.Fire("UNIT_AURA", "party2")
 		assert.are.equal(PAL, macro())
 		later(31)
 		assert.are.equal("none", macro())
@@ -565,8 +2061,9 @@ describe("PvP-flagged strangers", function()
 	end)
 	local BUFF_FLAGGED = HEAD .. "/targetexact Flagged\n/cast [help,nodead] Mark of the Wild(Rank 3)\n/cleartarget"
 
-	-- Buffing is allowed by default, and the first time it would flag you a chat line says so once.
-	local WARNING = "Caution! Buffing Flagged will flag you for PvP!"
+	-- Buffing is allowed by default, and the first time it would flag you a chat line says so once. The whole line: the setting's
+	-- label is put in first and must leave the place for the name.
+	local WARNING = [[Caution! Buffing Flagged will flag you for PvP! Disable the "Buff PvP-Flagged Players" setting to skip flagged players!]]
 	local function warnings()
 		local n = 0
 		for _, line in ipairs(client.chat) do
@@ -595,7 +2092,7 @@ end)
 
 -- Nobody outside the group showed, with Friendly Player Nameplates off and nothing said why.
 describe("Friendly nameplates line", function()
-	local LINE = "Scanner range limited to your group and target!"
+	local LINE = [[Scanning range limited to your group, target and mouseover! Please enable the "Always Show Nameplates" and "Friendly Player Nameplates" settings!]]
 	local function told()
 		local n = 0
 		for _, line in ipairs(client.chat) do
@@ -638,14 +2135,79 @@ describe("Thanks", function()
 		assert.are.same({ "THANK Kindly" }, world.emotes)
 	end)
 
-	-- The frame showed only the buff to give, not the one the player just gave you; then it must go again.
-	it("shows the buff a player gave you beside them for 30 seconds", function()
+	for roll, wait in pairs({ [0] = 1.5, [1] = 2.5 }) do
+		it("waits " .. wait .. " seconds on Quick at the random draw " .. roll, function()
+			local random = math.random
+			math.random = function(most) return most or roll end
+			aura(1, 1243, "Player-1-0005")
+			later(wait - 0.1)
+			local early = #world.emotes
+			later(0.2)
+			math.random = random
+			assert.are.same({ 0, 1 }, { early, #world.emotes })
+		end)
+	end
+
+	-- A second buff from the same player restarted the wait, and the thanks went out after they had run past.
+	for _, case in ipairs({
+		{ second = "the same player", caster = "Player-1-0005", sent = { "THANK Kindly" } },
+		{ second = "another player", caster = "Player-1-0006", sent = {} },
+	}) do
+		it("has sent " .. #case.sent .. " thanks by the first buff's wait when a second comes from " .. case.second, function()
+			world.units.nameplate2 = { guid = "Player-1-0006", name = "Generous", level = 20, auras = {} }
+			-- The shortest Quick wait each time: 1.5 seconds from the first buff, 2.5 when the second restarts it.
+			local random = math.random
+			math.random = function(most) return most or 0 end
+			aura(1, 1243, "Player-1-0005")
+			later(1)
+			aura(2, 1244, case.caster)
+			later(1)
+			math.random = random
+			assert.are.same(case.sent, world.emotes)
+		end)
+	end
+
+	-- A player who buffed you came first for two minutes, and for most of it nothing on the line said why.
+	it("marks a player who buffed you for as long as they come first", function()
+		macro()
+		assert.is_false(world.lineFrame.back.shown)
 		aura(1, 1243, "Player-1-0005")
 		macro()
-		local incoming = world.lineFrame.incoming
-		assert.are.same({ true, 1243 }, { incoming.shown, incoming.texture })
-		later(31)
-		assert.is_false(incoming.shown)
+		assert.is_true(world.lineFrame.back.shown)
+		later(119)
+		assert.is_true(world.lineFrame.back.shown)
+		later(3)
+		assert.is_false(world.lineFrame.back.shown)
+	end)
+
+	-- A warrior's shout ran out and landed again every few minutes, and each one was thanked.
+	it("thanks a group member once until you leave the group", function()
+		ns.db.thankInParty = true
+		world.units.party1 = { guid = "Player-1-0005", name = "Kindly", level = 20, party = true, auras = {} }
+		local function lands(instance)
+			aura(instance, 1243, "Player-1-0005")
+			later(1801)
+			return #world.emotes
+		end
+		assert.are.equal(1, lands(1))
+		client.Fire("PLAYER_DEAD")
+		assert.are.equal(1, lands(2))
+		client.Fire("GROUP_LEFT", 1, "Party-1")
+		assert.are.equal(2, lands(3))
+		-- They leave while you stay: a player outside your group again.
+		world.units.party1 = nil
+		assert.are.equal(3, lands(4))
+	end)
+
+	-- A thanks waiting as you died marked its player thanked, so their next buff got none.
+	it("thanks a player for their next buff when you die before the first thanks", function()
+		aura(1, 1243, "Player-1-0005")
+		client.Fire("PLAYER_DEAD")
+		later(11)
+		assert.are.same({}, world.emotes)
+		aura(2, 1243, "Player-1-0005")
+		later(11)
+		assert.are.same({ "THANK Kindly" }, world.emotes)
 	end)
 
 	-- A thanks waiting out its delay still went out after joining a raid with raid thanks off.
@@ -670,12 +2232,222 @@ describe("Thanks", function()
 		assert.are.same({}, world.emotes)
 	end)
 
+	-- A paladin's blessing landed in a fight on the Steam Deck and was never thanked: the game hides an update's fields then.
+	describe("for a buff that lands in a fight", function()
+		local SECRET, baseSecret = {}, nil
+		before_each(function()
+			baseSecret = issecretvalue
+			issecretvalue = function(value) return value == SECRET or baseSecret(value) end
+			world.secret = SECRET
+		end)
+		after_each(function() issecretvalue = baseSecret end)
+
+		-- Kindly's blessing, put on you `ago` seconds back.
+		local function blessing(ago, duration)
+			duration = duration or 1800
+			local aura = { 1243, expires = world.now - (ago or 0) + duration, duration = duration, caster = "Player-1-0005" }
+			table.insert(world.units.player.auras, aura)
+			return aura
+		end
+		local function hiddenUpdate()
+			client.Fire("UNIT_AURA", "player", { isFullUpdate = SECRET, addedAuras = SECRET })
+		end
+		local function landsHidden()
+			blessing()
+			hiddenUpdate()
+		end
+		-- hiddenFirst: buffs already read hidden as the fight starts.
+		local function fight(during, hiddenFirst)
+			world.combat, world.aurasHidden = true, hiddenFirst == true
+			client.Fire("PLAYER_REGEN_DISABLED")
+			world.aurasHidden = true
+			later(1)
+			during()
+			later(11)
+			world.combat, world.aurasHidden = false, false
+			client.Fire("PLAYER_REGEN_ENABLED")
+			later(11)
+		end
+
+		it("thanks them once the fight ends", function()
+			fight(function()
+				landsHidden()
+				assert.are.same({}, world.emotes)
+			end)
+			assert.are.same({ "THANK Kindly" }, world.emotes)
+		end)
+
+		-- The two minutes counted from the fight's end, so the arrow outlasted them by the fight's length.
+		it("marks them for two minutes from when it landed", function()
+			fight(landsHidden)
+			macro()
+			assert.is_true(world.lineFrame.back.shown)
+			-- Past the off-screen limit first, whose own look would hide a late one.
+			later(20)
+			later(79)
+			later(0)
+			assert.is_false(world.lineFrame.back.shown)
+		end)
+
+		it("thanks no buff worn before the fight", function()
+			blessing(60)
+			fight(function() end)
+			assert.are.same({}, world.emotes)
+		end)
+
+		it("thanks them when buffs read hidden as the fight starts", function()
+			fight(landsHidden, true)
+			assert.are.same({ "THANK Kindly" }, world.emotes)
+		end)
+
+		-- Hidden buffs may read as none at all, which would take every buff worn for new.
+		it("thanks nothing worn before a fight when hidden buffs read as none as it starts", function()
+			blessing(60)
+			world.secret = "none"
+			fight(function() end, true)
+			assert.are.same({}, world.emotes)
+		end)
+
+		-- An update may give every aura a new instance, so one worn before was taken as new.
+		it("thanks nothing worn before the fight when an update in it gives buffs new instances", function()
+			local worn = blessing(60)
+			fight(function()
+				local auras = world.units.player.auras
+				auras[#auras] = { 1243, expires = worn.expires, duration = 1800, caster = "Player-1-0005" }
+				hiddenUpdate()
+			end)
+			assert.are.same({}, world.emotes)
+		end)
+
+		-- A refresh moves a buff's end but keeps its instance; out of a fight it is never thanked either.
+		it("thanks no buff worn before the fight and refreshed in it", function()
+			local worn = blessing(600)
+			fight(function()
+				worn.expires = world.now + 1800
+				hiddenUpdate()
+			end)
+			assert.are.same({}, world.emotes)
+		end)
+
+		-- With buffs readable again but their times still hidden, the catch-up waits for the next update.
+		it("thanks them once their times read after the fight", function()
+			fight(function()
+				landsHidden()
+				world.timesHidden = SECRET
+			end)
+			assert.are.same({}, world.emotes)
+			world.timesHidden = nil
+			client.Fire("UNIT_AURA", "player", { addedAuras = {} })
+			later(11)
+			assert.are.same({ "THANK Kindly" }, world.emotes)
+		end)
+
+		it("thanks them when they land after a full update in the fight", function()
+			fight(function()
+				world.aurasHidden = false
+				client.Fire("UNIT_AURA", "player", { isFullUpdate = true })
+				world.aurasHidden = true
+				landsHidden()
+			end)
+			assert.are.same({ "THANK Kindly" }, world.emotes)
+		end)
+
+		it("thanks them after a second fight that starts before buffs read again", function()
+			world.combat = true
+			client.Fire("PLAYER_REGEN_DISABLED")
+			world.aurasHidden = true
+			later(1)
+			landsHidden()
+			world.combat = false
+			client.Fire("PLAYER_REGEN_ENABLED")
+			later(5)
+			fight(function() end)
+			assert.are.same({ "THANK Kindly" }, world.emotes)
+		end)
+
+		it("thanks them at the next update when buffs still read hidden as the fight ends", function()
+			world.combat = true
+			client.Fire("PLAYER_REGEN_DISABLED")
+			world.aurasHidden = true
+			later(1)
+			landsHidden()
+			world.combat = false
+			client.Fire("PLAYER_REGEN_ENABLED")
+			world.aurasHidden = false
+			client.Fire("UNIT_AURA", "player", { addedAuras = {} })
+			later(11)
+			assert.are.same({ "THANK Kindly" }, world.emotes)
+		end)
+
+		it("thanks once a buff read as it landed in the fight", function()
+			fight(function()
+				local aura = blessing()
+				world.aurasHidden = false
+				client.Fire("UNIT_AURA", "player", { addedAuras = { { auraInstanceID = aura, spellId = 1243,
+					isHelpful = true, duration = 1800, expirationTime = aura.expires } } })
+				world.aurasHidden = true
+			end)
+			later(60)
+			assert.are.same({ "THANK Kindly" }, world.emotes)
+		end)
+
+		-- Counted as thanked from the catch-up for the buff's whole length, their next buff went unthanked.
+		it("thanks them again for a buff after the one caught up runs out", function()
+			fight(function()
+				blessing(0, 300)
+				hiddenUpdate()
+				later(290)
+			end)
+			table.remove(world.units.player.auras)
+			later(10)
+			aura(9, 1243, "Player-1-0005")
+			later(11)
+			assert.are.same({ "THANK Kindly", "THANK Kindly" }, world.emotes)
+		end)
+
+		it("lists your buffs in the log as the fight starts and ends", function()
+			local trace, isLogging, said = ns.toolkit.Trace, core.IsLogging, {}
+			core.IsLogging = function() return true end
+			ns.toolkit.Trace = function(_, _, event, ...)
+				if event == "fight start" or event == "fight end" then said[#said + 1] = ns.toolkit.LogLine(event, ...) end
+			end
+			client.Fire("PLAYER_REGEN_DISABLED")
+			blessing()
+			client.Fire("PLAYER_REGEN_ENABLED")
+			-- A tester build drops these lines, and walked your buffs for them all the same.
+			ns.module.tester = true
+			client.Fire("PLAYER_REGEN_DISABLED")
+			client.Fire("PLAYER_REGEN_ENABLED")
+			ns.toolkit.Trace, core.IsLogging = trace, isLogging
+			assert.are.same({ "fight start buffs=" .. MARK_3 .. ",1075", "fight end buffs=" .. MARK_3 .. ",1075,1243" }, said)
+		end)
+	end)
+
 	it("still thanks in combat", function()
 		aura(1, 1243, "Player-1-0005")
 		world.combat = true
 		later(11)
 		assert.are.same({ "THANK Kindly" }, world.emotes)
 	end)
+
+	-- With only /praise checked, a thanks to two players sent nothing: the player's own pick goes out at one or at several.
+	for _, case in ipairs({
+		{ what = "one player", checked = { "PRAISE" }, players = 1, sent = { "PRAISE Kindly" } },
+		{ what = "two players", checked = { "PRAISE" }, players = 2, sent = { "PRAISE nil" } },
+	}) do
+		it("thanks " .. case.what .. " with /praise checked as " .. case.sent[1],
+			function()
+				ns.db.emoteTHANK = false
+				for _, token in ipairs(case.checked) do ns.db["emote" .. token] = true end
+				aura(1, 1243, "Player-1-0005")
+				if case.players == 2 then
+					world.units.nameplate2 = { guid = "Player-1-0006", name = "Generous", level = 20, auras = {} }
+					aura(2, 1244, "Player-1-0006")
+				end
+				later(11)
+				assert.are.same(case.sent, world.emotes)
+			end)
+	end
 
 	-- PerformEmote returned false for a nod that went out, so a second buff from the same player was nodded at again.
 	it("thanks a player once for two buffs even when the game reports the emote refused", function()

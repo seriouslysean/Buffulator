@@ -1,63 +1,40 @@
--- GPL-3.0 with additional terms under section 7: README.md, "License".
-
 local _, ns = ...
 
 --@debug@
 -- A checkout turns on the toolkit's working-build helpers and keeps a log of what the addon did: each
--- buff that landed on you, each scan, each press and what came of it (the toolkit's Trace). Stripped from releases.
+-- buff that landed on you, each scan, each press and what came of it (the toolkit's Trace). A tagged build keeps this block
+-- (kit docs/rules.md, "Tester build"): its log takes only the lines Core.lua lists, a release's fewer than a beta's, so
+-- the work for the others is not done there.
 
--- Blizzard's settings that decide who the scan can see or how the line looks, by log key.
-local CVARS = {
-	always_show = "nameplateShowAll",
-	friendly_plates = "nameplateShowFriendlyPlayers",
-	only_names = "nameplateShowOnlyNameForFriendlyPlayerUnits",
-	class_color = "nameplateUseClassColorForFriendlyPlayerUnitNames",
-	plate_distance = "nameplateMaxDistance",
-	friendly_names = "UnitNameFriendlyPlayerName",
-}
-local CVAR_KEYS = {}
-for key, cvar in pairs(CVARS) do
-	CVAR_KEYS[cvar] = key
+-- Blizzard's settings that decide who the scan can see or how the line looks; the kit logs them with our options below
+-- (its docs/rules.md, "Tester build").
+ns.module.stateCVars = { "nameplateShowAll", "nameplateShowFriendlyPlayers", "nameplateShowOnlyNameForFriendlyPlayerUnits",
+	"nameplateUseClassColorForFriendlyPlayerUnitNames", "nameplateMaxDistance", "UnitNameFriendlyPlayerName" }
+local STATE_CVARS = {}
+for _, cvar in ipairs(ns.module.stateCVars) do
+	STATE_CVARS[cvar] = true
 end
 
--- A saved option's name as a log key: showNeed is show_need, emoteNOD is emote_nod.
+-- A saved option's name as a log key: showNeed is show_need, emoteBOW is emote_bow.
 local function LogKey(name)
 	return (name:gsub("(%l)(%u)", "%1_%2"):lower())
 end
 
--- Every Blizzard setting above and every saved option of ours, once per load, so a log says what was on.
-local function TraceSettings()
+-- Every option on the page and its value, in the page's order; nothing else in the saved data is an option.
+function ns.module.state()
 	local fields = {}
-	local keys = {}
-	for key in pairs(CVARS) do
-		keys[#keys + 1] = key
-	end
-	table.sort(keys)
-	for _, key in ipairs(keys) do
-		fields[#fields + 1] = key
-		fields[#fields + 1] = C_CVar.GetCVar(CVARS[key])
-	end
-	ns.toolkit:Trace(ns.module, "game settings", unpack(fields))
-	wipe(fields)
-	wipe(keys)
-	for name, value in pairs(ns.db) do
-		local kind = type(value)
-		if (kind == "boolean" or kind == "number" or kind == "string") and not name:find("^devLog") then
-			keys[#keys + 1] = name
-		end
-	end
-	table.sort(keys)
-	for _, name in ipairs(keys) do
+	for _, name in ipairs(ns.optionKeys) do
 		fields[#fields + 1] = LogKey(name)
-		fields[#fields + 1] = ns.db[name]
+		fields[#fields + 1] = tostring(ns.db[name])
 	end
-	ns.toolkit:Trace(ns.module, "options", unpack(fields))
+	return unpack(fields)
 end
 
--- What a press led to: the cast's result and any red error text in the few seconds after it (out of range,
--- line of sight, a stronger buff already on them). The press is a /click, a key or a tap on the line.
+-- What a press led to: the result of a cast of its spell and any red error text in the few seconds after it (out of
+-- range, line of sight, a stronger buff already on them). The press is a /click, a key or a tap on the line. One with
+-- nobody to buff casts nothing, so it has no result to look for.
 local PRESS_WINDOW = 3
-local pressedAt
+local pressedAt, pressedSpell
 local function Pressed()
 	return pressedAt and GetTime() - pressedAt < PRESS_WINDOW
 end
@@ -66,8 +43,10 @@ local function TracePress(_, _, down)
 	if down then
 		return
 	end
-	pressedAt = GetTime()
 	local need = ns.CurrentNeed()
+	if need then
+		pressedAt, pressedSpell = GetTime(), need.spellID
+	end
 	ns.toolkit:Trace(ns.module, "press", "name", need and need.name, "buff", need and need.buff.key,
 		"spell", need and need.spellID, "unit", need and need.unit, "why", need and need.why,
 		"shown_s", need and need.shownAt and math.floor(GetTime() - need.shownAt))
@@ -75,19 +54,21 @@ end
 
 local function TraceCast(result)
 	return function(unit, _, spellID)
-		if unit == "player" and Pressed() then
-			ns.toolkit:Trace(ns.module, "cast", "result", result,
-				"spell", ns.toolkit.Readable(spellID) and spellID or "hidden")
+		if unit == "player" and Pressed() and ns.toolkit.Readable(spellID) and spellID == pressedSpell then
+			ns.toolkit:Trace(ns.module, "cast", "result", result, "spell", spellID)
+			-- The press has its cast; the same spell cast by hand next is not its result.
+			if result == "succeeded" then
+				pressedAt = nil
+			end
 		end
 	end
 end
 
 function ns.StartWorkingLog()
-	ns.toolkit:StartLog(ns.module, ns.db, {
+	ns.toolkit:StartLog(ns.module, ns.account, {
 		CVAR_UPDATE = function(cvar, value)
-			local key = CVAR_KEYS[cvar]
-			if key then
-				ns.toolkit:Trace(ns.module, "game setting changed", "name", key, "value", value)
+			if STATE_CVARS[cvar] then
+				ns.toolkit:Trace(ns.module, "game setting changed", "cvar", cvar, "value", value)
 			end
 		end,
 		UNIT_SPELLCAST_SUCCEEDED = TraceCast("succeeded"),
@@ -99,20 +80,8 @@ function ns.StartWorkingLog()
 			end
 		end,
 	})
-	TraceSettings()
 	-- After Blizzard's own click handler, so the press itself is untouched.
 	_G[ns.BUTTON_NAME]:HookScript("OnClick", TracePress)
+	ns.macroButton:HookScript("OnClick", TracePress)
 end
-
--- Test of an open question (docs/client-notes.md): whether custom emote text may go out from a timer, with
--- no key press. Labeled as a test, since players nearby see it.
-local TEST_EMOTE_DELAY = 3
-table.insert(ns.commands, { action = "emotetest", troubleshooting = true, label = "Test Custom Emote", button = "Send",
-	description = "Send a test custom emote in 3 seconds",
-	run = function()
-		C_Timer.After(TEST_EMOTE_DELAY, function()
-			local ok, problem = pcall(SendChatMessage, "Test emote from Buffulator, please ignore.", "EMOTE")
-			ns.toolkit:Trace(ns.module, "emote test", "ok", ok, "error", problem)
-		end)
-	end })
 --@end-debug@

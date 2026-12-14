@@ -1,8 +1,6 @@
--- GPL-3.0 with additional terms under section 7: README.md, "License".
-
--- A one-line frame under your portrait, shown only while someone needs a buff of yours: your buff's icon and
--- the player's name in their class color. When that player just buffed you, their buff's icon shows first,
--- greyed, for a short while, which says why they come first. Out of combat only; it hides in a fight.
+-- A one-line frame under your portrait, shown only while someone needs a buff of yours: your buff's icon, the
+-- player's name in their class color, then how many others wait. When that player buffed you, a small return arrow
+-- sits on the icon's corner. Out of combat only; it hides in a fight.
 local _, ns = ...
 
 -- The size Blizzard's target frame gives another player's buff (Blizzard_UnitFrame/Shared/TargetFrameAuraShared.lua),
@@ -10,9 +8,10 @@ local _, ns = ...
 local ICON_SIZE = TargetFrameAuraContainerDefaults.SmallAuraSize
 local OFFSET_X, OFFSET_Y = 24, 4 -- below PlayerFrame, clear of the party frames that follow it
 local GAP = 4
--- How long the incoming buff's icon shows; a guess to check in game (docs/client-notes.md).
-local INCOMING_SECONDS = 30
-local INCOMING_ALPHA = 0.6
+local WIDTH = 184
+-- The arrow Blizzard lays over a merchant's buyback item (Blizzard_UIPanels_Game/Mainline/MerchantFrame.xml, UndoFrame).
+local BACK_ATLAS = "common-icon-undo"
+local BACK_SIZE, BACK_OVERHANG = 12, 3
 -- Blizzard lays out the pet frame, class bars and totems under the portrait in this container
 -- (Blizzard_UnitFrame/Mainline/PlayerFrame.xml); empty, it is this tall (PlayerFrameTemplates.xml, minimumHeight).
 local CONTAINER = PlayerBottomManagedFrameContainer
@@ -28,7 +27,7 @@ function ns.InitNeedFrame()
 	-- starts (a state driver), since addon code cannot show, hide or move it during one.
 	frame = CreateFrame("Button", ns.BUTTON_NAME .. "Line", UIParent,
 		"SecureActionButtonTemplate, SecureHandlerStateTemplate")
-	frame:SetSize(160, ICON_SIZE)
+	frame:SetSize(WIDTH, ICON_SIZE)
 	frame:Hide()
 	-- Casts on release, once per tap, whatever Action Button Use Key Down says; the text is Buff Next's own. The
 	-- template's click passes no mouse flag, so without useOnKeyDown false it waits for a down it never gets.
@@ -38,27 +37,31 @@ function ns.InitNeedFrame()
 	frame:SetAttribute("clickbutton", _G[ns.BUTTON_NAME])
 	frame:SetAttribute("_onstate-combat", [[ if newstate == "on" then self:Hide() end ]])
 	RegisterStateDriver(frame, "combat", "[combat] on; off")
-	frame.incoming = frame:CreateTexture(nil, "ARTWORK")
-	frame.incoming:SetSize(ICON_SIZE, ICON_SIZE)
-	frame.incoming:SetPoint("LEFT")
-	frame.incoming:SetDesaturated(true)
-	frame.incoming:SetAlpha(INCOMING_ALPHA)
 	frame.icon = frame:CreateTexture(nil, "ARTWORK")
 	frame.icon:SetSize(ICON_SIZE, ICON_SIZE)
+	frame.icon:SetPoint("LEFT")
+	frame.back = frame:CreateTexture(nil, "OVERLAY")
+	frame.back:SetAtlas(BACK_ATLAS)
+	frame.back:SetSize(BACK_SIZE, BACK_SIZE)
+	frame.back:SetPoint("BOTTOMRIGHT", frame.icon, "BOTTOMRIGHT", BACK_OVERHANG, -BACK_OVERHANG)
 	frame.name = frame:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
 	frame.name:SetPoint("LEFT", frame.icon, "RIGHT", GAP, 0)
-	-- One line within the frame, so a long name never runs over the frames beside it.
-	frame.name:SetPoint("RIGHT", frame, "RIGHT")
 	frame.name:SetJustifyH("LEFT")
 	frame.name:SetWordWrap(false)
+	frame.count = frame:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+	frame.count:SetPoint("LEFT", frame.name, "RIGHT", GAP, 0)
 end
 
--- The icon goes, and the player who buffed you stops coming first, with nothing else changing around you, so a
--- refresh is asked for at each.
-function ns.IncomingLanded()
-	C_Timer.After(INCOMING_SECONDS, ns.RequestRefresh)
-	C_Timer.After(ns.BUFFED_BY_SECONDS + 1, ns.RequestRefresh)
+-- A player who buffed you stops being offered off screen, then stops coming first, with nothing else changing around
+-- you, so a refresh is asked for at each. Both count from when the buff landed, which a fight can hide for a while.
+function ns.IncomingLanded(at)
+	local since = GetTime() - at
+	C_Timer.After(math.max(ns.OFF_SCREEN_SECONDS - since, 0), ns.RequestRefresh)
+	C_Timer.After(math.max(ns.BUFFED_BY_SECONDS + 1 - since, 0), ns.RequestRefresh)
 end
+
+-- What the line shows, kept so a refresh with the same answer leaves it as it is.
+local shown = {}
 
 function ns.ShowNeed(need)
 	if InCombatLockdown() then
@@ -68,22 +71,26 @@ function ns.ShowNeed(need)
 		frame:Hide()
 		return
 	end
-	local incoming = need.buffedWith and GetTime() - need.buffedAt < INCOMING_SECONDS
-	frame.incoming:SetShown(incoming)
-	frame.incoming:SetTexture(incoming and C_Spell.GetSpellTexture(need.buffedWith) or nil)
-	frame.icon:ClearAllPoints()
-	if incoming then
-		frame.icon:SetPoint("LEFT", frame.incoming, "RIGHT", GAP, 0)
-	else
-		frame.icon:SetPoint("LEFT")
-	end
-	frame.icon:SetTexture(C_Spell.GetSpellTexture(need.spellID))
-	local class = select(2, UnitClass(need.unit))
-	local color = GetCVarBool(CLASS_COLOR_CVAR) and ns.toolkit.Readable(class) and RAID_CLASS_COLORS[class]
-	frame.name:SetText(color and color:WrapTextInColorCode(need.name) or need.name)
+	local back, others = need.buffedYou == true, need.others or 0
+	-- The icon itself, not only the spell, since a texture may arrive after the spell's first read.
+	local icon = C_Spell.GetSpellTexture(need.spellID)
+	local color = GetCVarBool(CLASS_COLOR_CVAR) and need.class and RAID_CLASS_COLORS[need.class] or nil
 	-- Below whatever Blizzard shows under the portrait, read again each time, since a pet or form comes and goes.
+	local under = CONTAINER and CONTAINER:IsShown() and CONTAINER:GetHeight() > EMPTY_HEIGHT or false
+	if frame:IsShown() and shown.icon == icon and shown.name == need.name and shown.back == back and shown.others == others
+		and shown.color == color and shown.under == under then
+		return
+	end
+	shown.icon, shown.name, shown.back, shown.others, shown.color, shown.under = icon, need.name, back, others, color, under
+	frame.back:SetShown(back)
+	frame.icon:SetTexture(icon)
+	frame.name:SetText(color and color:WrapTextInColorCode(need.name) or need.name)
+	frame.count:SetText(others > 0 and ("+%d"):format(others) or "")
+	-- One line within the frame, so a long name is cut short before its count or the frames beside it.
+	local room = WIDTH - ICON_SIZE - 2 * GAP - frame.count:GetUnboundedStringWidth()
+	frame.name:SetWidth(math.min(math.ceil(frame.name:GetUnboundedStringWidth()), room))
 	frame:ClearAllPoints()
-	if CONTAINER and CONTAINER:IsShown() and CONTAINER:GetHeight() > EMPTY_HEIGHT then
+	if under then
 		frame:SetPoint("TOPLEFT", CONTAINER, "BOTTOMLEFT", 0, -GAP)
 	else
 		frame:SetPoint("TOPLEFT", PlayerFrame, "BOTTOMLEFT", OFFSET_X, OFFSET_Y)
