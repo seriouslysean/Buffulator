@@ -924,29 +924,38 @@ describe("A tester build", function()
 		ns.StartWorkingLog()
 		local getCVar = C_CVar.GetCVar
 		C_CVar.GetCVar = function() return "1" end
+		-- What a repair set aside, and the character's number, went into the file a player sends.
+		ns.db.setAside, ns.db.character = "junk", 7
 		client.Fire("PLAYER_ENTERING_WORLD")
 		C_CVar.GetCVar = getCVar
 		local log = table.concat(ns.account.devLog, "\n")
 		for _, part in ipairs({ "state ", "show_need=true", "emote_thank=true", "thank_delay=quick", "nameplateshowall=1" }) do
 			assert.is_truthy(log:find(part, 1, true), part)
 		end
+		assert.is_nil(log:find("set_aside", 1, true))
+		assert.is_nil(log:match("state [^\n]* character="))
 		assert.is_nil(log:find("handler error", 1, true))
 	end)
 
 	-- A watch event with no handler is dropped without a word, and the log would lose that cast's result.
+	-- Another spell's failure within seconds of a press was logged as the press's own (Steam Deck, 2026-12-14, spell 1289723).
 	it("logs each cast result it watches after a press", function()
 		if not working then return assert.is_nil(ns.StartWorkingLog) end
 		ns.account.watch = true
 		ns.StartWorkingLog()
+		world.units.nameplate1 = { guid = "Player-1-0005", name = "Near", level = 38, auras = {} }
+		macro()
 		local button = _G.BuffulatorBuffNext
 		button.scripts.OnClick(button, "LeftButton", false)
 		for event in pairs(ns.module.releaseWatch) do
 			client.Fire(event, "player", "Cast-1", MARK_3)
+			client.Fire(event, "player", "Cast-2", 1289723)
 		end
 		local log = table.concat(ns.account.devLog, "\n")
 		for _, result in ipairs({ "succeeded", "failed", "failed_quiet" }) do
 			assert.is_truthy(log:find("result=" .. result, 1, true), result)
 		end
+		assert.is_nil(log:find("1289723", 1, true))
 	end)
 
 	-- A release's log keeps only the kit's own lines unless a module lists more; a player's report could not say why a

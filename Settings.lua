@@ -119,11 +119,14 @@ function ns.FlaggedChanged()
 	ns.RequestRefresh()
 end
 
--- Each option changed on the page goes to the working log, after the row's own change handler.
+-- Each option on the page is listed for the log's state line (Troubleshooting.lua), and each change goes to the working
+-- log, after the row's own change handler.
+ns.optionKeys = {}
 local function Logged(rows)
 	for _, row in ipairs(rows) do
 		local own, key = row.onChange, row.key
 		if key then
+			ns.optionKeys[#ns.optionKeys + 1] = key
 			row.onChange = function(value)
 				if own then
 					own(value)

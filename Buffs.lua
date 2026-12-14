@@ -837,7 +837,7 @@ function ns.NextNeed(shown)
 				counts.friendly = counts.friendly + (friendly and 1 or 0)
 				--@debug@
 				-- How many strangers the game tells the speed of, and how many are on the move.
-				if friendly and unit ~= "player" and not InGroup(unit) then
+				if not ns.TESTER and friendly and unit ~= "player" and not InGroup(unit) then
 					local speed = GetUnitSpeed(unit)
 					local told = Readable(speed)
 					counts.speeds = (counts.speeds or 0) + (told and 1 or 0)

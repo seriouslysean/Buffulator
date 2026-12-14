@@ -33,8 +33,8 @@ Each also works as `/boltgrip buffulator <command>`.
 ## Working build
 
 - Code between `--@debug@` and `--@end-debug@` runs in a checkout and in every beta and release, which are tester builds (toolkit `docs/rules.md`, "Tester build").
-- A beta's log keeps the kit's own lines and only those `Core.lua` lists (`testerKeep` and the release's), and writes labels in place of names: why a press did nothing, how its cast ended, counts from a scan that found nobody (at most one a minute), and why the macro was not made.
-- A release's log keeps the kit's own lines, how each cast ended and who a press held back (`releaseKeep`, `releaseWatch`; toolkit `docs/rules.md`, "Tester build").
+- A beta's log keeps the kit's own lines and only those `Core.lua` lists (`testerKeep` and the release's), and writes labels in place of names: why a press did nothing, how its cast ended, counts from a scan that found nobody (at most one a minute), why the macro was not made, and each thanks or why one was held.
+- A release's log keeps the kit's own lines, how each cast ended, who a press held back and why the range check stopped (`releaseKeep`, `releaseWatch`; toolkit `docs/rules.md`, "Tester build").
 
 ## Seeding
 

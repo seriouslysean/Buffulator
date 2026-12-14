@@ -20,27 +20,21 @@ local function LogKey(name)
 	return (name:gsub("(%l)(%u)", "%1_%2"):lower())
 end
 
--- Every saved option of ours, by name.
+-- Every option on the page and its value, in the page's order; nothing else in the saved data is an option.
 function ns.module.state()
-	local names, fields = {}, {}
-	for name, value in pairs(ns.db) do
-		local kind = type(value)
-		if kind == "boolean" or kind == "number" or kind == "string" then
-			names[#names + 1] = name
-		end
-	end
-	table.sort(names)
-	for _, name in ipairs(names) do
+	local fields = {}
+	for _, name in ipairs(ns.optionKeys) do
 		fields[#fields + 1] = LogKey(name)
-		fields[#fields + 1] = ns.db[name]
+		fields[#fields + 1] = tostring(ns.db[name])
 	end
 	return unpack(fields)
 end
 
--- What a press led to: the cast's result and any red error text in the few seconds after it (out of range,
--- line of sight, a stronger buff already on them). The press is a /click, a key or a tap on the line.
+-- What a press led to: the result of a cast of its spell and any red error text in the few seconds after it (out of
+-- range, line of sight, a stronger buff already on them). The press is a /click, a key or a tap on the line. One with
+-- nobody to buff casts nothing, so it has no result to look for.
 local PRESS_WINDOW = 3
-local pressedAt
+local pressedAt, pressedSpell
 local function Pressed()
 	return pressedAt and GetTime() - pressedAt < PRESS_WINDOW
 end
@@ -49,11 +43,13 @@ local function TracePress(_, _, down)
 	if down then
 		return
 	end
-	pressedAt = GetTime()
+	local need = ns.CurrentNeed()
+	if need then
+		pressedAt, pressedSpell = GetTime(), need.spellID
+	end
 	if ns.TESTER then
 		return
 	end
-	local need = ns.CurrentNeed()
 	ns.toolkit:Trace(ns.module, "press", "name", need and need.name, "buff", need and need.buff.key,
 		"spell", need and need.spellID, "unit", need and need.unit, "why", need and need.why,
 		"shown_s", need and need.shownAt and math.floor(GetTime() - need.shownAt))
@@ -61,9 +57,8 @@ end
 
 local function TraceCast(result)
 	return function(unit, _, spellID)
-		if unit == "player" and Pressed() then
-			ns.toolkit:Trace(ns.module, "cast", "result", result,
-				"spell", ns.toolkit.Readable(spellID) and spellID or "hidden")
+		if unit == "player" and Pressed() and ns.toolkit.Readable(spellID) and spellID == pressedSpell then
+			ns.toolkit:Trace(ns.module, "cast", "result", result, "spell", spellID)
 		end
 	end
 end
