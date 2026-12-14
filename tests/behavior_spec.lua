@@ -1884,10 +1884,12 @@ describe("Rebuff", function()
 			end
 
 			-- Nothing else changes as it runs out, so the line must look again by itself.
-			for _, case in ipairs({ { what = "the end read on them", lasts = 1800, read = true }, { what = "an hour when never read", lasts = 3600 } }) do
+			for _, case in ipairs({ { what = "the end read on them", lasts = 1800, read = true }, { what = "an hour when never read", lasts = 3600 },
+				{ what = "an hour when read with its end hidden", lasts = 3600, noEnd = true } }) do
 				it("is offered it again after " .. case.what, function()
 					gave()
 					if case.read then wears({ MARK_3, expires = world.now + case.lasts, duration = case.lasts }) end
+					if case.noEnd then wears(MARK_3) end
 					world.units.nameplate1 = nil
 					later(case.lasts - 1)
 					aura(2, 1461, "Player-1-0007")

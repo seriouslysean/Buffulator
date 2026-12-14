@@ -677,14 +677,14 @@ local NOTHING_WORN = {}
 -- By GUID, for a player who buffed you: their name and buffs as the scan last read them.
 local lastSeen = {}
 -- By GUID: the buffs your presses landed on each player, each as { expires, read }: when it runs out, and whether a scan
--- has read it on them since. Until one has, it counts for an hour, the longest any of these lasts (kit decision 0080).
+-- has read it on them since. Until its end is read, it counts for an hour, the longest any of these lasts (kit decision 0080).
 local gaveTo = {}
 local LONGEST_BUFF = 3600
 local function UpdateGiven(given, has)
 	for buff, gave in pairs(given) do
 		local worn = has[buff]
 		if worn then
-			gave.expires, gave.read = worn.expires, true
+			gave.expires, gave.read = worn.expires or gave.expires, true
 		elseif gave.read then
 			-- Read on them before and not now: it is gone. Never read, it may not have shown on them yet.
 			given[buff] = nil
