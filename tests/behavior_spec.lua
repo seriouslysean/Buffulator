@@ -512,7 +512,7 @@ describe("Buff Next macro", function()
 	end)
 
 	-- The line is empty through a fight while the cast stays set, so a press in the frame it ends was an error.
-	it("takes a press in the frame a fight ends", function()
+	it("casts nothing, with no error, on a press in the frame a fight ends", function()
 		world.units.nameplate1 = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }
 		macro()
 		world.combat = true
@@ -521,8 +521,14 @@ describe("Buff Next macro", function()
 		world.combat = false
 		client.Fire("PLAYER_REGEN_ENABLED")
 		assert.is_nil(ns.CurrentNeed())
+		local edit = EditMacro
+		EditMacro = function(...)
+			edit(...)
+			client.Fire("UPDATE_MACROS")
+		end
 		run()
-		assert.is_truthy(world.macros[1].body:find("/targetexact Lowbie", 1, true))
+		EditMacro = edit
+		assert.are.equal(REST, world.macros[1].body)
 	end)
 
 	-- A hidden cooldown cannot be compared, and is no reason to drop a press.
