@@ -27,6 +27,8 @@ button:SetAttribute("useOnKeyDown", false)
 -- The macro text and icon last asked for, and per macro the text the game held right after. A different held text
 -- later means the player changed the macro, and it is written again.
 local wantedText, wantedIcon
+-- The spell the text casts. The text outlasts the need through a fight, so it is kept with the text.
+local wantedSpell
 local held = {}
 -- The macros changed since they were last read, so they are read again; a scan runs far more often than that.
 local unread = true
@@ -106,6 +108,7 @@ function ns.UpdateMacro(need)
 		return
 	end
 	local text = ns.MacroBody(need)
+	wantedSpell = need and need.spellID
 	if text ~= wantedText then
 		button:SetAttribute("macrotext", text)
 		wantedText = text
@@ -173,7 +176,7 @@ local pressed = CreateFrame("Button", addonName .. "Macro", UIParent)
 ns.macroButton = pressed
 pressed:SetScript("OnClick", function()
 	-- An early press edits nothing: each edit takes 3 to 6 ms (docs/design.md, "Buff Next"), and there are two a press.
-	if InCombatLockdown() or not wantedText or TooEarly(ns.CurrentNeed().spellID) then
+	if InCombatLockdown() or not wantedText or TooEarly(wantedSpell) then
 		return
 	end
 	-- This press takes a fight's leftover cast out itself; left to UpdateMacro, the edit's UPDATE_MACROS would, mid-run.

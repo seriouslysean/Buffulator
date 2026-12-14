@@ -511,6 +511,32 @@ describe("Buff Next macro", function()
 		end
 	end)
 
+	-- The line is empty through a fight while the cast stays set, so a press in the frame it ends was an error.
+	it("takes a press in the frame a fight ends", function()
+		world.units.nameplate1 = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }
+		macro()
+		world.combat = true
+		client.Fire("PLAYER_REGEN_DISABLED")
+		later(0)
+		world.combat = false
+		client.Fire("PLAYER_REGEN_ENABLED")
+		assert.is_nil(ns.CurrentNeed())
+		run()
+		assert.is_truthy(world.macros[1].body:find("/targetexact Lowbie", 1, true))
+	end)
+
+	-- A hidden cooldown cannot be compared, and is no reason to drop a press.
+	it("takes a press when the cooldown is hidden", function()
+		world.units.nameplate1 = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }
+		macro()
+		local SECRET, baseSecret, baseCooldown = {}, issecretvalue, C_Spell.GetSpellCooldown
+		issecretvalue = function(value) return value == SECRET end
+		C_Spell.GetSpellCooldown = function() return { isActive = true, startTime = SECRET, duration = SECRET } end
+		run()
+		issecretvalue, C_Spell.GetSpellCooldown = baseSecret, baseCooldown
+		assert.is_truthy(world.macros[1].body:find("/targetexact Lowbie", 1, true))
+	end)
+
 	-- The macro list is kept between reads, so a macro the player adds ahead of ours must move ours in it.
 	it("writes the cast into our macro after the player adds one ahead of it", function()
 		world.units.nameplate1 = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }
