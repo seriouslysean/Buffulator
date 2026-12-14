@@ -882,6 +882,20 @@ describe("A tester build", function()
 		assert.are.equal(0, reads)
 	end)
 
+	-- The error's own words went into the file a player sends, and they can hold a name.
+	it("says the range check stopped without the error's words", function()
+		world.units.nameplate1 = { guid = "Player-1-0005", name = "Near", level = 20, auras = {} }
+		macro()
+		local inRange, said = C_Spell.IsSpellInRange, nil
+		C_Spell.IsSpellInRange = function() error("Kindlyname") end
+		for _, line in ipairs(lines(function() later(1) end)) do
+			if line.event == "range check failed" then said = line.text end
+		end
+		C_Spell.IsSpellInRange = inRange
+		assert.is_truthy(said)
+		assert.is_nil(said:find("Kindlyname", 1, true))
+	end)
+
 	-- The Deck pass could not tell whether a camp benefit reads by spell ID on you or on a stranger; a release never asks.
 	for _, case in ipairs({ { unit = "player", spell = 1230098 }, { unit = "nameplate1", guid = "Player-1-0005", spell = 1230164 } }) do
 		it("says once which camp benefit it read, on " .. case.unit, function()
