@@ -17,8 +17,9 @@ Buffulator's own rules and choices, each with the evidence behind it. What the g
   3. A stranger who buffed you, for any buff you can give.
   4. Your target.
   5. Other strangers.
-  6. A weaker rank or a buff about to run out on you or your group.
+  6. A weaker rank or a buff about to run out on you or your group, and Thorns gone from you or a tank.
   7. A weaker rank on a stranger.
+- Rank Thorns in tier 6 even once it is gone. It lasts 10 minutes and lapses between pulls. In tier 1 a press went to your own Thorns while a stranger walked past unbuffed (play report, 2026-12-16).
 - Keep the player on the line ahead of others in their tier while they need the same buff for the same reason. A closer tier or a failed cast moves it on. With no tiers, an upgrade held the line for 4 and 5 seconds while a player with none ran past (Steam Deck, 2026-12-13, 6b21b30). The order tokens are read in changes at each refresh in a crowd (plates come and go, the mouseover moves, each press changes your target): the line moved between players at a press 59 times in 112 with no cast landing and nobody held back (Steam Deck, Stormwind, 2026-12-09, 0d47a9a).
 - Among players in one tier, take whoever has been in reach longest once the line is free. Start a player over who leaves reach or whose cast failed. In a simulated crowd, with a stranger every 0.5 seconds and a press every 1.5 seconds, a newest first rule reached 34% of the strangers who stood still, against all of them for longest first; it also reached more of those running past, 32% against 4%.
 - Put a stranger who is away (`UnitIsAFK`) behind the others in tier 5. The game hides it in a dungeon or raid (`UnitDocumentation.lua`); count them as here then. Not seen: whether `PLAYER_FLAGS_CHANGED` comes for a nameplate's player; without it their place changes at the next scan.

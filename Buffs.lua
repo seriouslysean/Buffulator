@@ -5,11 +5,12 @@ local Readable = ns.toolkit.Readable
 
 -- The order the key offers buffs in, each with the class that casts it (its options row shows for that class).
 -- "tanks" means you and your group's tanks: Thorns lasts 10 minutes and adds threat, which other players do not want.
+-- waits ranks it with top-ups even once it is gone: it lapses between pulls, and a passing stranger is gone in seconds.
 -- A druid casts their own Mark of the Wild and Thorns, so neither is offered to another druid.
 -- castersFirst goes to everyone, players with mana first: it does less for a warrior or a rogue.
 local BUFFS = {
 	{ key = "MARK_OF_THE_WILD", class = "DRUID" },
-	{ key = "THORNS", class = "DRUID", who = "tanks" },
+	{ key = "THORNS", class = "DRUID", who = "tanks", waits = true },
 	{ key = "ARCANE_INTELLECT", class = "MAGE", castersFirst = true },
 	{ key = "POWER_WORD_FORTITUDE", class = "PRIEST" },
 	{ key = "DIVINE_SPIRIT", class = "PRIEST", castersFirst = true },
@@ -399,11 +400,12 @@ local YOU, GROUP_BUFFED_YOU, GROUPED, GROUP_WAITS, BUFFED_YOU, TARGET, STRANGER,
 	STRANGER_TOP_UP = 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11
 local function TierOf(need)
 	local close = need.unit == "player" or need.grouped
-	if need.why == "missing" and close then
+	local missing = need.why == "missing" and not need.buff.waits
+	if missing and close then
 		return need.unit == "player" and YOU or need.buffedYou and GROUP_BUFFED_YOU or CanWait(need) and GROUP_WAITS or GROUPED
 	elseif need.buffedYou and not close then
 		return BUFFED_YOU
-	elseif need.why ~= "missing" then
+	elseif not missing then
 		return close and TOP_UP or STRANGER_TOP_UP
 	end
 	if need.unit == "target" then
