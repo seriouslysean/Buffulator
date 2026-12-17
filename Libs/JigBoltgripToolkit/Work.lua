@@ -17,7 +17,7 @@ do
 		"Find it in Options, then %s, %s, %s.",
 		"Open the options", "Saved data is from a newer version of %s; it was left unchanged.",
 		"Saved data for %s could not be read; it was set aside and started again.",
-		"Self Found", "Public", "Short range.", "Medium range.", "Long range.", "Solo Self Found", "Close range.",
+		"Self Found", "Short range.", "Medium range.",
 		"Also tracks what your party, guild and friends find.", "Boltgrip's %s %s.",
 	}) do
 		english[text] = true
@@ -1118,14 +1118,12 @@ end
 -- The module gives its own whole sentences, since a sentence built around a slotted word cannot be
 -- translated well.
 
--- Solo is below Self Found: this character alone, where Self Found is every character of the player's.
-work.SOURCE_LEVEL = { SOLO = 0, SELF = 1, FRIENDS = 2, PUBLIC = 3 }
+-- Two levels, both sharing: Self Found shows only the player's own finds, Friends adds what others send (decision 0126).
+work.SOURCE_LEVEL = { SELF = 1, FRIENDS = 2 }
 local SOURCE_CHOICES = {
-	{ value = 0, name = L["Solo Self Found"], opening = L["Close range."], text = function(spec) return spec.solo end },
 	{ value = 1, name = L["Self Found"], opening = L["Short range."], text = function(spec) return spec.self end },
 	{ value = 2, name = FRIENDS, opening = L["Medium range."],
 		text = function(spec) return spec.friends and L["Also tracks what your party, guild and friends find."] end },
-	{ value = 3, name = L["Public"], opening = L["Long range."], text = function(spec) return spec.public end },
 }
 
 -- Values from here are marked, so BuildOptions can refuse source choices built by hand.
@@ -1156,7 +1154,7 @@ end
 -- spec: SourceChoices' fields, label ("Track Recipes From"), shareTooltip, shareNote and onChange.
 function work:SourceRows(module, options, spec)
 	local choices = self:SourceChoices(spec)
-	-- A saved level the module does not offer (Public, while no data ships) becomes the nearest one below it that it does.
+	-- A saved level the module does not offer becomes the nearest one below it that it does, or the lowest offered.
 	if type(options.sourceLevel) == "number" then
 		local nearest = choices[1].value
 		for _, choice in ipairs(choices) do

@@ -6,7 +6,7 @@
 
 -- The module record's fields this file reads: addon, title, short, workingSection, tester, once, state and stateCVars. It
 -- writes category and layout (RegisterModule). A field it reads is part of the contract between the files.
-local MAJOR, MINOR = "JigBoltgripToolkit-2.0", 147
+local MAJOR, MINOR = "JigBoltgripToolkit-2.0", 149
 local lib = LibStub:NewLibrary(MAJOR, MINOR)
 if not lib then
 	return
@@ -53,8 +53,9 @@ function lib.LogLine(event, ...)
 		assert(type(key) == "string" and key:match("^[a-z][a-z0-9_]*$"),
 			("log key %s after %q is not snake_case"):format(tostring(key), tostring(event)))
 		local kind = type(value)
-		local text = value == nil and "-" or kind == "number" and LogNumber(key, value) or kind == "boolean" and tostring(value)
-			or lib.LogValue(value)
+		-- A secret value errors on any compare, so a line that carries one still writes, with the value unread.
+		local text = issecretvalue and issecretvalue(value) and "<secret>" or value == nil and "-"
+			or kind == "number" and LogNumber(key, value) or kind == "boolean" and tostring(value) or lib.LogValue(value)
 		parts[#parts + 1] = key .. "=" .. text
 	end
 	return table.concat(parts, " ")
