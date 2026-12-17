@@ -69,7 +69,7 @@ local function BlessingRows(rows)
 		onChange = Refresh }
 end
 
--- One checkbox per buff your class casts, all on: each buff goes to anyone missing it, Thorns to you and your
+-- One checkbox per buff your class casts, all on: each buff goes to anyone missing it, a damage shield to you and your
 -- group's tanks (Buffs.lua). Built at load, once the class is known.
 local function BuffRows()
 	local rows = {}
@@ -82,7 +82,7 @@ local function BuffRows()
 		local name = buff.class == class and C_Spell.GetSpellName(ns.RANKS[buff.key][1])
 		if name then
 			rows[#rows + 1] = { kind = "checkbox", key = "buff" .. buff.key, label = name, default = true,
-				tooltip = buff.who == "tanks" and L["Offers this buff to you and your group's tanks."]
+				tooltip = buff.shield and L["Offers this buff to you and your group's tanks."]
 					or L["Offers this buff to players who need it."], onChange = Refresh }
 			if buff.castersFirst then
 				-- The stat, not the buff's name: a child repeats its parent's noun, in five words at most.

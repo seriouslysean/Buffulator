@@ -11,15 +11,20 @@ Buffulator's own rules and choices, each with the evidence behind it. What the g
 - Offer each buff to anyone missing it whom it can land on: a rank lands on a player at most 10 levels below the level it is learned at ([warcraft.wiki.gg, World buff](https://warcraft.wiki.gg/wiki/World_buff)). Mark of the Wild's ranks are learned at 1, 10, 20, 30, 40, 50, 60 (build 71139), so a level 29 druid's rank 3 needs a target of level 10 or more (seen).
 - Read each rank's learned level with `C_Spell.GetSpellLevelLearned`; ship only the rank spell IDs (`Data/Seed.lua`, [dev.md](dev.md), "Seeding").
 - Skip a player wearing the group buff that covers the single one (Gift of the Wild, Arcane Brilliance, the Prayers, the Greater Blessings).
-- Order by tier, the closest to you first (`TierOf`, `Buffs.lua`). Tiers 1, 2, 4 and 5 are for a buff the player has none of.
+- Order in three passes, then by tier in each (`BandOf` and `TierOf`, `Buffs.lua`).
+  1. A buff the player has none of.
+  2. A short buff the player has none of, in the same tier order.
+  3. A weaker rank or a buff about to run out.
+- Order the tiers the closest to you first. Tiers 1, 2, 4 and 5 are for a buff the player has none of.
   1. You.
   2. Your party or raid, whoever of them buffed you first.
   3. A stranger who buffed you, for any buff you can give.
   4. Your target.
   5. Other strangers.
-  6. A weaker rank or a buff about to run out on you or your group, and Thorns gone from you or a tank.
+  6. A weaker rank or a buff about to run out on you or your group.
   7. A weaker rank on a stranger.
-- Rank Thorns in tier 6 even once it is gone. It lasts 10 minutes and lapses between pulls. In tier 1 a press went to your own Thorns while a stranger walked past unbuffed (play report, 2026-12-16).
+- Count a buff as short when it lasts less than the longest buff here (`SHORT`, `Data/Seed.lua`). Build 71139 gives 10 minutes for Thorns and Shadow Protection and 60 for the rest. A short buff lapses between pulls. Ranked with the long ones, a press went to your own short buff while a stranger walked past unbuffed (play report, 2026-12-16).
+- Known gap: at a busy spot outside an instance, a group member's short buff waits while strangers missing a long one keep coming. Cast it by hand. Reopen on a play report of it.
 - Keep the player on the line ahead of others in their tier while they need the same buff for the same reason. A closer tier or a failed cast moves it on. With no tiers, an upgrade held the line for 4 and 5 seconds while a player with none ran past (Steam Deck, 2026-12-13, 6b21b30). The order tokens are read in changes at each refresh in a crowd (plates come and go, the mouseover moves, each press changes your target): the line moved between players at a press 59 times in 112 with no cast landing and nobody held back (Steam Deck, Stormwind, 2026-12-09, 0d47a9a).
 - Among players in one tier, take whoever has been in reach longest once the line is free. Start a player over who leaves reach or whose cast failed. In a simulated crowd, with a stranger every 0.5 seconds and a press every 1.5 seconds, a newest first rule reached 34% of the strangers who stood still, against all of them for longest first; it also reached more of those running past, 32% against 4%.
 - Put a stranger who is away (`UnitIsAFK`) behind the others in tier 5. The game hides it in a dungeon or raid (`UnitDocumentation.lua`); count them as here then. Not seen: whether `PLAYER_FLAGS_CHANGED` comes for a nameplate's player; without it their place changes at the next scan.
@@ -29,7 +34,7 @@ Buffulator's own rules and choices, each with the evidence behind it. What the g
   - Hold nobody back for a press during the global cooldown, or without the mana (`C_Spell.IsSpellUsable`): two players went to the back for it (Steam Deck, 2026-12-14, 8f57b07).
   - Not seen: whether 1.5 seconds is long enough for a cast to report back, and whether `UNIT_SPELLCAST_SENT`'s target name matches the name the macro used, with or without the realm.
 - Arcane Intellect and Divine Spirit go to players with mana before warriors and rogues, within your group and within strangers; an option turns those two off for warriors and rogues.
-- Thorns lasts 10 minutes and adds threat, so it goes only to you and your group's tanks: a member whose role is TANK (`UnitGroupRolesAssigned`), or who wears a tank's form or stance (Defensive Stance 71, Bear Form 5487, Dire Bear Form 9634, Righteous Fury 25780 and 407627: the spells players are taught under those names, SpellName and SkillLineAbility, build 71139). Targeting a player gives them no Thorns. A role is set only through the group finder (`Blizzard_GroupFinder_VanillaStyle/Blizzard_LFGVanilla_Listing.lua`), so most parties have none. A shield or a spec would need an inspect per player, which the server drops when flooded (`Blizzard_InspectUI/Camelot/Blizzard_InspectUI.lua`), and the inspect frame has no talents. Not seen: whether another player's form or stance reads as an aura.
+- A buff whose every effect is a damage shield (`SHIELDS`, `Data/Seed.lua`) adds threat and helps only whoever is hit, so it goes only to you and your group's tanks: a member whose role is TANK (`UnitGroupRolesAssigned`), or who wears a tank's form or stance (Defensive Stance 71, Bear Form 5487, Dire Bear Form 9634, Righteous Fury 25780 and 407627: the spells players are taught under those names, SpellName and SkillLineAbility, build 71139). Targeting a player gives them no damage shield. A role is set only through the group finder (`Blizzard_GroupFinder_VanillaStyle/Blizzard_LFGVanilla_Listing.lua`), so most parties have none. A shield or a spec would need an inspect per player, which the server drops when flooded (`Blizzard_InspectUI/Camelot/Blizzard_InspectUI.lua`), and the inspect frame has no talents. Not seen: whether another player's form or stance reads as an aura.
 - Offer no Mark of the Wild or Thorns to another druid, who casts their own. A paladin still gets a blessing they lack: their own blessing is one of the three, and another paladin's is a different one.
 - Buffing a PvP-flagged stranger flags you: allowed by default, said once in chat the first time, with an option to skip them.
 - Read every aura and unit field through the kit's `Readable` before use. In a fight `UNIT_AURA`'s update info has secret fields; a boolean test on `isFullUpdate` raised a Lua error (Steam Deck, 2026-11-26, build 1126.1655). Lua stand-ins cannot make a boolean test fail, so no offline spec guards it.

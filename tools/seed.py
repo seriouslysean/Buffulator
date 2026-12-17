@@ -1,7 +1,7 @@
 """Generate Data/Seed.lua from Blizzard's data tables for one game build.
 
 Inputs: a folder of CSV exports from wago.tools for the build, not committed:
-  for t in SpellName SpellLevels SkillLineAbility; do
+  for t in SpellName SpellLevels SkillLineAbility SpellMisc SpellDuration SpellEffect; do
     curl -fsS "https://wago.tools/db2/$t/csv?build=<build>" -o "<folder>/$t.csv"; done
 
 Usage: python3 -I tools/seed.py <folder> <build> [--allow-changes]
@@ -28,6 +28,9 @@ ROOTS = (
     ("BLESSING_OF_WISDOM", 19742, 25894),
 )
 
+# SpellEffect: Effect 6 applies an aura; EffectAura 15 is a damage shield, which hurts a melee attacker.
+APPLY_AURA, DAMAGE_SHIELD = "6", "15"
+
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Data", "Seed.lua")
 
 
@@ -53,7 +56,31 @@ def build(folder):
     for key, root, group in ROOTS:
         buffs[key] = ranks(key, root)
         covers[key] = ranks(key, group) if group else []
-    return buffs, covers
+
+    durations = {r["ID"]: r for r in rows(folder, "SpellDuration")}
+    index_of = {r["SpellID"]: r["DurationIndex"] for r in rows(folder, "SpellMisc") if r["DifficultyID"] == "0"}
+    auras = {}
+    for r in rows(folder, "SpellEffect"):
+        if r["DifficultyID"] == "0" and r["Effect"] == APPLY_AURA:
+            auras.setdefault(r["SpellID"], set()).add(r["EffectAura"])
+
+    def lasts(key):
+        found = set()
+        for spell in buffs[key]:
+            duration = durations.get(index_of.get(str(spell)))
+            if duration is None or duration["DurationPerLevel"] != "0":
+                sys.exit("seed: %s (%s) has no fixed duration" % (key, spell))
+            found.add(int(duration["Duration"]))
+        if len(found) != 1:
+            sys.exit("seed: %s ranks last different times %s" % (key, sorted(found)))
+        return found.pop()
+
+    length = {key: lasts(key) for key, _, _ in ROOTS}
+    longest = max(length.values())
+    short = {key: buffs[key] for key, _, _ in ROOTS if length[key] < longest}
+    shields = {key: buffs[key] for key, _, _ in ROOTS
+               if all(auras.get(str(s)) == {DAMAGE_SHIELD} for s in buffs[key])}
+    return buffs, covers, short, shields
 
 
 def existing():
@@ -75,9 +102,11 @@ def main():
     if len(sys.argv) < 3:
         sys.exit(__doc__)
     folder, build_id = sys.argv[1], sys.argv[2]
-    buffs, covers = build(folder)
+    buffs, covers, short, shields = build(folder)
     new = {("RANKS", key): ids for key, ids in buffs.items()}
     new.update({("GROUP_RANKS", key): ids for key, ids in covers.items()})
+    new.update({("SHORT", key): ids for key, ids in short.items()})
+    new.update({("SHIELDS", key): ids for key, ids in shields.items()})
     old = existing()
     if "--allow-changes" not in sys.argv:
         for key, ranks in old.items():
@@ -102,6 +131,20 @@ def main():
     lines.append("ns.GROUP_RANKS = {")
     for key, _, _ in ROOTS:
         lines.append("\t%s = %s," % (key, ids(covers[key])))
+    lines.append("}")
+    lines.append("")
+    lines.append("-- Buff -> its ranks, for a buff that lasts less than the longest one here.")
+    lines.append("ns.SHORT = {")
+    for key, _, _ in ROOTS:
+        if key in short:
+            lines.append("\t%s = %s," % (key, ids(short[key])))
+    lines.append("}")
+    lines.append("")
+    lines.append("-- Buff -> its ranks, for a buff whose every effect is a damage shield.")
+    lines.append("ns.SHIELDS = {")
+    for key, _, _ in ROOTS:
+        if key in shields:
+            lines.append("\t%s = %s," % (key, ids(shields[key])))
     lines.append("}")
     with open(OUT, "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")

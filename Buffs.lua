@@ -4,13 +4,11 @@ local _, ns = ...
 local Readable = ns.toolkit.Readable
 
 -- The order the key offers buffs in, each with the class that casts it (its options row shows for that class).
--- "tanks" means you and your group's tanks: Thorns lasts 10 minutes and adds threat, which other players do not want.
--- waits ranks it with top-ups even once it is gone: it lapses between pulls, and a passing stranger is gone in seconds.
 -- A druid casts their own Mark of the Wild and Thorns, so neither is offered to another druid.
 -- castersFirst goes to everyone, players with mana first: it does less for a warrior or a rogue.
 local BUFFS = {
 	{ key = "MARK_OF_THE_WILD", class = "DRUID" },
-	{ key = "THORNS", class = "DRUID", who = "tanks", waits = true },
+	{ key = "THORNS", class = "DRUID" },
 	{ key = "ARCANE_INTELLECT", class = "MAGE", castersFirst = true },
 	{ key = "POWER_WORD_FORTITUDE", class = "PRIEST" },
 	{ key = "DIVINE_SPIRIT", class = "PRIEST", castersFirst = true },
@@ -58,6 +56,10 @@ local coveredBy, rankOf = {}, {}
 local GROUP = math.huge
 for _, buff in ipairs(BUFFS) do
 	buff.ranks = ns.RANKS[buff.key]
+	-- A short buff lapses between pulls, so a missing one waits behind every missing longer one.
+	buff.short = ns.SHORT[buff.key] ~= nil
+	-- A damage shield adds threat and helps only whoever is hit, so it goes to you and your group's tanks.
+	buff.shield = ns.SHIELDS[buff.key] ~= nil
 	-- Its checkbox on the options page; the blessings share one.
 	buff.option = "buff" .. (buff.blessing and "BLESSINGS" or buff.key)
 	for index, spellID in ipairs(buff.ranks) do
@@ -166,7 +168,7 @@ local CAMP = {
 }
 local campRead = {}
 --@end-debug@
--- A group member wearing a tank's form or stance is a tank to Thorns: the only sign another player gives without an
+-- A group member wearing a tank's form or stance is a tank to a damage shield: the only sign another player gives without an
 -- inspect, which the server drops when flooded (Blizzard_InspectUI/Camelot/Blizzard_InspectUI.lua). The spells taught to
 -- players under these names (SpellName and SkillLineAbility, build 1.60.1.71139).
 local TANK_AURAS = { [71] = true, [5487] = true, [9634] = true, [25780] = true, [407627] = true }
@@ -332,7 +334,7 @@ local function Allowed(buff, them)
 	if buff.class == "DRUID" and them.class == "DRUID" then
 		return false
 	end
-	if buff.who ~= "tanks" then
+	if not buff.shield then
 		return true
 	end
 	if not them.grouped then
@@ -400,12 +402,11 @@ local YOU, GROUP_BUFFED_YOU, GROUPED, GROUP_WAITS, BUFFED_YOU, TARGET, STRANGER,
 	STRANGER_TOP_UP = 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11
 local function TierOf(need)
 	local close = need.unit == "player" or need.grouped
-	local missing = need.why == "missing" and not need.buff.waits
-	if missing and close then
+	if need.why == "missing" and close then
 		return need.unit == "player" and YOU or need.buffedYou and GROUP_BUFFED_YOU or CanWait(need) and GROUP_WAITS or GROUPED
 	elseif need.buffedYou and not close then
 		return BUFFED_YOU
-	elseif not missing then
+	elseif need.why ~= "missing" then
 		return close and TOP_UP or STRANGER_TOP_UP
 	end
 	if need.unit == "target" then
@@ -414,6 +415,15 @@ local function TierOf(need)
 	-- Hidden in a dungeon or raid, where they count as here (UnitIsAFK, UnitDocumentation.lua).
 	local away = UnitIsAFK(need.unit)
 	return Readable(away) and away and STRANGER_AWAY or CanWait(need) and STRANGER_WAITS or STRANGER
+end
+
+-- Which pass a need comes in: a buff they have none of (0), then a short buff they have none of (1), then a weaker
+-- rank or a top-up (2). Tiers order each pass (docs/design.md, "Who needs a buff").
+local function BandOf(need)
+	if need.tier >= TOP_UP then
+		return 2
+	end
+	return need.why == "missing" and need.buff.short and 1 or 0
 end
 
 -- The first buff this unit needs from you, as { unit, guid, name, buff, spellID }, or nil and why not, with the spell
@@ -573,8 +583,12 @@ end
 -- stop; then strangers on the move come before those standing still, who are easier to reach later; then whoever has been
 -- in reach longest.
 local function Before(need, best, shown)
-	if not best or need.tier ~= best.tier then
-		return not best or need.tier < best.tier
+	if not best then
+		return true
+	elseif need.band ~= best.band then
+		return need.band < best.band
+	elseif need.tier ~= best.tier then
+		return need.tier < best.tier
 	elseif OnLine(need, shown) or OnLine(best, shown) then
 		return OnLine(need, shown)
 	elseif need.moving ~= best.moving then
@@ -859,6 +873,7 @@ function ns.NextNeed(shown)
 				seen[key] = "needs"
 				reachedAt[key] = reachedAt[key] or now
 				need.tier = TierOf(need)
+				need.band = BandOf(need)
 				need.moving = OnTheMove(need)
 				if Before(need, best, shown) then
 					best = need
@@ -866,7 +881,7 @@ function ns.NextNeed(shown)
 			end
 		end
 	end
-	if not best or best.tier >= BUFFED_YOU then
+	if not best or best.band > 0 or best.tier >= BUFFED_YOU then
 		for guid, buffer in pairs(ns.buffedBy) do
 			local need, failure
 			if not seen[guid] then
@@ -878,6 +893,7 @@ function ns.NextNeed(shown)
 				end
 			elseif need then
 				need.tier, need.moving, reachedAt[guid] = BUFFED_YOU, false, buffer.at
+				need.band = BandOf(need)
 				if Before(need, best, shown) then
 					best = need
 				end

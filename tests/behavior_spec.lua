@@ -1823,13 +1823,21 @@ describe("Rebuff", function()
 		assert.are.equal(PASSER, macro())
 	end)
 
-	-- Thorns ran out on you between pulls, and its press went to you while a stranger walked off.
-	it("offers a stranger with no buff before your own or a tank's Thorns once it is gone", function()
+	-- A short buff ran out on you between pulls, and its press went to you while a stranger walked off.
+	it("offers a stranger with no buff before your own or a tank's short buff once it is gone", function()
 		world.units.player.auras = { MARK_3 }
 		world.units.party1 = { guid = "Player-1-0002", name = "Pal", level = 40, party = true, role = "TANK",
 			auras = { MARK_3 } }
 		stranger(nil)
 		assert.are.equal(PASSER, macro())
+	end)
+
+	-- A missing short buff tied with a top-up, so your Mark about to run out could go before the tank's Thorns.
+	it("offers a tank's missing short buff before your own top-up", function()
+		world.units.player.auras = { wearing(60), 1075 }
+		world.units.party1 = { guid = "Player-1-0002", name = "Pal", level = 40, party = true, role = "TANK",
+			auras = { MARK_3 } }
+		assert.are.equal(HEAD .. "/cast [@party1] Thorns(Rank 3)", macro())
 	end)
 
 	-- A mage who buffed you from behind was never offered: no nameplate, so no unit to read (Steam Deck, 0d47a9a).
