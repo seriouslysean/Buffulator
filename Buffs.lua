@@ -423,7 +423,8 @@ local function BandOf(need)
 	if need.tier >= TOP_UP then
 		return 2
 	end
-	return need.why == "missing" and need.buff.short and 1 or 0
+	-- A stranger who buffed you comes in the first pass for any buff you can give.
+	return need.tier ~= BUFFED_YOU and need.why == "missing" and need.buff.short and 1 or 0
 end
 
 -- Which of one player's needs comes first: a missing buff, a missing short one, then a top-up.

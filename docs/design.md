@@ -14,7 +14,8 @@ Buffulator's own rules and choices, each with the evidence behind it. What the g
 - Order in three passes, then by tier in each (`BandOf` and `TierOf`, `Buffs.lua`).
   1. A buff the player has none of.
   2. A short buff the player has none of, in the same tier order.
-  3. A weaker rank or a buff about to run out. A stranger who buffed you stays in pass 1 for one.
+  3. A weaker rank or a buff about to run out.
+- Keep a stranger who buffed you in pass 1 for any buff you can give, a short one or a stronger rank.
 - Order the tiers the closest to you first. Tiers 1, 2, 4 and 5 are for a buff the player has none of.
   1. You.
   2. Your party or raid, whoever of them buffed you first.
