@@ -426,6 +426,11 @@ local function BandOf(need)
 	return need.why == "missing" and need.buff.short and 1 or 0
 end
 
+-- Which of one player's needs comes first: a missing buff, a missing short one, then a top-up.
+local function PickRank(buff, why)
+	return why ~= "missing" and 2 or buff.short and 1 or 0
+end
+
 -- The first buff this unit needs from you, as { unit, guid, name, buff, spellID }, or nil and why not, with the spell
 -- for a player out of its range. fullName is the scan's own read of it. The client can hide who a unit is even out of combat
 -- (RestrictedActionsConstantsDocumentation.lua), so a hidden one is passed over.
@@ -455,7 +460,7 @@ local function NeedFor(unit, guid, key, fullName)
 		return nil, "secret_level"
 	end
 	local close = unit == "player" or them.grouped
-	-- A missing buff comes before a top-up on the same player.
+	-- On one player a missing buff comes before a missing short one, and both before a top-up.
 	local pick, pickSpell, pickWhy, refused
 	local blessing = BlessingFor(them, level, wearing)
 	for _, entry in ipairs(known) do
@@ -465,7 +470,7 @@ local function NeedFor(unit, guid, key, fullName)
 		refused = refused or (offered and not allowed and not wearing[buff])
 		local spellID = allowed and RankFor(entry.ranks, level)
 		local why = spellID and Wants(wearing[buff], rankOf[spellID], close)
-		if why and (not pick or (why == "missing" and pickWhy ~= "missing")) then
+		if why and (not pick or PickRank(buff, why) < PickRank(pick, pickWhy)) then
 			pick, pickSpell, pickWhy = buff, spellID, why
 		end
 	end

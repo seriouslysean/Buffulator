@@ -59,10 +59,10 @@ def build(folder):
 
     durations = {r["ID"]: r for r in rows(folder, "SpellDuration")}
     index_of = {r["SpellID"]: r["DurationIndex"] for r in rows(folder, "SpellMisc") if r["DifficultyID"] == "0"}
-    auras = {}
+    effects = {}
     for r in rows(folder, "SpellEffect"):
-        if r["DifficultyID"] == "0" and r["Effect"] == APPLY_AURA:
-            auras.setdefault(r["SpellID"], set()).add(r["EffectAura"])
+        if r["DifficultyID"] == "0":
+            effects.setdefault(r["SpellID"], set()).add((r["Effect"], r["EffectAura"]))
 
     def lasts(key):
         found = set()
@@ -78,8 +78,13 @@ def build(folder):
     length = {key: lasts(key) for key, _, _ in ROOTS}
     longest = max(length.values())
     short = {key: buffs[key] for key, _, _ in ROOTS if length[key] < longest}
-    shields = {key: buffs[key] for key, _, _ in ROOTS
-               if all(auras.get(str(s)) == {DAMAGE_SHIELD} for s in buffs[key])}
+    def shield(key):
+        for spell in buffs[key]:
+            if str(spell) not in effects:
+                sys.exit("seed: %s (%s) has no effects" % (key, spell))
+        return all(effects[str(s)] == {(APPLY_AURA, DAMAGE_SHIELD)} for s in buffs[key])
+
+    shields = {key: buffs[key] for key, _, _ in ROOTS if shield(key)}
     return buffs, covers, short, shields
 
 
@@ -113,6 +118,10 @@ def main():
             if new.get(key) != ranks:
                 sys.exit("seed: %s would change from %s to %s; rerun with --allow-changes"
                          % (key, ranks, new.get(key)))
+        # A new short or shield entry changes who is offered what.
+        for key in new:
+            if key[0] in ("SHORT", "SHIELDS") and key not in old:
+                sys.exit("seed: %s would be added; rerun with --allow-changes" % (key,))
     def ids(spells):
         return "{ %s }" % ", ".join(str(s) for s in spells) if spells else "{}"
 

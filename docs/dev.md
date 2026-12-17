@@ -42,14 +42,14 @@ Regenerate `Data/Seed.lua` with `tools/seed.py`; never edit it by hand. Its firs
 
 1. Download the build's `SpellName`, `SpellLevels`, `SkillLineAbility`, `SpellMisc`, `SpellDuration` and `SpellEffect` CSV exports from wago.tools, as the script's docstring shows; never commit them.
 2. Run `python3 -I tools/seed.py <folder> <build>`.
-3. It refuses to drop or change an entry: check it, then add `--allow-changes`.
+3. It refuses to drop or change an entry, or to add a `SHORT` or `SHIELDS` entry: check it, then add `--allow-changes`.
 
 | Table | Source | Rule |
 |---|---|---|
 | `RANKS` | `SkillLineAbility`, `SpellName`, `SpellLevels` | For each buff's rank 1 (listed in `tools/seed.py`), every spell taught on the same skill line under the same name, ordered by `SpellLevels.BaseLevel` |
 | `GROUP_RANKS` | the same tables | The same, from the rank 1 of the group buff that covers each buff |
 | `SHORT` | `SpellMisc`, `SpellDuration` | Each buff that lasts less than the longest one. It refuses a buff whose ranks last different times or grow with level |
-| `SHIELDS` | `SpellEffect` | Each buff whose every applied aura (`Effect` 6) is a damage shield (`EffectAura` 15) |
+| `SHIELDS` | `SpellEffect` | Each buff whose every effect applies a damage shield (`Effect` 6, `EffectAura` 15). It refuses a rank with no effects |
 
 ## Release
 
