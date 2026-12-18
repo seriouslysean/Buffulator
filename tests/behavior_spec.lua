@@ -1070,6 +1070,15 @@ describe("Your target passed over", function()
 		world.units.target = { guid = "Player-1-0003", name = "Rogue", level = 40, auras = {} }
 		assert.are.equal(0, #said(macro))
 	end)
+
+	-- The scan line's 10 second gap also dropped this line for a target picked inside it.
+	it("says why for a target picked seconds after a scan line", function()
+		said(macro)
+		world.units.target = { guid = "Player-1-0003", name = "Rogue", level = 40, auras = {}, far = true }
+		local lines = said(macro)
+		assert.are.equal(1, #lines)
+		assert.is_truthy(lines[1]:find("reason=out_of_range", 1, true))
+	end)
 end)
 
 -- A stranger who walked into reach was never offered: no event comes for that, so nothing scanned again.
