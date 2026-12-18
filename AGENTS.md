@@ -68,7 +68,7 @@ Skills are in `~/Developer/JigBoltgripToolkit/.claude/skills/<name>/SKILL.md`.
 ## Rules
 
 - One job: buffs between you and the players around you. See who needs yours, give it, thank the players who buff you. Ask before building anything beyond that (toolkit `docs/rules.md`, "Does one job").
-- Purely additive: no CVar or setting changes, no key set for the player; it makes one macro, Buffulator, for you once, never again after you delete it (the Keybindings row lets them choose one), no minimap icon. The one frame shows only while someone needs a buff, out of combat.
+- Purely additive: no CVar or setting changes, no key set for the player; it makes one macro, Buffulator, for you once, never again after you delete it (the Keybindings row lets them choose one). The one frame shows only while someone needs a buff, out of combat.
 - One cast per press of Buff Next: its key binding, its general macro, shared by every character, one fixed `/click` line the player places on any bar and which gets its cast as it is pressed, or a tap or click on the line under the portrait. Nothing casts on its own; only the thanks emote is sent without a press.
 - Group members, you and your target are cast on directly; anyone else through `/targetexact` and back (docs/design.md, "Buff Next").
 - Write docs and comments imperatively in one voice: no third person, no attributions or quotes of who decided (toolkit decision 0081).
