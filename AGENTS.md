@@ -18,13 +18,13 @@ Check.
 - Run `scripts/check` before every push. It runs everything CI runs.
 - Turn the hook on once per clone with `git config core.hooksPath .githooks`.
 - Never skip the hook.
-- Set `git config core.fileMode false` in a clone symlinked into the game's `AddOns` folder.
+- Copy a build into the game with `scripts/deploy-deck` or `scripts/deploy-mac`, never a link.
 - Give a new script its bit with `git update-index --chmod=+x`.
 
 Build.
 
 - Find Blizzard's form for a job first, from its source.
-- Get a measured reason and the owner's approval before a departure.
+- Get a measured reason and approval before a departure.
 - Record a departure in `docs/design.md`, "Departs from Blizzard".
 - Check mouse and keyboard and gamepad in game before a release.
 - Read saved data and the game's data before stating a game fact or asking for one.
@@ -61,14 +61,14 @@ Skills are in `~/Developer/JigBoltgripToolkit/.claude/skills/<name>/SKILL.md`.
 - Load `module-review` after every committed batch, and before every release and Deck copy.
 - Load `module-profile` to debug, profile or measure in game.
   - Read the module's records and logs first.
-  - Ask the owner only for what they do not hold.
+  - Ask only what no file, log or test can answer.
   - Ask one question per run.
 - Load `client-audit` on every client update, and when Gethe's `forever` branch moves.
 
 ## Rules
 
 - One job: buffs between you and the players around you. See who needs yours, give it, thank the players who buff you. Ask before building anything beyond that (toolkit `docs/rules.md`, "Does one job").
-- Purely additive: no CVar or setting changes, no key set for the player; it makes one macro, Buffulator, for you once, never again after you delete it (the Keybindings row lets them choose one), no minimap icon. The one frame shows only while someone needs a buff, out of combat.
+- Purely additive: no CVar or setting changes, no key set for the player; it makes one macro, Buffulator, for you once, never again after you delete it (the Keybindings row lets them choose one). The one frame shows only while someone needs a buff, out of combat.
 - One cast per press of Buff Next: its key binding, its general macro, shared by every character, one fixed `/click` line the player places on any bar and which gets its cast as it is pressed, or a tap or click on the line under the portrait. Nothing casts on its own; only the thanks emote is sent without a press.
 - Group members, you and your target are cast on directly; anyone else through `/targetexact` and back (docs/design.md, "Buff Next").
 - Write docs and comments imperatively in one voice: no third person, no attributions or quotes of who decided (toolkit decision 0081).

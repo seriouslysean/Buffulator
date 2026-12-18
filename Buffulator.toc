@@ -9,6 +9,9 @@
 ## SavedVariables: BuffulatorDB
 ## SavedVariablesPerCharacter: BuffulatorCharDB
 ## IconTexture: Interface\Icons\Spell_Holy_WordFortitude
+## AddonCompartmentFunc: JigBoltgripToolkit_OnAddonCompartmentClick
+## AddonCompartmentFuncOnEnter: JigBoltgripToolkit_OnAddonCompartmentEnter
+## AddonCompartmentFuncOnLeave: JigBoltgripToolkit_OnAddonCompartmentLeave
 
 Libs\LibStub\LibStub.lua
 Libs\AceLocale-3.0\AceLocale-3.0.lua

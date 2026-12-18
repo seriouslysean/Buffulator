@@ -2,7 +2,8 @@
 
 ## Setup
 
-- Link the repository into the client as `_forever_/Interface/AddOns/Buffulator`; `/reload` picks up a change to a file.
+- `scripts/deploy-mac` copies the working build into the Mac's game (toolkit decision 0133). It refuses a linked `AddOns/Buffulator`.
+- `/reload` picks up a copied change.
 - Restart the game after adding or removing a file: the client keeps an addon's file list from launch and loads `Bindings.xml` by name, so a removed file warned "Couldn't open Interface/AddOns/Buffulator/Bindings.xml" at every `/reload` until a full restart (Steam Deck, 2026-11-26).
 - Turn the hook on: `git config core.hooksPath .githooks`.
 
@@ -27,7 +28,7 @@ Each also works as `/boltgrip buffulator <command>`.
 
 - Type them in chat. `/buffulator help` lists them in a checkout. A beta or release has none.
 - `/boltgrip log` shows each addon's run.
-- The log records Blizzard's settings and the options at load, each scan, each press with its cast result or error, each thanks, each camp benefit read, and why your target is passed over.
+- The log records Blizzard's settings and the options at load, a scan at most every 10 seconds, each press with its cast result or error, each thanks, each camp benefit read, and why your target is passed over.
 - The working build's timing lines, written at logout, sum the scans: `scan`, and its parts `scan auras`, `scan range` and `scan names`. The rest of `scan` is the other reads of each unit; the rest of `refresh`, the line and the macro. `macro write` times each edit of the macro for a new icon, most of them inside `refresh`. The two edits at a press are not in it.
 
 ## Working build
