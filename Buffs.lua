@@ -589,12 +589,13 @@ local skipped, lastScan, lastScanAt = {}, nil, nil
 -- Why each player read this scan was passed over, by key, and the last line said about your target: the working log
 -- says once per target and reason why the player you target is not offered, so a missed player can be asked about.
 local whyByKey, tracedTarget = {}, nil
--- A crowd walking by changes the counts all the time, so a tester build's short log takes them this far apart.
-local TESTER_SCAN_SECONDS = 60
+-- A crowd walking by changes the counts all the time: 381 lines in one minute in Stormwind on the working build.
+-- A tester build's short log takes them a minute apart, a working build 10 seconds.
+local SCAN_SECONDS = ns.TESTER and 60 or 10
 -- Whether this scan's line could be written, so nothing is counted for one that is dropped; a release drops them all.
 local function Counting()
 	return ns.toolkit:Keeps(ns.module, "scan")
-		and (not ns.TESTER or lastScanAt == nil or GetTime() - lastScanAt >= TESTER_SCAN_SECONDS)
+		and (lastScanAt == nil or GetTime() - lastScanAt >= SCAN_SECONDS)
 end
 local function TraceScan(counts)
 	local reasons = {}
