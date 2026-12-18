@@ -2,8 +2,8 @@
 
 ## Setup
 
-- Link a worktree into the client as `_forever_/Interface/AddOns/Buffulator`, never the main clone. CurseForge's Update deletes through the link (toolkit decision 0131).
-- `/reload` picks up a change to a file.
+- `scripts/deploy-mac` copies the working build into the Mac's game (toolkit decision 0133). It refuses a linked `AddOns/Buffulator`.
+- `/reload` picks up a copied change.
 - Restart the game after adding or removing a file: the client keeps an addon's file list from launch and loads `Bindings.xml` by name, so a removed file warned "Couldn't open Interface/AddOns/Buffulator/Bindings.xml" at every `/reload` until a full restart (Steam Deck, 2026-11-26).
 - Turn the hook on: `git config core.hooksPath .githooks`.
 
