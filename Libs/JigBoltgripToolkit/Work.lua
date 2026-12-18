@@ -329,7 +329,7 @@ function work:RegisterModule(addonName, class)
 	return module
 end
 
--- Selecting our category from addon code is blocked under the gamepad interface; there the player is told where the
+-- Selecting the module's category from addon code is blocked under the gamepad interface; there the player is told where the
 -- page is instead.
 function work:OpenOptions(module)
 	if core.IsGamepadUI() then
@@ -590,6 +590,7 @@ local function SampleMemoryAtLogin(module)
 end
 
 local function WriteTimings(module)
+	work:FlushEvents(module)
 	-- A zone held at logout has nothing of the session after it.
 	core:DropContext(module)
 	core:UpdateMemory()
@@ -628,7 +629,10 @@ local function WatchEvent(module, event, ...)
 	end
 	local handler = watchHandlers[module.addon][event]
 	if handler then
+		-- Timed like an event frame's handlers, so a slow frame can name the log's own work.
+		local started = debugprofilestop()
 		local ok, problem = pcall(handler, ...)
+		work:FrameWork(module, "log " .. event, debugprofilestop() - started)
 		if not ok then
 			if module.tester then problem = core.Scrub(tostring(problem)) end
 			local line = core.LogLine("handler error", "event", event, "message", problem)
@@ -739,9 +743,18 @@ function work.CountList(counts)
 	return table.concat(list, ",")
 end
 
--- Every event a module's frames receive, counted and written once a second as one line, so the log shows what fired
--- around a problem without each handler tracing it.
+-- Every event a module's frames receive, counted and written as one line every 10 seconds, so the log shows what fired
+-- around a problem without each handler tracing it. Every name and count is kept; a line a second filled most of the
+-- log (cairn:tppeg). Logout writes what is left.
+local EVENT_SECONDS = 10
 work.eventCounts = {}
+function work:FlushEvents(module)
+	local state = self.eventCounts[module.addon]
+	if not state or not next(state.counts) then return end
+	local list = work.CountList(state.counts)
+	state.counts = {}
+	work:Trace(module, "events", "names", list)
+end
 function work:CountEvent(module, event)
 	if not core:IsLogging(module) or module.tester then return end
 	local state = self.eventCounts[module.addon]
@@ -752,10 +765,9 @@ function work:CountEvent(module, event)
 	state.counts[event] = (state.counts[event] or 0) + 1
 	if not state.flushing then
 		state.flushing = true
-		C_Timer.After(1, function()
+		C_Timer.After(EVENT_SECONDS, function()
 			state.flushing = false
-			work:Trace(module, "events", "names", work.CountList(state.counts))
-			state.counts = {}
+			work:FlushEvents(module)
 		end)
 	end
 end
@@ -1020,7 +1032,7 @@ function work.ChatBlock()
 end
 
 -- Tooltip text of a row: its tooltip, one line per option for a choice, then its note. The tooltip is the
--- only place addon text can sit beside a Blizzard control without a row of our own.
+-- only place addon text can sit beside a Blizzard control without a row of the module's own.
 local function RowTooltip(row)
 	local lines = { row.tooltip }
 	for _, choice in ipairs(row.kind == "choice" and row.values or {}) do
@@ -1208,8 +1220,8 @@ function work:BuildOptions(module, db, sections)
 				-- Blizzard's own key binding row, as the Controls page shows the Interact Key (Controls.lua).
 				local bindingIndex = C_KeyBindings.GetBindingIndex(row.binding)
 				if bindingIndex then
-					-- No search tag of ours either: one written by addon code taints the search that reads it.
-					-- Not CreateKeybindingEntryInitializer: run by an addon, it leaves functions of ours on the row that
+					-- No search tag of the module's either: one written by addon code taints the search that reads it.
+					-- Not CreateKeybindingEntryInitializer: run by an addon, it leaves the module's functions on the row that
 					-- Options search calls unprotected. The template and data are the ones it passes.
 					initializer = Settings.CreateElementInitializer("KeyBindingFrameBindingTemplate",
 						{ bindingIndex = bindingIndex, search = true })
