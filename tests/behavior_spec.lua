@@ -1071,7 +1071,7 @@ describe("Your target passed over", function()
 		assert.are.equal(0, #said(macro))
 	end)
 
-	-- The scan line's 10 second gap also dropped this line for a target picked inside it.
+	-- A target picked inside the scan line's 10 second gap still gets its line.
 	it("says why for a target picked seconds after a scan line", function()
 		said(macro)
 		world.units.target = { guid = "Player-1-0003", name = "Rogue", level = 40, auras = {}, far = true }
