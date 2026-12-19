@@ -197,10 +197,10 @@ function ns.FightCast(list)
 	fightSet = true
 	wantedText, wantedSpell = "#showtooltip\n" .. line, first
 	button:SetAttribute("macrotext", wantedText)
-	local icon = C_Spell.GetSpellTexture(first) or wantedIcon
+	-- The question mark lets the game draw the step the sequence is on. Any other icon stays put.
 	local started = debugprofilestop()
-	Write(REST_BODY .. "\n" .. line, icon, true)
-	wantedIcon, leftover = icon, true
+	Write(REST_BODY .. "\n" .. line, EMPTY_ICON, true)
+	wantedIcon, leftover = EMPTY_ICON, true
 	local ms = ("%.1f"):format(debugprofilestop() - started)
 	ns.toolkit:Trace(ns.module, "fight cast", "set", true, "text", line, "edit_ms", ms)
 end
