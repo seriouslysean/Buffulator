@@ -197,7 +197,7 @@ function ns.FightCast(list)
 	fightSet = true
 	wantedText, wantedSpell = "#showtooltip\n" .. line, first
 	button:SetAttribute("macrotext", wantedText)
-	-- The question mark lets the game draw the step the sequence is on. Any other icon stays put.
+	-- A spell's icon stays put all fight. The question mark may let the game draw the step the sequence is on.
 	local started = debugprofilestop()
 	Write(REST_BODY .. "\n" .. line, EMPTY_ICON, true)
 	wantedIcon, leftover = EMPTY_ICON, true

@@ -104,7 +104,7 @@ Buffulator's own rules and choices, each with the evidence behind it. What the g
   - A press casts the next one on your friendly target, or on you. A new target or the fight's end starts the list over, and so does its last step (source, `Blizzard_ChatFrameBase/Shared/CastSequenceManager.lua:44-50`).
   - A step moves on only when its cast lands. A target who cannot take a step, too low for its rank or wearing a stronger one, holds the list there until you change target.
   - It casts on a PvP-flagged target you picked, whatever Buff PvP-Flagged Players says. No macro condition reads the flag.
-  - The macro's icon is the question mark through the fight, which draws the step the sequence is on. An icon set to a spell stayed on that spell (Steam Deck, 2026-12-18, build 130fb4d). Not seen: the question mark following the step.
+  - The macro's icon is the question mark through the fight. An icon set to a spell stayed on that spell (Steam Deck, 2026-12-18, build 130fb4d). Not seen: whether the question mark follows the step, with `/click` as the macro's first line.
   - With all your buffs on and no target, a press casts your buffs again.
   - The macro and the button kept a one-buff line through the fight, and the edit took 6.5 ms (Steam Deck, 2026-12-18, build de4adb8).
   - Not seen: a press on a friendly target in a fight, and the full list.

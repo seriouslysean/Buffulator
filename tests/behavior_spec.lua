@@ -541,7 +541,7 @@ describe("Buff Next macro", function()
 			client.Fire("PLAYER_REGEN_DISABLED")
 			world.combat = true
 			assert.are.equal(FIGHT .. case.list, world.macros[1].body)
-			-- A buff's icon stayed on the first step all fight. The question mark follows the step.
+			-- The fight macro takes the question mark, never the first buff's icon.
 			assert.are.equal(134400, world.macros[1].icon)
 			assert.are.equal("#showtooltip\n" .. FIGHT:sub(#REST + 2) .. case.list,
 				_G.BuffulatorBuffNext:GetAttribute("macrotext"))
