@@ -173,13 +173,16 @@ local MACRO_CHARS = 255 -- Blizzard_MacroUI.xml, the macro text box's letters
 local FIGHT_HEAD = "/castsequence [combat,@target,help,nodead][combat,@player] reset=target/combat "
 function ns.FightCast(list)
 	local names = {}
+	-- A spell with no name is passed over. The list stops at the first name that does not fit.
 	for _, entry in ipairs(list) do
 		local name = C_Spell.GetSpellName(entry.spellID)
-		local sep = #names > 0 and ", " or ""
-		if not name or #(REST_BODY .. "\n" .. FIGHT_HEAD .. table.concat(names, ", ") .. sep .. name) > MACRO_CHARS then
-			break
+		if name then
+			local sep = #names > 0 and ", " or ""
+			if #(REST_BODY .. "\n" .. FIGHT_HEAD .. table.concat(names, ", ") .. sep .. name) > MACRO_CHARS then
+				break
+			end
+			names[#names + 1] = name
 		end
-		names[#names + 1] = name
 	end
 	if #names == 0 then
 		ns.toolkit:Trace(ns.module, "fight cast", "set", false)
@@ -212,9 +215,10 @@ function ns.FightOver()
 end
 
 -- Each press in a fight, by path, for the working log.
-button:HookScript("OnClick", function()
+-- The button takes both a key's press and its release, so the line says which.
+button:HookScript("OnClick", function(_, _, down)
 	if InCombatLockdown() then
-		ns.toolkit:Trace(ns.module, "fight press", "path", "button")
+		ns.toolkit:Trace(ns.module, "fight press", "path", "button", "down", down == true)
 	end
 end)
 
