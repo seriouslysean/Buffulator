@@ -1273,7 +1273,7 @@ function ns.InitBuffs()
 		AutoMake()
 	end
 	handlers.PLAYER_REGEN_DISABLED = function()
-		-- Before Listen forgets the buffs read, and while lockdown has not started (toolkit docs/game.md).
+		-- While lockdown has not started (toolkit docs/game.md).
 		ns.FightCast(ns.FightSpells())
 		Listen(true)
 		ns.RequestRefresh()

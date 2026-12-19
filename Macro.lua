@@ -172,7 +172,7 @@ end)
 local MACRO_CHARS = 255 -- Blizzard_MacroUI.xml, the macro text box's letters
 local FIGHT_HEAD = "/castsequence [combat,@target,help,nodead][combat,@player] reset=target/combat "
 function ns.FightCast(list)
-	local names = {}
+	local names, first = {}, nil
 	-- A spell with no name is passed over. The list stops at the first name that does not fit.
 	for _, entry in ipairs(list) do
 		local name = C_Spell.GetSpellName(entry.spellID)
@@ -182,6 +182,7 @@ function ns.FightCast(list)
 				break
 			end
 			names[#names + 1] = name
+			first = first or entry.spellID
 		end
 	end
 	if #names == 0 then
@@ -194,9 +195,9 @@ function ns.FightCast(list)
 	local line = FIGHT_HEAD .. table.concat(names, ", ")
 	-- Our edit's UPDATE_MACROS comes back to UpdateMacro inside the call, before lockdown.
 	fightSet = true
-	wantedText, wantedSpell = "#showtooltip\n" .. line, list[1].spellID
+	wantedText, wantedSpell = "#showtooltip\n" .. line, first
 	button:SetAttribute("macrotext", wantedText)
-	local icon = C_Spell.GetSpellTexture(list[1].spellID) or wantedIcon
+	local icon = C_Spell.GetSpellTexture(first) or wantedIcon
 	local started = debugprofilestop()
 	Write(REST_BODY .. "\n" .. line, icon, true)
 	wantedIcon, leftover = icon, true
