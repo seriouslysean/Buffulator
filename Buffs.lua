@@ -514,38 +514,31 @@ local function NeedFor(unit, guid, key, fullName)
 		left = left, class = them.class, grouped = them.grouped, direct = direct }
 end
 
--- The fight's list, set as a fight starts: every buff you can give, the ones you want first, by their pass, then least
--- time left, then the rest by pass. Restricted code reads no aura in a fight (RestrictedEnvironment.lua), so the list is
--- all there is until it ends. With your buffs hidden, all come in pass order. A blessing is the one for your class.
+-- The fight's list, set as a fight starts: every buff you can give, by pass (a long buff before a short one), then in
+-- the order you know them. Restricted code reads no aura in a fight (RestrictedEnvironment.lua), so the list reads none
+-- either. A blessing is the first for your class.
+local WORN_NOTHING = {}
 function ns.FightSpells()
 	local list = {}
 	if not known[1] then
 		return list
 	end
-	local key, level = UnitGUID("player"), UnitLevel("player")
+	local level = UnitLevel("player")
 	if not Readable(level) then
 		return list
 	end
-	local wearing = not C_Secrets.ShouldAurasBeSecret() and Readable(key) and Wearing("player", key) or {}
 	local them = Learn("player")
-	local blessing = BlessingFor(them, level, wearing)
+	local blessing = BlessingFor(them, level, WORN_NOTHING)
 	for index, entry in ipairs(known) do
 		local buff = entry.buff
 		local spellID = RankFor(entry.ranks, level)
 		if spellID and (not buff.blessing or buff == blessing) and Allowed(buff, them) then
-			local worn = wearing[buff]
-			local why = Wants(worn, rankOf[spellID], true)
-			list[#list + 1] = { spellID = spellID, wanted = why and 0 or 1, order = PickRank(buff, why or "missing"),
-				expires = why and worn and worn.expires or 0, index = index }
+			list[#list + 1] = { spellID = spellID, order = PickRank(buff, "missing"), index = index }
 		end
 	end
 	table.sort(list, function(a, b)
-		if a.wanted ~= b.wanted then
-			return a.wanted < b.wanted
-		elseif a.order ~= b.order then
+		if a.order ~= b.order then
 			return a.order < b.order
-		elseif a.expires ~= b.expires then
-			return a.expires < b.expires
 		end
 		return a.index < b.index
 	end)

@@ -529,11 +529,11 @@ describe("Buff Next macro", function()
 		assert.are.equal(REST, world.macros[1].body)
 	end)
 
-	-- The fight's list held only your missing buffs, so a fully buffed player had nothing to cast on a friend.
+	-- A fully buffed player gets the whole list in a fight, so a friend they target can take any buff.
 	local FIGHT = REST .. "\n/castsequence [combat,@target,help,nodead][combat,@player] reset=target/combat "
 	for _, case in ipairs({ { what = "every buff for a fully buffed player", auras = { MARK_3, 1075 },
 		list = "Mark of the Wild, Thorns" },
-		{ what = "your missing buff first", auras = { MARK_3 }, list = "Thorns, Mark of the Wild" } }) do
+		{ what = "every buff in pass order, whatever you lack", auras = { MARK_3 }, list = "Mark of the Wild, Thorns" } }) do
 		it("sets a fight list of " .. case.what, function()
 			macro()
 			world.units.player.auras = case.auras
