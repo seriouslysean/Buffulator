@@ -36,6 +36,8 @@ local held = {}
 local unread = true
 -- A press's cast was still in the macro when a fight began.
 local leftover = false
+-- The fight's list is set, and holds until the fight ends.
+local fightSet = false
 
 -- Ours are the general macros of this name holding our line; the player's own macro of this name is never edited.
 -- The list is read again only after a change we did not make: our own edit keeps the name, so no index moves.
@@ -85,7 +87,7 @@ end
 
 -- Sets the button's text, and the macro's icon to the spell it casts; nothing in combat, when the game refuses.
 function ns.UpdateMacro(need)
-	if InCombatLockdown() then
+	if InCombatLockdown() or fightSet then
 		return
 	end
 	local text = ns.MacroBody(need)
@@ -143,8 +145,12 @@ end
 local pressed = CreateFrame("Button", addonName .. "Macro", UIParent)
 ns.macroButton = pressed
 pressed:SetScript("OnClick", function()
+	if InCombatLockdown() then
+		ns.toolkit:Trace(ns.module, "fight press", "path", "macro")
+		return
+	end
 	-- An early press edits nothing: each edit takes 3 to 6 ms (docs/design.md, "Buff Next"), and there are two a press.
-	if InCombatLockdown() or not wantedText or TooEarly(wantedSpell) then
+	if not wantedText or TooEarly(wantedSpell) then
 		return
 	end
 	-- This press takes a fight's leftover cast out itself; left to UpdateMacro, the edit's UPDATE_MACROS would, mid-run.
@@ -157,6 +163,59 @@ pressed:SetScript("OnClick", function()
 			Write(REST_BODY, wantedIcon, true)
 		end
 	end)
+end)
+
+-- As a fight starts, the button and our macros cast the fight's list in turn, one per press, on your friendly target or
+-- on you. Set in PLAYER_REGEN_DISABLED, before lockdown (toolkit decision 0134). Changing target or leaving the fight
+-- starts the list over, and so does its last step (CastSequenceManager.lua). The first refresh after the fight puts the
+-- normal text back.
+local MACRO_CHARS = 255 -- Blizzard_MacroUI.xml, the macro text box's letters
+local FIGHT_HEAD = "/castsequence [combat,@target,help,nodead][combat,@player] reset=target/combat "
+function ns.FightCast(list)
+	local names = {}
+	for _, entry in ipairs(list) do
+		local name = C_Spell.GetSpellName(entry.spellID)
+		local sep = #names > 0 and ", " or ""
+		if not name or #(REST_BODY .. "\n" .. FIGHT_HEAD .. table.concat(names, ", ") .. sep .. name) > MACRO_CHARS then
+			break
+		end
+		names[#names + 1] = name
+	end
+	if #names == 0 then
+		ns.toolkit:Trace(ns.module, "fight cast", "set", false)
+		-- A fight right after another, before its refresh, keeps no list from the last one.
+		fightSet = false
+		ns.UpdateMacro(ns.CurrentNeed())
+		return
+	end
+	local line = FIGHT_HEAD .. table.concat(names, ", ")
+	-- Our edit's UPDATE_MACROS comes back to UpdateMacro inside the call, before lockdown.
+	fightSet = true
+	wantedText, wantedSpell = "#showtooltip\n" .. line, list[1].spellID
+	button:SetAttribute("macrotext", wantedText)
+	local icon = C_Spell.GetSpellTexture(list[1].spellID) or wantedIcon
+	local started = debugprofilestop()
+	Write(REST_BODY .. "\n" .. line, icon, true)
+	wantedIcon, leftover = icon, true
+	local ms = ("%.1f"):format(debugprofilestop() - started)
+	ns.toolkit:Trace(ns.module, "fight cast", "set", true, "text", line, "edit_ms", ms)
+end
+
+-- Whether the fight's list is set.
+function ns.FightCastSet()
+	return fightSet
+end
+
+-- The fight is over, so the next refresh puts the normal text back.
+function ns.FightOver()
+	fightSet = false
+end
+
+-- Each press in a fight, by path, for the working log.
+button:HookScript("OnClick", function()
+	if InCombatLockdown() then
+		ns.toolkit:Trace(ns.module, "fight press", "path", "button")
+	end
 end)
 
 local function Make()

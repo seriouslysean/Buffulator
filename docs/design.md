@@ -98,7 +98,13 @@ Buffulator's own rules and choices, each with the evidence behind it. What the g
 - Undo a hand edit of the macro as it is saved. Not seen in game.
 - Its icon: the buff the button will cast, or Spell_ChargeNegative (135768, a minus sign) while nobody needs one: it reads as none, no player spell uses it, and a slot with nothing to cast does not look ready. Not seen in game.
 - One cast per press: the key binding, the macro, or a tap or click on the line under the portrait. Nothing casts on its own.
-  - Not seen: a press leaving no blocked-action line and Interact still working; the binding row under Keybindings reachable by d-pad; a press on you and a group member from a mouse and keyboard bar, with a target kept, and nothing in a fight.
+  - Not seen: a press leaving no blocked-action line and Interact still working; the binding row under Keybindings reachable by d-pad; a press on you and a group member from a mouse and keyboard bar, with a target kept.
+- Set a fight's list as the fight starts, in `PLAYER_REGEN_DISABLED` (toolkit decision 0134): `/castsequence [combat,@target,help,nodead][combat,@player] reset=target/combat`, then every buff you can give.
+  - Your missing buffs first, each pass in order, then the rest. A blessing is the one for your class.
+  - A press casts the next one on your friendly target, or on you. A new target or the fight's end starts the list over, and so does its last step (source, `Blizzard_ChatFrameBase/Shared/CastSequenceManager.lua:44-50`).
+  - The macro and the button kept the line through the fight, and the edit took 6.5 ms (Steam Deck, 2026-12-18, build de4adb8).
+  - With all your buffs on and no target, a press casts your buffs again.
+  - Not seen: a press on a friendly target in a fight.
 
 ## The line under the portrait
 

@@ -529,6 +529,23 @@ describe("Buff Next macro", function()
 		assert.are.equal(REST, world.macros[1].body)
 	end)
 
+	-- The fight's list held only your missing buffs, so a fully buffed player had nothing to cast on a friend.
+	local FIGHT = REST .. "\n/castsequence [combat,@target,help,nodead][combat,@player] reset=target/combat "
+	for _, case in ipairs({ { what = "every buff for a fully buffed player", auras = { MARK_3, 1075 },
+		list = "Mark of the Wild, Thorns" },
+		{ what = "your missing buff first", auras = { MARK_3 }, list = "Thorns, Mark of the Wild" } }) do
+		it("sets a fight list of " .. case.what, function()
+			macro()
+			world.units.player.auras = case.auras
+			client.Fire("UNIT_AURA", "player")
+			client.Fire("PLAYER_REGEN_DISABLED")
+			world.combat = true
+			assert.are.equal(FIGHT .. case.list, world.macros[1].body)
+			assert.are.equal("#showtooltip\n" .. FIGHT:sub(#REST + 2) .. case.list,
+				_G.BuffulatorBuffNext:GetAttribute("macrotext"))
+		end)
+	end
+
 	-- A hidden cooldown cannot be compared, and is no reason to drop a press.
 	it("takes a press when the cooldown is hidden", function()
 		world.units.nameplate1 = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }
