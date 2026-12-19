@@ -165,9 +165,8 @@ The emotes offered, in options order, with what each shows at one player and at 
 
 ## Departs from Blizzard
 
-Neither row is approved.
+The row is not approved.
 
 | Blizzard | Buffulator | Reason and measurement | Approved | Returns when |
 |---|---|---|---|---|
 | A burst or late data is waited for with a zero-delay deferral or the event that ends the wait | Two fixed waits (`Buffs.lua`): `AUTO_MACRO_SECONDS`, 10 s after login before the macro is made, so one the game has not read yet is not made twice; `CAST_WAIT`, 1.5 s after a press before it counts as having cast nothing, since a `/targetexact` miss sends no event | Not measured: whether macros are readable at `UPDATE_MACROS` or `PLAYER_LOGIN`; how long a cast takes to report | No | An event says the macros are read; a measured cast time gives the wait, or an event reports a press that casts nothing |
-| An addon declares `AddonCompartmentFunc` in its TOC for the game's addon menu | No entry | None recorded. Not measured: the addon menu under the Gamepad UI, and what a press may open there (toolkit `docs/game.md`, "Addon list and menu") | No | The entry is in the TOC |

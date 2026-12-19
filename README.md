@@ -8,6 +8,8 @@ Ever lose a buff in a crowd, or forget who just buffed you? Buffulator finds who
 
 > The name's Jig Boltgrip! I make gadgets to make my life easier. Why, you ask? It's simple. I may be smart, but I'm a warrior at heart. Every second saved is another for smashing!
 
+> Corvus is a great friend, but buffing a crowd takes him forever, and I'm stuck waiting. So I fitted a ring with some junk I had lying around. Now his buffing goes much quicker, and it gives him a little zap when it's time to say thanks. We're out of town sooner, and I get to smash with all his buffs on!
+
 ## Features
 
 - Buffs the next player who needs one of yours, one press at a time

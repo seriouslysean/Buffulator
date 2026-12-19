@@ -605,18 +605,18 @@ end
 local function Failure(guid, name)
 	return (guid and failures[guid]) or (name and failures[name])
 end
--- The last scan for the working log, one line when it changes: how many units and friendly players it read, how many
--- nameplates the game gave, how many players need a buff, and why the others were passed over.
+-- The last scan for the working log, one line when it changes and the gap has passed: how many units and friendly
+-- players it read, how many nameplates the game gave, how many players need a buff, and why the others were passed over.
 local skipped, lastScan, lastScanAt = {}, nil, nil
 -- Why each player read this scan was passed over, by key, and the last line said about your target: the working log
 -- says once per target and reason why the player you target is not offered, so a missed player can be asked about.
 local whyByKey, tracedTarget = {}, nil
--- A crowd walking by changes the counts all the time, so a tester build's short log takes them this far apart.
-local TESTER_SCAN_SECONDS = 60
+-- A crowd walking by changes the counts all the time: 381 lines in one minute in Stormwind on the working build.
+-- A tester build's short log takes them a minute apart, a working build 10 seconds.
+local SCAN_SECONDS = ns.TESTER and 60 or 10
 -- Whether this scan's line could be written, so nothing is counted for one that is dropped; a release drops them all.
-local function Counting()
-	return ns.toolkit:Keeps(ns.module, "scan")
-		and (not ns.TESTER or lastScanAt == nil or GetTime() - lastScanAt >= TESTER_SCAN_SECONDS)
+local function Counting(logging)
+	return logging and (lastScanAt == nil or GetTime() - lastScanAt >= SCAN_SECONDS)
 end
 local function TraceScan(counts)
 	local reasons = {}
@@ -769,7 +769,9 @@ function ns.NextNeed(shown)
 			lastSeen[guid] = nil
 		end
 	end
-	local counts = Counting() and { units = 0, friendly = 0, plates = 0, needs = 0 }
+	-- The target line reads every scan's reasons, so only the counts wait out the gap.
+	local logging = ns.toolkit:Keeps(ns.module, "scan")
+	local counts = Counting(logging) and { units = 0, friendly = 0, plates = 0, needs = 0 }
 	wipe(seen)
 	wipe(skipped)
 	wipe(whyByKey)
@@ -852,9 +854,11 @@ function ns.NextNeed(shown)
 				end
 				why = "failed_before"
 			end
+			if logging and (failure or not need) then
+				whyByKey[key] = why
+			end
 			if counts and failure then
 				skipped[why] = (skipped[why] or 0) + 1
-				whyByKey[key] = why
 			elseif counts then
 				local friendly = why ~= "not_friendly_player" and why ~= "secret_unit"
 				counts.friendly = counts.friendly + (friendly and 1 or 0)
@@ -871,7 +875,6 @@ function ns.NextNeed(shown)
 					counts.needs = counts.needs + 1
 				else
 					skipped[why] = (skipped[why] or 0) + 1
-					whyByKey[key] = why
 				end
 			end
 			if need and not failure then
@@ -925,7 +928,7 @@ function ns.NextNeed(shown)
 	if counts and not (ns.TESTER and answer) then
 		TraceScan(counts)
 	end
-	if counts then
+	if logging then
 		local why = targetHidden and "secret_identity" or (targetKey and whyByKey[targetKey])
 		local said = why and (targetKey or "?") .. why
 		if why and why ~= "not_friendly_player" and said ~= tracedTarget then
