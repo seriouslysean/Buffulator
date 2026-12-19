@@ -4,12 +4,11 @@ local _, ns = ...
 local Readable = ns.toolkit.Readable
 
 -- The order the key offers buffs in, each with the class that casts it (its options row shows for that class).
--- "tanks" means you and your group's tanks: Thorns lasts 10 minutes and adds threat, which other players do not want.
 -- A druid casts their own Mark of the Wild and Thorns, so neither is offered to another druid.
 -- castersFirst goes to everyone, players with mana first: it does less for a warrior or a rogue.
 local BUFFS = {
 	{ key = "MARK_OF_THE_WILD", class = "DRUID" },
-	{ key = "THORNS", class = "DRUID", who = "tanks" },
+	{ key = "THORNS", class = "DRUID" },
 	{ key = "ARCANE_INTELLECT", class = "MAGE", castersFirst = true },
 	{ key = "POWER_WORD_FORTITUDE", class = "PRIEST" },
 	{ key = "DIVINE_SPIRIT", class = "PRIEST", castersFirst = true },
@@ -57,6 +56,10 @@ local coveredBy, rankOf = {}, {}
 local GROUP = math.huge
 for _, buff in ipairs(BUFFS) do
 	buff.ranks = ns.RANKS[buff.key]
+	-- A short buff lapses between pulls, so a missing one waits behind every missing longer one.
+	buff.short = ns.SHORT[buff.key] ~= nil
+	-- A damage shield adds threat and helps only whoever is hit, so it goes to you and your group's tanks.
+	buff.shield = ns.SHIELDS[buff.key] ~= nil
 	-- Its checkbox on the options page; the blessings share one.
 	buff.option = "buff" .. (buff.blessing and "BLESSINGS" or buff.key)
 	for index, spellID in ipairs(buff.ranks) do
@@ -165,7 +168,7 @@ local CAMP = {
 }
 local campRead = {}
 --@end-debug@
--- A group member wearing a tank's form or stance is a tank to Thorns: the only sign another player gives without an
+-- A group member wearing a tank's form or stance is a tank to a damage shield: the only sign another player gives without an
 -- inspect, which the server drops when flooded (Blizzard_InspectUI/Camelot/Blizzard_InspectUI.lua). The spells taught to
 -- players under these names (SpellName and SkillLineAbility, build 1.60.1.71139).
 local TANK_AURAS = { [71] = true, [5487] = true, [9634] = true, [25780] = true, [407627] = true }
@@ -331,7 +334,7 @@ local function Allowed(buff, them)
 	if buff.class == "DRUID" and them.class == "DRUID" then
 		return false
 	end
-	if buff.who ~= "tanks" then
+	if not buff.shield then
 		return true
 	end
 	if not them.grouped then
@@ -414,6 +417,21 @@ local function TierOf(need)
 	return Readable(away) and away and STRANGER_AWAY or CanWait(need) and STRANGER_WAITS or STRANGER
 end
 
+-- Which pass a need comes in: a buff they have none of (0), then a short buff they have none of (1), then a weaker
+-- rank or a top-up (2). Tiers order each pass (docs/design.md, "Who needs a buff").
+local function BandOf(need)
+	if need.tier >= TOP_UP then
+		return 2
+	end
+	-- A stranger who buffed you comes in the first pass for any buff you can give.
+	return need.tier ~= BUFFED_YOU and need.why == "missing" and need.buff.short and 1 or 0
+end
+
+-- Which of one player's needs comes first: a missing buff, a missing short one, then a top-up.
+local function PickRank(buff, why)
+	return why ~= "missing" and 2 or buff.short and 1 or 0
+end
+
 -- The first buff this unit needs from you, as { unit, guid, name, buff, spellID }, or nil and why not, with the spell
 -- for a player out of its range. fullName is the scan's own read of it. The client can hide who a unit is even out of combat
 -- (RestrictedActionsConstantsDocumentation.lua), so a hidden one is passed over.
@@ -443,7 +461,7 @@ local function NeedFor(unit, guid, key, fullName)
 		return nil, "secret_level"
 	end
 	local close = unit == "player" or them.grouped
-	-- A missing buff comes before a top-up on the same player.
+	-- On one player a missing buff comes before a missing short one, and both before a top-up.
 	local pick, pickSpell, pickWhy, refused
 	local blessing = BlessingFor(them, level, wearing)
 	for _, entry in ipairs(known) do
@@ -453,7 +471,7 @@ local function NeedFor(unit, guid, key, fullName)
 		refused = refused or (offered and not allowed and not wearing[buff])
 		local spellID = allowed and RankFor(entry.ranks, level)
 		local why = spellID and Wants(wearing[buff], rankOf[spellID], close)
-		if why and (not pick or (why == "missing" and pickWhy ~= "missing")) then
+		if why and (not pick or PickRank(buff, why) < PickRank(pick, pickWhy)) then
 			pick, pickSpell, pickWhy = buff, spellID, why
 		end
 	end
@@ -571,8 +589,12 @@ end
 -- stop; then strangers on the move come before those standing still, who are easier to reach later; then whoever has been
 -- in reach longest.
 local function Before(need, best, shown)
-	if not best or need.tier ~= best.tier then
-		return not best or need.tier < best.tier
+	if not best then
+		return true
+	elseif need.band ~= best.band then
+		return need.band < best.band
+	elseif need.tier ~= best.tier then
+		return need.tier < best.tier
 	elseif OnLine(need, shown) or OnLine(best, shown) then
 		return OnLine(need, shown)
 	elseif need.moving ~= best.moving then
@@ -860,6 +882,7 @@ function ns.NextNeed(shown)
 				seen[key] = "needs"
 				reachedAt[key] = reachedAt[key] or now
 				need.tier = TierOf(need)
+				need.band = BandOf(need)
 				need.moving = OnTheMove(need)
 				if Before(need, best, shown) then
 					best = need
@@ -867,7 +890,7 @@ function ns.NextNeed(shown)
 			end
 		end
 	end
-	if not best or best.tier >= BUFFED_YOU then
+	if not best or best.band > 0 or best.tier >= BUFFED_YOU then
 		for guid, buffer in pairs(ns.buffedBy) do
 			local need, failure
 			if not seen[guid] then
@@ -879,6 +902,7 @@ function ns.NextNeed(shown)
 				end
 			elseif need then
 				need.tier, need.moving, reachedAt[guid] = BUFFED_YOU, false, buffer.at
+				need.band = BandOf(need)
 				if Before(need, best, shown) then
 					best = need
 				end

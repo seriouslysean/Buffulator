@@ -1832,6 +1832,41 @@ describe("Rebuff", function()
 		assert.are.equal(PASSER, macro())
 	end)
 
+	-- A short buff ran out on you between pulls, and its press went to you while a stranger walked off.
+	it("offers a stranger with no buff before your own or a tank's short buff once it is gone", function()
+		world.units.player.auras = { MARK_3 }
+		world.units.party1 = { guid = "Player-1-0002", name = "Pal", level = 40, party = true, role = "TANK",
+			auras = { MARK_3 } }
+		stranger(nil)
+		assert.are.equal(PASSER, macro())
+	end)
+
+	-- A missing short buff tied with a top-up, so your Mark about to run out could go before the tank's Thorns.
+	it("offers a tank's missing short buff before your own top-up", function()
+		world.units.player.auras = { wearing(60), 1075 }
+		world.units.party1 = { guid = "Player-1-0002", name = "Pal", level = 40, party = true, role = "TANK",
+			auras = { MARK_3 } }
+		assert.are.equal(HEAD .. "/cast [@party1] Thorns(Rank 3)", macro())
+	end)
+
+	-- A priest's stranger who buffed you and lacked a short buff dropped behind everyone missing a long one.
+	it("offers a stranger who buffed you, lacking a short buff and a stronger rank, before another stranger's missing buff", function()
+		local FORT, FORT_2, SHADOW = 1243, 1244, 976
+		LEARNED[FORT], LEARNED[FORT_2], LEARNED[SHADOW] = 1, 12, 30
+		SUBTEXT[FORT], SUBTEXT[FORT_2], SUBTEXT[SHADOW] = "Rank 1", "Rank 2", "Rank 1"
+		NAMES[FORT], NAMES[FORT_2], NAMES[SHADOW] = "Power Word: Fortitude", "Power Word: Fortitude", "Shadow Protection"
+		for id in pairs(KNOWN) do KNOWN[id] = nil end
+		KNOWN[FORT], KNOWN[FORT_2], KNOWN[SHADOW] = true, true, true
+		world.units.player = { guid = "Player-1-0001", name = "Me", level = 40, class = "PRIEST", auras = { FORT_2, SHADOW } }
+		client.Fire("SPELLS_CHANGED")
+		world.units.nameplate1 = { guid = "Player-1-0005", name = "Kindly", level = 40, auras = { FORT } }
+		world.units.nameplate2 = { guid = "Player-1-0003", name = "Passer", level = 40, auras = {} }
+		ns.buffedBy["Player-1-0005"] = { name = "Kindly", at = world.now, spellID = 1243 }
+		local text = macro()
+		LEARNED[FORT], LEARNED[FORT_2], LEARNED[SHADOW] = nil, nil, nil
+		assert.is_truthy(text:find("/targetexact Kindly\n", 1, true), text)
+	end)
+
 	-- A mage who buffed you from behind was never offered: no nameplate, so no unit to read (Steam Deck, 0d47a9a).
 	describe("someone who buffed you from off screen", function()
 		local AGON = HEAD .. "/targetexact Agon Eilli\n/cast [help,nodead] Mark of the Wild(Rank 3)\n/cleartarget"

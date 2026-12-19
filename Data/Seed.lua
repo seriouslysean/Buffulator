@@ -26,3 +26,14 @@ ns.GROUP_RANKS = {
 	BLESSING_OF_MIGHT = { 25782, 25916 },
 	BLESSING_OF_WISDOM = { 25894, 25918 },
 }
+
+-- Buff -> its ranks, for a buff that lasts less than the longest one here.
+ns.SHORT = {
+	THORNS = { 467, 782, 1075, 8914, 9756, 9910 },
+	SHADOW_PROTECTION = { 976, 10957, 10958 },
+}
+
+-- Buff -> its ranks, for a buff whose every effect is a damage shield.
+ns.SHIELDS = {
+	THORNS = { 467, 782, 1075, 8914, 9756, 9910 },
+}
