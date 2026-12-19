@@ -13,6 +13,7 @@ Ever lose a buff in a crowd, or forget who just buffed you? Buffulator finds who
 ## Features
 
 - Buffs the next player who needs one of yours, one press at a time
+- In a fight, Buff Next becomes a cast sequence of your buffs, on your target or on you
 - Picks the best rank each player can take
 - Buffs you first, then your group, whoever just buffed you, your target and players around you
 - Stays on each player until you buff them or they leave range
