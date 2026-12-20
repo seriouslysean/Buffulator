@@ -38,6 +38,8 @@ local unread = true
 local leftover = false
 -- The fight's list is set, and holds until the fight ends.
 local fightSet = false
+-- The fight list's spell names, and when Buff Next was last pressed in the fight.
+local fightNames, fightPressedAt = {}, nil
 
 -- Ours are the general macros of this name holding our line; the player's own macro of this name is never edited.
 -- The list is read again only after a change we did not make: our own edit keeps the name, so no index moves.
@@ -146,6 +148,7 @@ local pressed = CreateFrame("Button", addonName .. "Macro", UIParent)
 ns.macroButton = pressed
 pressed:SetScript("OnClick", function()
 	if InCombatLockdown() then
+		fightPressedAt = GetTime()
 		ns.toolkit:Trace(ns.module, "fight press", "path", "macro")
 		return
 	end
@@ -173,6 +176,7 @@ local MACRO_CHARS = 255 -- Blizzard_MacroUI.xml, the macro text box's letters
 local FIGHT_HEAD = "/castsequence [combat,@target,help,nodead][combat,@player] reset=target/combat "
 function ns.FightCast(list)
 	local names, first = {}, nil
+	wipe(fightNames)
 	-- A spell with no name is passed over. The list stops at the first name that does not fit.
 	for _, entry in ipairs(list) do
 		local name = C_Spell.GetSpellName(entry.spellID)
@@ -182,6 +186,7 @@ function ns.FightCast(list)
 				break
 			end
 			names[#names + 1] = name
+			fightNames[name] = true
 			first = first or entry.spellID
 		end
 	end
@@ -210,15 +215,28 @@ function ns.FightCastSet()
 	return fightSet
 end
 
+-- Whether a spell is on the fight's list. The sequence casts by name, so any rank counts.
+function ns.FightSpell(spellID)
+	local name = spellID and C_Spell.GetSpellName(spellID)
+	return name ~= nil and fightNames[name] == true
+end
+
+-- Whether Buff Next was pressed in the fight in the last few seconds.
+function ns.FightPressed(window)
+	return fightPressedAt ~= nil and GetTime() - fightPressedAt < window
+end
+
 -- The fight is over, so the next refresh puts the normal text back.
 function ns.FightOver()
 	fightSet = false
+	fightPressedAt = nil
 end
 
 -- Each press in a fight, by path, for the working log.
 -- The button takes both a key's press and its release, so the line says which.
 button:HookScript("OnClick", function(_, _, down)
 	if InCombatLockdown() then
+		fightPressedAt = GetTime()
 		ns.toolkit:Trace(ns.module, "fight press", "path", "button", "down", down == true)
 	end
 end)
