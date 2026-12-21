@@ -372,7 +372,10 @@ local function Facts(unit)
 	end
 	local class, pvp, level = select(2, UnitClass(unit)), UnitIsPVP(unit), UnitLevel(unit)
 	facts.class, facts.grouped = Readable(class) and class or nil, InGroup(unit)
-	facts.pvp, facts.level = Readable(pvp) and pvp, Readable(level) and level or nil
+	facts.pvp, facts.level = nil, Readable(level) and level or nil
+	if Readable(pvp) then
+		facts.pvp = pvp
+	end
 	-- Kept once complete: what the client has not told yet is asked for again at the next scan.
 	facts.kept = unit ~= "mouseover" and facts.guid ~= nil and facts.name ~= nil and facts.name ~= UNKNOWNOBJECT
 		and facts.class ~= nil and facts.level ~= nil and facts.level ~= 0
@@ -502,7 +505,7 @@ local function NeedFor(facts)
 	end
 	local unit = facts.unit
 	-- Buffing a player whose PvP is on flags you when yours is off; group members are always buffed.
-	local flagsYou = unit ~= "player" and not facts.grouped and facts.pvp == true and factsOf.player.pvp ~= true
+	local flagsYou = unit ~= "player" and not facts.grouped and facts.pvp == true and factsOf.player.pvp == false
 	if flagsYou and not ns.db.buffFlagged then
 		return nil, "flagged"
 	end
@@ -1249,15 +1252,14 @@ local function Changed(unit)
 	end
 end
 
--- Whether a list of aura instances names one of these, or hides any.
+-- A value the client keeps from addons; nil is none.
+local function Hidden(value)
+	return value ~= nil and not Readable(value)
+end
+
+-- Whether a list of aura instances names one of these, or hides one.
 local function NamesOurs(list, ids)
-	if list == nil then
-		return false
-	end
-	if not Readable(list) then
-		return true
-	end
-	for _, id in ipairs(list) do
+	for _, id in ipairs(list or {}) do
 		if not Readable(id) or ids[id] then
 			return true
 		end
@@ -1272,23 +1274,22 @@ local function TouchesOurs(unit, info)
 	if not (Readable(info) and entry and entry.key and entry.readable) then
 		return true
 	end
+	-- In a fight, or as one starts, the fields are hidden.
+	if Hidden(info.isFullUpdate) or Hidden(info.addedAuras) or Hidden(info.removedAuraInstanceIDs)
+		or Hidden(info.updatedAuraInstanceIDs) then
+		return true
+	end
 	-- An update that names no aura says nothing about them.
 	if info.addedAuras == nil and info.removedAuraInstanceIDs == nil and info.updatedAuraInstanceIDs == nil then
 		return true
 	end
-	if info.isFullUpdate ~= nil and (not Readable(info.isFullUpdate) or info.isFullUpdate) then
+	if info.isFullUpdate then
 		return true
 	end
 	if NamesOurs(info.removedAuraInstanceIDs, entry.ids) or NamesOurs(info.updatedAuraInstanceIDs, entry.ids) then
 		return true
 	end
-	if info.addedAuras == nil then
-		return false
-	end
-	if not Readable(info.addedAuras) then
-		return true
-	end
-	for _, aura in ipairs(info.addedAuras) do
+	for _, aura in ipairs(info.addedAuras or {}) do
 		if not Readable(aura.spellId) or coveredBy[aura.spellId] or TANK_AURAS[aura.spellId] then
 			return true
 		end
@@ -1303,7 +1304,12 @@ function ns.InitBuffs()
 		handlers[event], later[event] = ns.RequestRefresh, true
 	end
 	handlers.UNIT_AURA = function(unit, info)
-		if Readable(unit) and SCANNED[unit] and TouchesOurs(unit, info) then
+		if not (Readable(unit) and SCANNED[unit]) then
+			return
+		end
+		-- An aura on a mob or a hostile player says nothing of who they are.
+		local facts = factsOf[unit]
+		if not (facts and facts.kept and facts.exists and not facts.friend) and TouchesOurs(unit, info) then
 			Changed(unit)
 		end
 	end
