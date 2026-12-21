@@ -269,7 +269,11 @@ end
 function ns.AutoMakeMacro()
 	-- Read afresh: a list taken before the game had read its macros would be empty.
 	listed = false
-	if InCombatLockdown() or ns.account.macroMade or #Ours() > 0 or not ns.IdleIcon() then
+	-- One of ours already there counts as made, so it stays deleted once you delete it.
+	if #Ours() > 0 then
+		ns.account.macroMade = true
+	end
+	if InCombatLockdown() or ns.account.macroMade or not ns.IdleIcon() then
 		return
 	end
 	if Full() then

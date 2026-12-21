@@ -743,6 +743,23 @@ describe("Buff Next macro made by itself", function()
 	end
 end)
 
+-- A macro of ours from saved data with no record that it was made came back after you deleted it.
+describe("Buff Next macro found already made", function()
+	before_each(function()
+		reset()
+		startWithoutMacro()
+	end)
+
+	it("stays deleted once you delete it", function()
+		world.macros[1] = { name = "Buffulator", body = "/click BuffulatorMacro" }
+		later(10)
+		world.macros[1] = nil
+		client.Fire("SPELLS_CHANGED")
+		later(10)
+		assert.is_nil(world.macros[1])
+	end)
+end)
+
 -- The macro was tried for once, so a paladin learning a first buff or a fight at that moment meant none until the next login.
 describe("Buff Next macro kept from being made", function()
 	before_each(function()
