@@ -2552,3 +2552,84 @@ describe("Thanks", function()
 		assert.are.same({ "THANK Kindly" }, world.emotes)
 	end)
 end)
+
+-- Each found by a whole-addon review (2026-12-20).
+describe("Review findings", function()
+	-- A stranger who buffed you, seen only by mouseover, was offered Mark they wore once they left view.
+	it("offers no buff a hovered player was seen wearing after they leave view", function()
+		reset()
+		start()
+		world.offscreen = { ["Player-1-0007"] = { class = "MAGE", name = "Agon", surname = "Eilli", level = 38 } }
+		world.units.mouseover = { guid = "Player-1-0007", name = "Agon Eilli", level = 38, class = "MAGE",
+			auras = { MARK_3 } }
+		aura(1, 1461, "Player-1-0007")
+		assert.are.equal("none", macro())
+		world.units.mouseover = nil
+		client.Fire("UPDATE_MOUSEOVER_UNIT")
+		assert.are.equal("none", macro())
+	end)
+
+	-- Two buffs from one player read after a fight kept the older one's time.
+	it("keeps the latest buff time from a player whose buffs are read after a fight", function()
+		local SECRET = {}
+		local baseSecret = issecretvalue
+		issecretvalue = function(value) return value == SECRET or baseSecret(value) end
+		reset()
+		world.units.nameplate1 = { guid = "Player-1-0005", name = "Kindly", level = 20, auras = {} }
+		start()
+		world.secret = SECRET
+		world.combat, world.aurasHidden = true, false
+		client.Fire("PLAYER_REGEN_DISABLED")
+		world.aurasHidden = true
+		later(1)
+		local older = { 1243, expires = world.now + 1800, duration = 1800, caster = "Player-1-0005" }
+		later(5)
+		local newer = { 1244, expires = world.now + 1800, duration = 1800, caster = "Player-1-0005" }
+		table.insert(world.units.player.auras, newer)
+		table.insert(world.units.player.auras, older)
+		client.Fire("UNIT_AURA", "player", { isFullUpdate = SECRET, addedAuras = SECRET })
+		later(5)
+		world.combat, world.aurasHidden = false, false
+		client.Fire("PLAYER_REGEN_ENABLED")
+		issecretvalue = baseSecret
+		assert.are.equal(newer.expires - 1800, ns.buffedBy["Player-1-0005"].at)
+	end)
+
+	-- A stranger who turned PvP on stayed offered with Buff PvP-Flagged Players off.
+	it("stops offering a stranger who turns PvP on, with flagged players off", function()
+		reset()
+		start()
+		ns.settings.buffFlagged:SetValue(false)
+		world.units.nameplate1 = { guid = "Player-1-0003", name = "Bare", level = 40, auras = {} }
+		assert.is_truthy(macro():find("Bare", 1, true))
+		world.units.nameplate1.pvp = true
+		client.Fire("UNIT_FACTION", "nameplate1")
+		later(1)
+		assert.are.equal("none", _G.BuffulatorBuffNext:GetAttribute("macrotext") or "none")
+	end)
+
+	-- A group member the game gave no range answer for was not offered once it did.
+	it("offers a group member as soon as the game answers their range", function()
+		reset()
+		start()
+		world.units.party1 = { guid = "Player-1-0002", name = "Faraway", level = 40, party = true, auras = {},
+			unchecked = true }
+		assert.are.equal("none", macro())
+		world.units.party1.unchecked = nil
+		for _ = 1, 10 do
+			later(0.2)
+		end
+		assert.is_truthy((_G.BuffulatorBuffNext:GetAttribute("macrotext") or ""):find("@party1", 1, true))
+	end)
+
+	-- The line named a player while the rank text had not loaded and the button had no cast.
+	it("names nobody on the line while the button has no cast", function()
+		reset()
+		world.subtext = {}
+		start()
+		world.units.nameplate1 = { guid = "Player-1-0003", name = "Bare", level = 40, auras = {} }
+		assert.are.equal("none", macro())
+		assert.is_false(world.lineFrame ~= nil and world.lineFrame.shown == true
+			and world.lineFrame.name.text == "Bare")
+	end)
+end)

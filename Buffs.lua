@@ -490,7 +490,8 @@ local function NeedFor(unit, guid, key, fullName)
 	spent.range = spent.range + debugprofilestop() - started
 	--@end-debug@
 	if inRange == nil then
-		return nil, "no_range_answer"
+		-- Watched like a player too far, so they are offered once the game answers.
+		return nil, "no_range_answer", pickSpell
 	end
 	if inRange == false then
 		return nil, "out_of_range", pickSpell
@@ -862,7 +863,7 @@ function ns.NextNeed(shown)
 				need.buffedYou = guid ~= nil and ns.buffedBy[guid] ~= nil
 			end
 			-- Only this player's own read: a token keeps its last player's until they are read.
-			local read = wearingOf[unit]
+			local read = unit == "mouseover" and hovered or wearingOf[unit]
 			read = guid and read and read.key == key and read.readable and read
 			local given = guid and gaveTo[guid] or NOTHING_WORN
 			if read then
@@ -1069,8 +1070,9 @@ local function Refresh()
 	end
 	WatchRange()
 	TraceNext(need, why)
-	ns.ShowNeed(need)
 	ns.UpdateMacro(need)
+	-- The line names nobody while the button has no cast, as when the rank text has not loaded.
+	ns.ShowNeed(need and ns.Armed() and need or nil)
 end
 -- A burst of events (a crowd's auras, a roster change) shares one scan on the next frame.
 ns.RequestRefresh = ns.toolkit:Coalesce(ns.module, Refresh, 0, "refresh")
@@ -1201,7 +1203,7 @@ end
 -- PLAYER_FLAGS_CHANGED is a player going away or coming back.
 local SCAN_EVENTS = { "UNIT_AURA", "UPDATE_MOUSEOVER_UNIT", "UNIT_IN_RANGE_UPDATE", "GROUP_ROSTER_UPDATE",
 	"PLAYER_TARGET_CHANGED", "UNIT_LEVEL", "PLAYER_ROLES_ASSIGNED", "NAME_PLATE_UNIT_ADDED",
-	"NAME_PLATE_UNIT_REMOVED", "PLAYER_FLAGS_CHANGED" }
+	"NAME_PLATE_UNIT_REMOVED", "PLAYER_FLAGS_CHANGED", "UNIT_FACTION" }
 
 local frame
 local listening = false
@@ -1243,6 +1245,8 @@ function ns.InitBuffs()
 	end
 	handlers.UNIT_AURA = Changed
 	handlers.PLAYER_FLAGS_CHANGED = Changed
+	-- A player's PvP flag (Blizzard_NamePlateUnitFrame.lua).
+	handlers.UNIT_FACTION = Changed
 	handlers.UPDATE_MOUSEOVER_UNIT = function()
 		Changed("mouseover")
 	end

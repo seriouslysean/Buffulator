@@ -155,8 +155,12 @@ local function Landed(aura)
 	local ends = ns.toolkit.Readable(aura.expirationTime) and aura.expirationTime > 0 and aura.expirationTime
 		or now + aura.duration
 	local at = math.min(now, ends - aura.duration)
-	ns.buffedBy[guid] = { name = name, at = at,
-		spellID = ns.toolkit.Readable(aura.spellId) and aura.spellId or nil }
+	-- After a fight their buffs are read in any order, so the latest landing is kept.
+	local before = ns.buffedBy[guid]
+	if not before or before.at <= at then
+		ns.buffedBy[guid] = { name = name, at = at,
+			spellID = ns.toolkit.Readable(aura.spellId) and aura.spellId or nil }
+	end
 	ns.IncomingLanded(at)
 	ns.toolkit:Trace(ns.module, "buffed by", "name", name, "spell", aura.spellId)
 	if Quiet() then
