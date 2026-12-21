@@ -81,6 +81,12 @@ function ns.StartWorkingLog()
 		UNIT_SPELLCAST_SUCCEEDED = TraceCast("succeeded"),
 		UNIT_SPELLCAST_FAILED = TraceCast("failed"),
 		UNIT_SPELLCAST_FAILED_QUIET = TraceCast("failed_quiet"),
+		-- Your own emote as chat shows it: whom the game aimed a thanks at.
+		CHAT_MSG_TEXT_EMOTE = function(text, _, _, _, _, _, _, _, _, _, _, guid)
+			if ns.toolkit.Readable(text) and ns.toolkit.Readable(guid) and guid == UnitGUID("player") then
+				ns.toolkit:Trace(ns.module, "emote shown", "text", text)
+			end
+		end,
 		UI_ERROR_MESSAGE = function(_, message)
 			if ns.FightCastSet() and InCombatLockdown() then
 				if ns.FightPressed(PRESS_WINDOW) then

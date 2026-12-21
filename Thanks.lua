@@ -80,11 +80,13 @@ local function PickEmote()
 	return #checked > 0 and checked[math.random(#checked)] or last
 end
 
+-- With no name the game aims an emote at your target; this name keeps it at nobody (warcraft.wiki.gg, API_DoEmote).
+local NOBODY = "none"
 -- The game's own emote, at the player by name, or at nobody when name is nil. Its result is
 -- for the working log only: PerformEmote also returns false for an emote that went out (docs/design.md, "Thanks").
 local function Emote(name, token)
 	lastEmote = token
-	return C_ChatInfo.PerformEmote(token, name) ~= false
+	return C_ChatInfo.PerformEmote(token, name or NOBODY) ~= false
 end
 
 local function Delay()
@@ -145,10 +147,12 @@ local function Landed(aura)
 	if guid == UnitGUID("player") or not C_PlayerInfo.GUIDIsPlayer(guid) then
 		return Skip(aura, "not_player")
 	end
-	local name = UnitNameFromGUID(guid)
+	local name, surname = UnitNameFromGUID(guid)
 	if not ns.toolkit.Readable(name) then
 		return Skip(aura, "caster_unnamed")
 	end
+	-- Two players near you can share a first name.
+	name = NameUtil.GetFullNameWithoutRealm(name, ns.toolkit.Readable(surname) and surname or nil)
 	local now = GetTime()
 	-- Read after a fight, a buff landed earlier: it ran from its end less its duration.
 	local ends = ns.toolkit.Readable(aura.expirationTime) and aura.expirationTime > 0 and aura.expirationTime
@@ -168,6 +172,10 @@ local function Landed(aura)
 	if (thankedUntil[guid] and now < thankedUntil[guid])
 		or (thankedInGroup[guid] and C_PartyInfo.IsGUIDInGroup(guid)) then
 		return Skip(aura, "thanked")
+	end
+	-- Landed early in a long fight: a player outside your group is likely gone, as for the offer by name.
+	if now - at >= ns.OFF_SCREEN_SECONDS and not C_PartyInfo.IsGUIDInGroup(guid) then
+		return Skip(aura, "late")
 	end
 	-- A second buff from a player already waited for leaves the wait alone, so their thanks goes out while they are near.
 	if waiting and waiting.buffs[guid] then

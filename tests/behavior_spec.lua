@@ -101,7 +101,7 @@ Spell = { CreateFromSpellID = function(_, id)
 end }
 UnitNameFromGUID = function(guid)
 	for _, unit in pairs(world.units) do
-		if unit.guid == guid then return unit.name end
+		if unit.guid == guid then return unit.name, unit.surname end
 	end
 	local away = world.offscreen and world.offscreen[guid]
 	return away and away.name
@@ -215,6 +215,7 @@ EditMacro = function(index, name, icon, body)
 		for slot, sorted in ipairs(general) do world.macros[slot] = sorted end
 	end
 end
+client.unset.MacroFrame = true -- Blizzard_MacroUI loads as its window first opens.
 GetMacroBody = function(index) return world.macros[index] and world.macros[index].body end
 
 -- Nothing shows under the portrait.
@@ -657,6 +658,32 @@ describe("Buff Next macro", function()
 			macro()
 			assert.are.equal(body, world.macros[2].body)
 		end
+	end)
+
+	-- Each new icon put the macro window's saved text back over what the player was typing.
+	it("leaves the macro alone while Blizzard's macro window is open, and catches up once it closes", function()
+		macro()
+		world.units.nameplate1 = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }
+		local open = true
+		MacroFrame = { IsShown = function() return open end }
+		local before = world.macros[1].icon
+		macro()
+		local during = world.macros[1].icon
+		open = false
+		macro()
+		MacroFrame = nil
+		assert.are.same({ before, MARK_2 }, { during, world.macros[1].icon })
+	end)
+
+	-- Dead, you were offered the players around you.
+	it("names nobody while you are dead, and looks again once you are back", function()
+		world.units.nameplate1 = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }
+		world.units.player.dead = true
+		assert.are.equal("none", macro())
+		world.units.player.dead = false
+		client.Fire("PLAYER_UNGHOST")
+		later(0)
+		assert.is_truthy(_G.BuffulatorBuffNext:GetAttribute("macrotext"):find("Lowbie", 1, true))
 	end)
 
 	it("writes the macro again after the player edits it", function()
@@ -1525,6 +1552,14 @@ describe("Paladin blessings", function()
 		return macro():match("%] (Blessing[^\n]+)") or "none"
 	end
 
+	-- A fight's first press cast Kings over the Wisdom you gave yourself by hand.
+	it("keeps the blessing you wear from yourself in the fight's list", function()
+		world.units.player.auras = { { WISDOM, caster = ME, duration = 0 } }
+		client.Fire("UNIT_AURA", "player")
+		client.Fire("PLAYER_REGEN_DISABLED")
+		assert.is_truthy(_G.BuffulatorBuffNext:GetAttribute("macrotext"):find("reset=target/combat Blessing of Wisdom$"))
+	end)
+
 	for class, picks in pairs({
 		WARRIOR = { "Kings", "Might", "none" }, ROGUE = { "Kings", "Might", "none" },
 		MAGE = { "Wisdom", "Kings", "none" }, PRIEST = { "Wisdom", "Kings", "none" }, WARLOCK = { "Wisdom", "Kings", "none" },
@@ -2076,6 +2111,18 @@ describe("Rebuff", function()
 			assert.are.equal(AGON, macro())
 		end)
 
+		-- Read as flagged while in view, they were offered by name with no word that the cast flags you.
+		for _, pvp in ipairs({ true, false }) do
+			it("is offered with flagsYou " .. tostring(pvp) .. " when last seen with PvP " .. (pvp and "on" or "off"), function()
+				world.units.target = { guid = "Player-1-0007", name = "Agon Eilli", level = 38, auras = {}, far = true, pvp = pvp }
+				client.Fire("PLAYER_TARGET_CHANGED")
+				macro()
+				world.units.target = nil
+				assert.are.equal(AGON, macro())
+				assert.are.equal(pvp, ns.CurrentNeed().flagsYou)
+			end)
+		end
+
 		it("is not offered while you skip PvP-flagged players, since their flag cannot be read", function()
 			ns.db.buffFlagged = false
 			assert.are.equal("none", macro())
@@ -2503,16 +2550,30 @@ describe("Thanks", function()
 		-- Counted as thanked from the catch-up for the buff's whole length, their next buff went unthanked.
 		it("thanks them again for a buff after the one caught up runs out", function()
 			fight(function()
-				blessing(0, 300)
+				blessing(0, 60)
 				hiddenUpdate()
-				later(290)
 			end)
 			table.remove(world.units.player.auras)
-			later(10)
+			later(40)
 			aura(9, 1243, "Player-1-0005")
 			later(11)
 			assert.are.same({ "THANK Kindly", "THANK Kindly" }, world.emotes)
 		end)
+
+		-- A stranger was thanked ten minutes after their buff, long gone.
+		for _, case in ipairs({ { who = "a stranger", sent = {} }, { who = "a group member", sent = { "THANK Kindly" } } }) do
+			it("thanks " .. case.who .. " " .. #case.sent .. " time(s) for a buff that landed early in a long fight", function()
+				if #case.sent > 0 then
+					ns.db.thankInParty = true
+					world.units.party1 = world.units.nameplate1
+				end
+				fight(function()
+					landsHidden()
+					later(30)
+				end)
+				assert.are.same(case.sent, world.emotes)
+			end)
+		end
 
 		it("lists your buffs in the log as the fight starts and ends", function()
 			local trace, isLogging, said = ns.toolkit.Trace, core.IsLogging, {}
@@ -2539,10 +2600,18 @@ describe("Thanks", function()
 		assert.are.same({ "THANK Kindly" }, world.emotes)
 	end)
 
+	-- Thanked by first name alone, which another player nearby may share.
+	it("thanks a player by their full name", function()
+		world.units.nameplate1.surname = "Heart"
+		aura(1, 1243, "Player-1-0005")
+		later(11)
+		assert.are.same({ "THANK Kindly Heart" }, world.emotes)
+	end)
+
 	-- With only /praise checked, a thanks to two players sent nothing: the player's own pick goes out at one or at several.
 	for _, case in ipairs({
 		{ what = "one player", checked = { "PRAISE" }, players = 1, sent = { "PRAISE Kindly" } },
-		{ what = "two players", checked = { "PRAISE" }, players = 2, sent = { "PRAISE nil" } },
+		{ what = "two players", checked = { "PRAISE" }, players = 2, sent = { "PRAISE none" } },
 	}) do
 		it("thanks " .. case.what .. " with /praise checked as " .. case.sent[1],
 			function()

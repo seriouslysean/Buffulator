@@ -102,6 +102,11 @@ function ns.UpdateMacro(need)
 		end
 	end
 	local icon = text and C_Spell.GetSpellTexture(need.spellID) or ns.IdleIcon() or EMPTY_ICON
+	-- An edit makes Blizzard's macro window put its saved text back over what the player is typing (Blizzard_MacroUI.lua,
+	-- OnEvent). The first refresh after it closes writes the macro.
+	if MacroFrame and MacroFrame:IsShown() then
+		return
+	end
 	local changed = icon ~= wantedIcon or leftover
 	wantedIcon = icon
 	if changed or unread then
