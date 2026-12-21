@@ -56,6 +56,8 @@ end
 -- you, so a refresh is asked for at each. Both count from when the buff landed, which a fight can hide for a while.
 function ns.IncomingLanded(at)
 	local since = GetTime() - at
+	-- Their buff is often none of ours, so its aura update starts no scan.
+	ns.RequestRefresh()
 	C_Timer.After(math.max(ns.OFF_SCREEN_SECONDS - since, 0), ns.RequestRefresh)
 	C_Timer.After(math.max(ns.BUFFED_BY_SECONDS + 1 - since, 0), ns.RequestRefresh)
 end
@@ -77,18 +79,25 @@ function ns.ShowNeed(need)
 	local color = GetCVarBool(CLASS_COLOR_CVAR) and need.class and RAID_CLASS_COLORS[need.class] or nil
 	-- Below whatever Blizzard shows under the portrait, read again each time, since a pet or form comes and goes.
 	local under = CONTAINER and CONTAINER:IsShown() and CONTAINER:GetHeight() > EMPTY_HEIGHT or false
-	if frame:IsShown() and shown.icon == icon and shown.name == need.name and shown.back == back and shown.others == others
-		and shown.color == color and shown.under == under then
+	local same = frame:IsShown() and shown.icon == icon and shown.name == need.name and shown.back == back
+		and shown.color == color and shown.under == under
+	if same and shown.others == others then
 		return
 	end
 	shown.icon, shown.name, shown.back, shown.others, shown.color, shown.under = icon, need.name, back, others, color, under
-	frame.back:SetShown(back)
-	frame.icon:SetTexture(icon)
-	frame.name:SetText(color and color:WrapTextInColorCode(need.name) or need.name)
+	-- In a crowd the count changes far more often than the player.
+	if not same then
+		frame.back:SetShown(back)
+		frame.icon:SetTexture(icon)
+		frame.name:SetText(color and color:WrapTextInColorCode(need.name) or need.name)
+	end
 	frame.count:SetText(others > 0 and ("+%d"):format(others) or "")
 	-- One line within the frame, so a long name is cut short before its count or the frames beside it.
 	local room = WIDTH - ICON_SIZE - 2 * GAP - frame.count:GetUnboundedStringWidth()
 	frame.name:SetWidth(math.min(math.ceil(frame.name:GetUnboundedStringWidth()), room))
+	if same then
+		return
+	end
 	frame:ClearAllPoints()
 	if under then
 		frame:SetPoint("TOPLEFT", CONTAINER, "BOTTOMLEFT", 0, -GAP)
