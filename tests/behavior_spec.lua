@@ -2262,6 +2262,19 @@ describe("Thanks", function()
 		assert.are.equal(3, lands(4))
 	end)
 
+	-- A group member thanked, then met again after you left, stayed thanked until their first buff ran out.
+	it("thanks a former group member's next buff right after you leave", function()
+		ns.db.thankInParty = true
+		world.units.party1 = { guid = "Player-1-0005", name = "Kindly", level = 20, party = true, auras = {} }
+		aura(1, 1243, "Player-1-0005")
+		later(5)
+		assert.are.equal(1, #world.emotes)
+		client.Fire("GROUP_LEFT", 1, "Party-1")
+		aura(2, 1459, "Player-1-0005")
+		later(5)
+		assert.are.equal(2, #world.emotes)
+	end)
+
 	-- A thanks waiting as you died marked its player thanked, so their next buff got none.
 	it("thanks a player for their next buff when you die before the first thanks", function()
 		aura(1, 1243, "Player-1-0005")

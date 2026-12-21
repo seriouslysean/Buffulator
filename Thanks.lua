@@ -319,7 +319,11 @@ function ns.InitThanks()
 				waiting = nil
 			end
 		end,
+		-- A group member thanked there is thanked again after you leave, even before their buff runs out.
 		GROUP_LEFT = function()
+			for guid in pairs(thankedInGroup) do
+				thankedUntil[guid] = nil
+			end
 			wipe(thankedInGroup)
 		end,
 	}, { unit = { UNIT_AURA = "player" } })
