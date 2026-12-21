@@ -2292,6 +2292,22 @@ describe("Thanks", function()
 		assert.are.equal(2, #world.emotes)
 	end)
 
+	-- A player who left the group was thanked as a stranger, then thanked again for the same buff when you left.
+	it("thanks a stranger once per buff after they left your group and then you leave", function()
+		ns.db.thankInParty = true
+		world.units.party1 = { guid = "Player-1-0005", name = "Kindly", level = 20, party = true, auras = {} }
+		aura(1, 1243, "Player-1-0005")
+		later(1801)
+		world.units.party1 = nil
+		aura(2, 1459, "Player-1-0005")
+		later(5)
+		assert.are.equal(2, #world.emotes)
+		client.Fire("GROUP_LEFT", 1, "Party-1")
+		aura(3, 1459, "Player-1-0005")
+		later(5)
+		assert.are.equal(2, #world.emotes)
+	end)
+
 	-- A thanks waiting as you died marked its player thanked, so their next buff got none.
 	it("thanks a player for their next buff when you die before the first thanks", function()
 		aura(1, 1243, "Player-1-0005")
@@ -2606,20 +2622,6 @@ describe("Review findings", function()
 		client.Fire("UNIT_FACTION", "nameplate1")
 		later(1)
 		assert.are.equal("none", _G.BuffulatorBuffNext:GetAttribute("macrotext") or "none")
-	end)
-
-	-- A group member the game gave no range answer for was not offered once it did.
-	it("offers a group member as soon as the game answers their range", function()
-		reset()
-		start()
-		world.units.party1 = { guid = "Player-1-0002", name = "Faraway", level = 40, party = true, auras = {},
-			unchecked = true }
-		assert.are.equal("none", macro())
-		world.units.party1.unchecked = nil
-		for _ = 1, 10 do
-			later(0.2)
-		end
-		assert.is_truthy((_G.BuffulatorBuffNext:GetAttribute("macrotext") or ""):find("@party1", 1, true))
 	end)
 
 	-- The line named a player while the rank text had not loaded and the button had no cast.

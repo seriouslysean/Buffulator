@@ -490,8 +490,7 @@ local function NeedFor(unit, guid, key, fullName)
 	spent.range = spent.range + debugprofilestop() - started
 	--@end-debug@
 	if inRange == nil then
-		-- Watched like a player too far, so they are offered once the game answers.
-		return nil, "no_range_answer", pickSpell
+		return nil, "no_range_answer"
 	end
 	if inRange == false then
 		return nil, "out_of_range", pickSpell
@@ -1201,6 +1200,7 @@ end
 -- ours, as Blizzard keeps costly events off while they cannot matter (Blizzard_UnitFrame/Shared/CompactUnitFrame.lua).
 -- UNIT_IN_RANGE_UPDATE is a group member walking into or out of range; strangers have no such event.
 -- PLAYER_FLAGS_CHANGED is a player going away or coming back.
+-- UNIT_FACTION is a player's PvP flag changing.
 local SCAN_EVENTS = { "UNIT_AURA", "UPDATE_MOUSEOVER_UNIT", "UNIT_IN_RANGE_UPDATE", "GROUP_ROSTER_UPDATE",
 	"PLAYER_TARGET_CHANGED", "UNIT_LEVEL", "PLAYER_ROLES_ASSIGNED", "NAME_PLATE_UNIT_ADDED",
 	"NAME_PLATE_UNIT_REMOVED", "PLAYER_FLAGS_CHANGED", "UNIT_FACTION" }

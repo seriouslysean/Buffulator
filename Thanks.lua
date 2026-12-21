@@ -118,9 +118,8 @@ local function SendThanks()
 	end
 	for guid, ends in pairs(buffs) do
 		thankedUntil[guid] = ends
-		if C_PartyInfo.IsGUIDInGroup(guid) then
-			thankedInGroup[guid] = true
-		end
+		-- Thanked outside your group, the mark from an earlier group goes, so leaving later clears only today's members.
+		thankedInGroup[guid] = C_PartyInfo.IsGUIDInGroup(guid) or nil
 	end
 end
 
