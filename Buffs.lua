@@ -528,7 +528,9 @@ function ns.FightSpells()
 		return list
 	end
 	local them = Learn("player")
+	-- One whose caster is hidden gives no answer, and a fight with no list casts nothing, so the class decides then.
 	local blessing = BlessingFor(them, level, Wearing("player", UnitGUID("player")) or WORN_NOTHING)
+		or BlessingFor(them, level, WORN_NOTHING)
 	for index, entry in ipairs(known) do
 		local buff = entry.buff
 		local spellID = RankFor(entry.ranks, level)
