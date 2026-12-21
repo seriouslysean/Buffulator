@@ -101,7 +101,7 @@ Spell = { CreateFromSpellID = function(_, id)
 end }
 UnitNameFromGUID = function(guid)
 	for _, unit in pairs(world.units) do
-		if unit.guid == guid then return unit.name end
+		if unit.guid == guid then return unit.name, unit.surname end
 	end
 	local away = world.offscreen and world.offscreen[guid]
 	return away and away.name
@@ -215,6 +215,7 @@ EditMacro = function(index, name, icon, body)
 		for slot, sorted in ipairs(general) do world.macros[slot] = sorted end
 	end
 end
+client.unset.MacroFrame = true -- Blizzard_MacroUI loads as its window first opens.
 GetMacroBody = function(index) return world.macros[index] and world.macros[index].body end
 
 -- Nothing shows under the portrait.
@@ -659,6 +660,32 @@ describe("Buff Next macro", function()
 		end
 	end)
 
+	-- Each new icon put the macro window's saved text back over what the player was typing.
+	it("leaves the macro alone while Blizzard's macro window is open, and catches up once it closes", function()
+		macro()
+		world.units.nameplate1 = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }
+		local open = true
+		MacroFrame = { IsShown = function() return open end }
+		local before = world.macros[1].icon
+		macro()
+		local during = world.macros[1].icon
+		open = false
+		macro()
+		MacroFrame = nil
+		assert.are.same({ before, MARK_2 }, { during, world.macros[1].icon })
+	end)
+
+	-- Dead, you were offered the players around you.
+	it("names nobody while you are dead, and looks again once you are back", function()
+		world.units.nameplate1 = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }
+		world.units.player.dead = true
+		assert.are.equal("none", macro())
+		world.units.player.dead = false
+		client.Fire("PLAYER_UNGHOST")
+		later(0)
+		assert.is_truthy(_G.BuffulatorBuffNext:GetAttribute("macrotext"):find("Lowbie", 1, true))
+	end)
+
 	it("writes the macro again after the player edits it", function()
 		macro()
 		for _, edit in ipairs({ "/dance\n" .. REST, REST .. " LeftButton", (REST:gsub(" ", "  ")) }) do
@@ -741,6 +768,23 @@ describe("Buff Next macro made by itself", function()
 			assert.are.equal(before, after)
 		end)
 	end
+end)
+
+-- A macro of ours from saved data with no record that it was made came back after you deleted it.
+describe("Buff Next macro found already made", function()
+	before_each(function()
+		reset()
+		startWithoutMacro()
+	end)
+
+	it("stays deleted once you delete it", function()
+		world.macros[1] = { name = "Buffulator", body = "/click BuffulatorMacro" }
+		later(10)
+		world.macros[1] = nil
+		client.Fire("SPELLS_CHANGED")
+		later(10)
+		assert.is_nil(world.macros[1])
+	end)
 end)
 
 -- The macro was tried for once, so a paladin learning a first buff or a fight at that moment meant none until the next login.
@@ -1508,6 +1552,25 @@ describe("Paladin blessings", function()
 		return macro():match("%] (Blessing[^\n]+)") or "none"
 	end
 
+	-- A fight's first press cast Kings over the Wisdom you gave yourself by hand.
+	it("keeps the blessing you wear from yourself in the fight's list", function()
+		world.units.player.auras = { { WISDOM, caster = ME, duration = 0 } }
+		client.Fire("UNIT_AURA", "player")
+		client.Fire("PLAYER_REGEN_DISABLED")
+		assert.is_truthy(_G.BuffulatorBuffNext:GetAttribute("macrotext"):find("reset=target/combat Blessing of Wisdom$"))
+	end)
+
+	-- The list came out empty, and a press cast nothing all fight.
+	it("sets a fight list while a blessing you wear hides its caster", function()
+		world.units.player.auras = { { WISDOM, caster = SECRET, duration = 0 } }
+		local baseSecret = issecretvalue
+		issecretvalue = function(value) return value == SECRET or baseSecret(value) end
+		client.Fire("UNIT_AURA", "player")
+		client.Fire("PLAYER_REGEN_DISABLED")
+		issecretvalue = baseSecret
+		assert.is_truthy((_G.BuffulatorBuffNext:GetAttribute("macrotext") or ""):find("reset=target/combat Blessing of Kings$"))
+	end)
+
 	for class, picks in pairs({
 		WARRIOR = { "Kings", "Might", "none" }, ROGUE = { "Kings", "Might", "none" },
 		MAGE = { "Wisdom", "Kings", "none" }, PRIEST = { "Wisdom", "Kings", "none" }, WARLOCK = { "Wisdom", "Kings", "none" },
@@ -2059,6 +2122,18 @@ describe("Rebuff", function()
 			assert.are.equal(AGON, macro())
 		end)
 
+		-- Read as flagged while in view, they were offered by name with no word that the cast flags you.
+		for _, pvp in ipairs({ true, false }) do
+			it("is offered with flagsYou " .. tostring(pvp) .. " when last seen with PvP " .. (pvp and "on" or "off"), function()
+				world.units.target = { guid = "Player-1-0007", name = "Agon Eilli", level = 38, auras = {}, far = true, pvp = pvp }
+				client.Fire("PLAYER_TARGET_CHANGED")
+				macro()
+				world.units.target = nil
+				assert.are.equal(AGON, macro())
+				assert.are.equal(pvp, ns.CurrentNeed().flagsYou)
+			end)
+		end
+
 		it("is not offered while you skip PvP-flagged players, since their flag cannot be read", function()
 			ns.db.buffFlagged = false
 			assert.are.equal("none", macro())
@@ -2262,6 +2337,35 @@ describe("Thanks", function()
 		assert.are.equal(3, lands(4))
 	end)
 
+	-- A group member thanked, then met again after you left, stayed thanked until their first buff ran out.
+	it("thanks a former group member's next buff right after you leave", function()
+		ns.db.thankInParty = true
+		world.units.party1 = { guid = "Player-1-0005", name = "Kindly", level = 20, party = true, auras = {} }
+		aura(1, 1243, "Player-1-0005")
+		later(5)
+		assert.are.equal(1, #world.emotes)
+		client.Fire("GROUP_LEFT", 1, "Party-1")
+		aura(2, 1459, "Player-1-0005")
+		later(5)
+		assert.are.equal(2, #world.emotes)
+	end)
+
+	-- A player who left the group was thanked as a stranger, then thanked again for the same buff when you left.
+	it("thanks a stranger once per buff after they left your group and then you leave", function()
+		ns.db.thankInParty = true
+		world.units.party1 = { guid = "Player-1-0005", name = "Kindly", level = 20, party = true, auras = {} }
+		aura(1, 1243, "Player-1-0005")
+		later(1801)
+		world.units.party1 = nil
+		aura(2, 1459, "Player-1-0005")
+		later(5)
+		assert.are.equal(2, #world.emotes)
+		client.Fire("GROUP_LEFT", 1, "Party-1")
+		aura(3, 1459, "Player-1-0005")
+		later(5)
+		assert.are.equal(2, #world.emotes)
+	end)
+
 	-- A thanks waiting as you died marked its player thanked, so their next buff got none.
 	it("thanks a player for their next buff when you die before the first thanks", function()
 		aura(1, 1243, "Player-1-0005")
@@ -2457,16 +2561,30 @@ describe("Thanks", function()
 		-- Counted as thanked from the catch-up for the buff's whole length, their next buff went unthanked.
 		it("thanks them again for a buff after the one caught up runs out", function()
 			fight(function()
-				blessing(0, 300)
+				blessing(0, 60)
 				hiddenUpdate()
-				later(290)
 			end)
 			table.remove(world.units.player.auras)
-			later(10)
+			later(40)
 			aura(9, 1243, "Player-1-0005")
 			later(11)
 			assert.are.same({ "THANK Kindly", "THANK Kindly" }, world.emotes)
 		end)
+
+		-- A stranger was thanked ten minutes after their buff, long gone.
+		for _, case in ipairs({ { who = "a stranger", sent = {} }, { who = "a group member", sent = { "THANK Kindly" } } }) do
+			it("thanks " .. case.who .. " " .. #case.sent .. " time(s) for a buff that landed early in a long fight", function()
+				if #case.sent > 0 then
+					ns.db.thankInParty = true
+					world.units.party1 = world.units.nameplate1
+				end
+				fight(function()
+					landsHidden()
+					later(30)
+				end)
+				assert.are.same(case.sent, world.emotes)
+			end)
+		end
 
 		it("lists your buffs in the log as the fight starts and ends", function()
 			local trace, isLogging, said = ns.toolkit.Trace, core.IsLogging, {}
@@ -2493,10 +2611,18 @@ describe("Thanks", function()
 		assert.are.same({ "THANK Kindly" }, world.emotes)
 	end)
 
+	-- Thanked by first name alone, which another player nearby may share.
+	it("thanks a player by their full name", function()
+		world.units.nameplate1.surname = "Heart"
+		aura(1, 1243, "Player-1-0005")
+		later(11)
+		assert.are.same({ "THANK Kindly Heart" }, world.emotes)
+	end)
+
 	-- With only /praise checked, a thanks to two players sent nothing: the player's own pick goes out at one or at several.
 	for _, case in ipairs({
 		{ what = "one player", checked = { "PRAISE" }, players = 1, sent = { "PRAISE Kindly" } },
-		{ what = "two players", checked = { "PRAISE" }, players = 2, sent = { "PRAISE nil" } },
+		{ what = "two players", checked = { "PRAISE" }, players = 2, sent = { "PRAISE none" } },
 	}) do
 		it("thanks " .. case.what .. " with /praise checked as " .. case.sent[1],
 			function()
@@ -2520,5 +2646,72 @@ describe("Thanks", function()
 		aura(2, 1244, "Player-1-0005")
 		later(11)
 		assert.are.same({ "THANK Kindly" }, world.emotes)
+	end)
+end)
+
+-- Each found by a whole-addon review (2026-12-20).
+describe("Review findings", function()
+	-- A stranger who buffed you, seen only by mouseover, was offered Mark they wore once they left view.
+	it("offers no buff a hovered player was seen wearing after they leave view", function()
+		reset()
+		start()
+		world.offscreen = { ["Player-1-0007"] = { class = "MAGE", name = "Agon", surname = "Eilli", level = 38 } }
+		world.units.mouseover = { guid = "Player-1-0007", name = "Agon Eilli", level = 38, class = "MAGE",
+			auras = { MARK_3 } }
+		aura(1, 1461, "Player-1-0007")
+		assert.are.equal("none", macro())
+		world.units.mouseover = nil
+		client.Fire("UPDATE_MOUSEOVER_UNIT")
+		assert.are.equal("none", macro())
+	end)
+
+	-- Two buffs from one player read after a fight kept the older one's time.
+	it("keeps the latest buff time from a player whose buffs are read after a fight", function()
+		local SECRET = {}
+		local baseSecret = issecretvalue
+		issecretvalue = function(value) return value == SECRET or baseSecret(value) end
+		reset()
+		world.units.nameplate1 = { guid = "Player-1-0005", name = "Kindly", level = 20, auras = {} }
+		start()
+		world.secret = SECRET
+		world.combat, world.aurasHidden = true, false
+		client.Fire("PLAYER_REGEN_DISABLED")
+		world.aurasHidden = true
+		later(1)
+		local older = { 1243, expires = world.now + 1800, duration = 1800, caster = "Player-1-0005" }
+		later(5)
+		local newer = { 1244, expires = world.now + 1800, duration = 1800, caster = "Player-1-0005" }
+		table.insert(world.units.player.auras, newer)
+		table.insert(world.units.player.auras, older)
+		client.Fire("UNIT_AURA", "player", { isFullUpdate = SECRET, addedAuras = SECRET })
+		later(5)
+		world.combat, world.aurasHidden = false, false
+		client.Fire("PLAYER_REGEN_ENABLED")
+		issecretvalue = baseSecret
+		assert.are.equal(newer.expires - 1800, ns.buffedBy["Player-1-0005"].at)
+	end)
+
+	-- A stranger who turned PvP on stayed offered with Buff PvP-Flagged Players off.
+	it("stops offering a stranger who turns PvP on, with flagged players off", function()
+		reset()
+		start()
+		ns.settings.buffFlagged:SetValue(false)
+		world.units.nameplate1 = { guid = "Player-1-0003", name = "Bare", level = 40, auras = {} }
+		assert.is_truthy(macro():find("Bare", 1, true))
+		world.units.nameplate1.pvp = true
+		client.Fire("UNIT_FACTION", "nameplate1")
+		later(1)
+		assert.are.equal("none", _G.BuffulatorBuffNext:GetAttribute("macrotext") or "none")
+	end)
+
+	-- The line named a player while the rank text had not loaded and the button had no cast.
+	it("names nobody on the line while the button has no cast", function()
+		reset()
+		world.subtext = {}
+		start()
+		world.units.nameplate1 = { guid = "Player-1-0003", name = "Bare", level = 40, auras = {} }
+		assert.are.equal("none", macro())
+		assert.is_false(world.lineFrame ~= nil and world.lineFrame.shown == true
+			and world.lineFrame.name.text == "Bare")
 	end)
 end)

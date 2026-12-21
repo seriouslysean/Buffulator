@@ -102,6 +102,11 @@ function ns.UpdateMacro(need)
 		end
 	end
 	local icon = text and C_Spell.GetSpellTexture(need.spellID) or ns.IdleIcon() or EMPTY_ICON
+	-- An edit makes Blizzard's macro window put its saved text back over what the player is typing (Blizzard_MacroUI.lua,
+	-- OnEvent). The first refresh after it closes writes the macro.
+	if MacroFrame and MacroFrame:IsShown() then
+		return
+	end
 	local changed = icon ~= wantedIcon or leftover
 	wantedIcon = icon
 	if changed or unread then
@@ -269,7 +274,11 @@ end
 function ns.AutoMakeMacro()
 	-- Read afresh: a list taken before the game had read its macros would be empty.
 	listed = false
-	if InCombatLockdown() or ns.account.macroMade or #Ours() > 0 or not ns.IdleIcon() then
+	-- One of ours already there counts as made, so it stays deleted once you delete it.
+	if #Ours() > 0 then
+		ns.account.macroMade = true
+	end
+	if InCombatLockdown() or ns.account.macroMade or not ns.IdleIcon() then
 		return
 	end
 	if Full() then

@@ -45,13 +45,15 @@ Buffulator's own rules and choices, each with the evidence behind it. What the g
 - See them through friendly nameplates, your target and your mouseover; the frame says once when Friendly Player Nameplates are off. Not seen: how far away a nameplate shows their buffs.
 - Offer a player who buffed you by name even with no unit to read, as when they stand behind you with no nameplate (Steam Deck, 2026-12-09, 0d47a9a), for 30 seconds (a guess).
   - Name them as the scan last read them, or as their GUID gives (`GetPlayerInfoByGUID`, `PlayerScriptDocumentation.lua`, joined as `NameUtil.GetFullNameWithoutRealm` does); rank by the level it gives, or with none, the least level their own buff lands on. A failed cast holds them back until its retry, as for anyone.
+  - Warn of their PvP flag as the scan last read it. Say nothing of a flag never read.
   - Their buffs, range and PvP flag cannot be read: offer no buff the scan last saw on them or that you gave them, and none while flagged players are skipped. Each counts until it runs out, or until a scan reads it gone. One you gave whose end no scan has read counts for an hour. The scan keeps what it saw only for a player who had already buffed you, so one who buffs you for the first time from behind can be offered a buff they wear. Not seen in game.
   - Not seen: the offer by name in game; whether `GetPlayerInfoByGUID` gives a stranger's level and surname; a `/targetexact` miss casting on your own friendly target.
-- No event says when a player walks into or out of your spell's range: a stranger has none, and a group member's `UNIT_IN_RANGE_UPDATE` follows `UnitInRange`, not a spell's range (`UnitDocumentation.lua`). While a player in view needs a buff, check their range alone every `TOOLTIP_UPDATE_TIME` (0.2 s) and scan again once one comes into reach or leaves it, as Blizzard checks a quest item's range only while it is shown (`Blizzard_ObjectiveTracker/Blizzard_ObjectiveTrackerShared.lua`). Check nothing with none left, in a fight, or for the mouseover.
+- Offer nobody while you are dead or a ghost.
+- No event says when a player walks into or out of your spell's range: a stranger has none, and a group member's `UNIT_IN_RANGE_UPDATE` follows `UnitInRange`, not a spell's range (`UnitDocumentation.lua`). While a player in view needs a buff, check their range alone every `TOOLTIP_UPDATE_TIME` (0.2 s) and scan again once one comes into reach or leaves it, as Blizzard checks a quest item's range only while it is shown (`Blizzard_ObjectiveTracker/Blizzard_ObjectiveTrackerShared.lua`). Check nothing with none left, in a fight, or for the mouseover. A player the game gives no range answer is not watched, as a group member far away would keep the watch running all session. They are offered at the next scan.
 
 ### Scan cost
 
-- Keep each player's buffs as last read and read them again only on a `UNIT_AURA` for that token, a plate, target or roster change, or the token naming another player, as Blizzard's raid frames read a unit's auras only once marked dirty (`Blizzard_UnitFrame/Shared/CompactUnitFrame.lua`, `CompactUnitFrame_CheckNeedsUpdate`). Reading every player's buffs on every scan took 4.0 ms a scan on average over 67 scans, up to 24.3 ms, with frames of 5 to 8 ms as plates came and went (Steam Deck, 2026-12-08, working builds 35bf2b0 and 594bd1e).
+- Keep each player's buffs as last read and read them again only on a `UNIT_AURA` or `UNIT_FACTION` for that token, a plate, target or roster change, or the token naming another player, as Blizzard's raid frames read a unit's auras only once marked dirty (`Blizzard_UnitFrame/Shared/CompactUnitFrame.lua`, `CompactUnitFrame_CheckNeedsUpdate`). Reading every player's buffs on every scan took 4.0 ms a scan on average over 67 scans, up to 24.3 ms, with frames of 5 to 8 ms as plates came and went (Steam Deck, 2026-12-08, working builds 35bf2b0 and 594bd1e).
 - Scan only for a change on a player you can buff: a mob's aura or plate starts none.
 - Read no name for a mob whose GUID reads.
 - Read a player's class and group once a scan.
@@ -95,19 +97,22 @@ Buffulator's own rules and choices, each with the evidence behind it. What the g
 - Check each listed macro just before its edit, so a stale list never writes over a macro of the player's.
 - Change no macro on a press too early to cast: one with more of the cooldown left than the game's queue (`C_Spell.GetSpellQueueWindow`) keeps. It read 400, so milliseconds (client build 71346, Steam Deck, 2026-12-14). Each press changes it twice, and a change took 3.3 ms on average over 177 with 7 action slots holding a macro, and about 6.5 ms with 14 (Steam Deck, 2026-12-13 and 2026-12-14). 26 of 95 presses in a crowd came too early.
 - Make the macro once, 10 seconds after login, the first time you know a buff; never again after you delete it. Press Make on the options page to make it again. Full general macros say so in the error area and in chat.
-- Undo a hand edit of the macro as it is saved. Not seen in game.
+- Undo a hand edit of the macro once Blizzard's macro window is closed. Not seen in game.
+- Edit no macro for a new icon while that window is open: any edit puts its saved text back over what the player is typing (source, `Blizzard_MacroUI/Blizzard_MacroUI.lua`, `OnEvent`).
 - Its icon: the buff the button will cast, or Spell_ChargeNegative (135768, a minus sign) while nobody needs one: it reads as none, no player spell uses it, and a slot with nothing to cast does not look ready. Not seen in game.
 - One cast per press: the key binding, the macro, or a tap or click on the line under the portrait. Nothing casts on its own.
   - Not seen: a press leaving no blocked-action line and Interact still working; the binding row under Keybindings reachable by d-pad; a press on you and a group member from a mouse and keyboard bar, with a target kept.
 - Set a fight's list as the fight starts, in `PLAYER_REGEN_DISABLED` (toolkit decision 0134): `/castsequence [combat,@target,help,nodead][combat,@player] reset=target/combat`, then every buff you can give.
-  - Every buff in pass order, a long buff before a short one, whatever you wear. A blessing is the first for your class.
+  - Every buff in pass order, a long buff before a short one, whatever you wear. A blessing is the one of yours you wear as the fight starts, else the first for your class.
   - A press casts the next one on your friendly target, or on you. A new target or the fight's end starts the list over, and so does its last step (source, `Blizzard_ChatFrameBase/Shared/CastSequenceManager.lua:44-50`).
   - A step moves on only when its cast lands. A target who cannot take a step, too low for its rank or wearing a stronger one, holds the list there until you change target.
   - It casts on a PvP-flagged target you picked, whatever Buff PvP-Flagged Players says. No macro condition reads the flag.
+  - It casts every buff on whoever you target, past the rules for who may take one: Thorns on a non-tank, a druid buff on a druid, and Intellect or Spirit on a warrior or rogue. No macro condition reads them.
+  - A reload in a fight sets no list, so Buff Next casts nothing until the next fight. Attributes cannot be set under lockdown.
   - The macro's icon is the question mark through the fight. An icon set to a spell stayed on that spell (Steam Deck, 2026-12-18, build 130fb4d). Not seen: whether the question mark follows the step, with `/click` as the macro's first line.
   - With all your buffs on and no target, a press casts your buffs again.
   - The macro and the button kept a one-buff line through the fight, and the edit took 6.5 ms (Steam Deck, 2026-12-18, build de4adb8).
-  - Not seen: a press on a friendly target in a fight, and the full list.
+  - Mark and Thorns both landed on you in five fights (Steam Deck, 2026-12-21, build 59b7a5b). Not seen: a press on a friendly target in a fight.
 
 ## The line under the portrait
 
@@ -121,7 +126,7 @@ Buffulator's own rules and choices, each with the evidence behind it. What the g
 
 - Thank a player when their buff lands on you, with an emote from a timer and no key press: seen on Steam Deck, 2026-11-26, build 1126.1643.
 - Name a player outside your group who buffs you with `C_UnitAuras.GetAuraCasterGUID`, which is secret when unit auras are restricted (source, `UnitAuraDocumentation.lua`). Not seen: whether a stranger is named the first time you see them; the working log shows `buffed by` or `aura skipped ... reason=caster_unnamed`.
-- Not seen: whether `UnitNameFromGUID`'s second return is the surname or the realm; the thanks targets the first name only.
+- Aim a thanks at the full name, first name and surname, as two players nearby can share a first name. Take `UnitNameFromGUID`'s second return for the surname, as `NameUtil.lua` takes `UnitNameUnmodified`'s. Not seen: that it is, and that the game finds a player by it; the working log shows the emote's own chat line (`emote shown`).
 - Count a thanks once attempted. `C_ChatInfo.PerformEmote` returned false for a nod that went out (Mac, 2026-11-27); its return is logged (`returned=`), never trusted.
 - A refresh from the same player is not a new aura: new ones come in `addedAuras`, refreshed ones in `updatedAuraInstanceIDs` (source, `UnitConstantsDocumentation.lua`). Not seen in game.
 - A player outside your group counts as thanked until the buff they gave would run out, so a refresh cycle gets one thanks. Dying clears that, and drops a thanks still waiting.
@@ -129,8 +134,9 @@ Buffulator's own rules and choices, each with the evidence behind it. What the g
 - Wait out a delay the player picks: Quick, 1.5 to 2.5 seconds (the default), or Relaxed, 2.5 to 3.5. Each thanks draws its own time inside the range. Quick starts at the fastest typed thanks, by the sum below (toolkit decision 0117). Not seen: whether Quick reads as typed, since 1 to 3 seconds once felt instant in play (toolkit decision 0097).
   - Two players running at each other close about 14 yards a second (7 each, not measured in Forever), so one who buffs you from 30 yards passes in about 2 seconds. Quick reaches some of them in time. Relaxed does not.
   - A simple visual reaction is about 190 to 220 ms and choosing adds 100 to 300 ms (BioNumbers 110799, after Laming 1968); typing `/ty` and Enter is five keys at an average 52 words a minute (Dhakal et al., CHI 2018), about 1.2 s. Noticing a new buff icon mid-play takes longer (an estimate).
-- A second buff from the same player leaves the wait alone. A buff from another player restarts it, never past 10 seconds after the first (a guess). One player gets the emote aimed at them; two or more get one emote at nobody.
+- A second buff from the same player leaves the wait alone. A buff from another player restarts it, never past 10 seconds after the first (a guess). One player gets the emote aimed at them; two or more get one emote at nobody, with the name `none`: an emote with no name goes to your target ([warcraft.wiki.gg, API DoEmote](https://warcraft.wiki.gg/wiki/API_DoEmote)). Not seen in Forever.
 - Off in a party or a raid until Thank in a Party or Thank in a Raid is checked; skipped while away or stealthed.
+- Thank a player outside your group only within 30 seconds of their buff, the limit of the offer by name. A long fight would thank someone gone.
 - Thank a buff that lands in a fight once it ends. In a fight an update's fields are hidden (`C_Secrets.ShouldAurasBeSecret`), so note when it starts (`PLAYER_REGEN_DISABLED`) and, once it is over and buffs read again, thank each buff whose start, its end less its duration, is after that and whose aura instance was not worn as it began: a refresh in place moves a buff's end but keeps its instance, and out of a fight a refresh is never thanked either. Blizzard's aura frames read every aura again at both edges of a fight (`Blizzard_AuraContainer/Blizzard_CustomAuraContainer.lua`, `FullAuraRefreshEvents`). A start time holds when buffs were hidden as the fight began or an update gave them new instances, where a list of instances did not. A paladin's blessing went unthanked with no line in the log (Steam Deck, 2026-12-10, 5e1ec30). The working log lists your buffs' spell IDs as each fight starts and ends (`fight start`, `fight end`) and at each full update (`aura full update`), and counts a fight's hidden updates (`fight auras hidden`). Not seen: whether buffs read at `PLAYER_REGEN_ENABLED` or only at the next `UNIT_AURA`, which also tries; a buff that lands and falls off within a fight is not thanked. A buff refreshed in a fight that began with your buffs hidden can be thanked again.
 
 ### Emotes

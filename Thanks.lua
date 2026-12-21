@@ -80,11 +80,13 @@ local function PickEmote()
 	return #checked > 0 and checked[math.random(#checked)] or last
 end
 
+-- With no name the game aims an emote at your target; this name keeps it at nobody (warcraft.wiki.gg, API_DoEmote).
+local NOBODY = "none"
 -- The game's own emote, at the player by name, or at nobody when name is nil. Its result is
 -- for the working log only: PerformEmote also returns false for an emote that went out (docs/design.md, "Thanks").
 local function Emote(name, token)
 	lastEmote = token
-	return C_ChatInfo.PerformEmote(token, name) ~= false
+	return C_ChatInfo.PerformEmote(token, name or NOBODY) ~= false
 end
 
 local function Delay()
@@ -118,9 +120,8 @@ local function SendThanks()
 	end
 	for guid, ends in pairs(buffs) do
 		thankedUntil[guid] = ends
-		if C_PartyInfo.IsGUIDInGroup(guid) then
-			thankedInGroup[guid] = true
-		end
+		-- Thanked outside your group, the mark from an earlier group goes, so leaving later clears only today's members.
+		thankedInGroup[guid] = C_PartyInfo.IsGUIDInGroup(guid) or nil
 	end
 end
 
@@ -146,17 +147,23 @@ local function Landed(aura)
 	if guid == UnitGUID("player") or not C_PlayerInfo.GUIDIsPlayer(guid) then
 		return Skip(aura, "not_player")
 	end
-	local name = UnitNameFromGUID(guid)
+	local name, surname = UnitNameFromGUID(guid)
 	if not ns.toolkit.Readable(name) then
 		return Skip(aura, "caster_unnamed")
 	end
+	-- Two players near you can share a first name.
+	name = NameUtil.GetFullNameWithoutRealm(name, ns.toolkit.Readable(surname) and surname or nil)
 	local now = GetTime()
 	-- Read after a fight, a buff landed earlier: it ran from its end less its duration.
 	local ends = ns.toolkit.Readable(aura.expirationTime) and aura.expirationTime > 0 and aura.expirationTime
 		or now + aura.duration
 	local at = math.min(now, ends - aura.duration)
-	ns.buffedBy[guid] = { name = name, at = at,
-		spellID = ns.toolkit.Readable(aura.spellId) and aura.spellId or nil }
+	-- After a fight their buffs are read in any order, so the latest landing is kept.
+	local before = ns.buffedBy[guid]
+	if not before or before.at <= at then
+		ns.buffedBy[guid] = { name = name, at = at,
+			spellID = ns.toolkit.Readable(aura.spellId) and aura.spellId or nil }
+	end
 	ns.IncomingLanded(at)
 	ns.toolkit:Trace(ns.module, "buffed by", "name", name, "spell", aura.spellId)
 	if Quiet() then
@@ -165,6 +172,10 @@ local function Landed(aura)
 	if (thankedUntil[guid] and now < thankedUntil[guid])
 		or (thankedInGroup[guid] and C_PartyInfo.IsGUIDInGroup(guid)) then
 		return Skip(aura, "thanked")
+	end
+	-- Landed early in a long fight: a player outside your group is likely gone, as for the offer by name.
+	if now - at >= ns.OFF_SCREEN_SECONDS and not C_PartyInfo.IsGUIDInGroup(guid) then
+		return Skip(aura, "late")
 	end
 	-- A second buff from a player already waited for leaves the wait alone, so their thanks goes out while they are near.
 	if waiting and waiting.buffs[guid] then
@@ -319,7 +330,11 @@ function ns.InitThanks()
 				waiting = nil
 			end
 		end,
+		-- A group member thanked there is thanked again after you leave, even before their buff runs out.
 		GROUP_LEFT = function()
+			for guid in pairs(thankedInGroup) do
+				thankedUntil[guid] = nil
+			end
 			wipe(thankedInGroup)
 		end,
 	}, { unit = { UNIT_AURA = "player" } })

@@ -515,8 +515,8 @@ local function NeedFor(unit, guid, key, fullName)
 end
 
 -- The fight's list, set as a fight starts: every buff you can give, by pass (a long buff before a short one), then in
--- the order you know them. Restricted code reads no aura in a fight (RestrictedEnvironment.lua), so the list reads none
--- either. A blessing is the first for your class.
+-- the order you know them. Restricted code reads no aura in a fight (RestrictedEnvironment.lua), so a press casts the
+-- next one whatever is worn. A blessing is the one of yours you wear as the fight starts, else the first for your class.
 local WORN_NOTHING = {}
 function ns.FightSpells()
 	local list = {}
@@ -528,7 +528,9 @@ function ns.FightSpells()
 		return list
 	end
 	local them = Learn("player")
-	local blessing = BlessingFor(them, level, WORN_NOTHING)
+	-- One whose caster is hidden gives no answer, and a fight with no list casts nothing, so the class decides then.
+	local blessing = BlessingFor(them, level, Wearing("player", UnitGUID("player")) or WORN_NOTHING)
+		or BlessingFor(them, level, WORN_NOTHING)
 	for index, entry in ipairs(known) do
 		local buff = entry.buff
 		local spellID = RankFor(entry.ranks, level)
@@ -774,6 +776,9 @@ local function OffScreenNeed(guid, buffer)
 		return nil
 	end
 	local worn, gave = last and last.worn or NOTHING_WORN, gaveTo[guid] or NOTHING_WORN
+	-- The flag the scan last read. One never read is not warned about, as the line would claim what is not known.
+	local yours = UnitIsPVP("player")
+	local flagsYou = last ~= nil and last.flagged and Readable(yours) and not yours or false
 	learned.unit, learned.class, learned.grouped, learned.tank = nil, class, false, false
 	local blessing = BlessingFor(learned, level, worn)
 	for _, entry in ipairs(known) do
@@ -782,7 +787,7 @@ local function OffScreenNeed(guid, buffer)
 			and Allowed(buff, learned) and RankFor(entry.ranks, level)
 		if spellID then
 			return { guid = guid, key = guid, name = name, scanName = name, buff = buff, spellID = spellID, why = "missing",
-				class = class, grouped = false, direct = false, buffedYou = true }, failure
+				class = class, grouped = false, direct = false, buffedYou = true, flagsYou = flagsYou }, failure
 		end
 	end
 	return nil
@@ -862,7 +867,7 @@ function ns.NextNeed(shown)
 				need.buffedYou = guid ~= nil and ns.buffedBy[guid] ~= nil
 			end
 			-- Only this player's own read: a token keeps its last player's until they are read.
-			local read = wearingOf[unit]
+			local read = unit == "mouseover" and hovered or wearingOf[unit]
 			read = guid and read and read.key == key and read.readable and read
 			local given = guid and gaveTo[guid] or NOTHING_WORN
 			if read then
@@ -870,7 +875,8 @@ function ns.NextNeed(shown)
 			end
 			if read and ns.buffedBy[guid] and name then
 				local last = lastSeen[guid] or { worn = {} }
-				last.name = name
+				local flagged = UnitIsPVP(unit)
+				last.name, last.flagged = name, Readable(flagged) and flagged
 				wipe(last.worn)
 				-- Copied, as the scan reuses its own tables; whose a blessing is decides which one they get (BlessingFor).
 				for buff, worn in pairs(read.has) do
@@ -1048,6 +1054,8 @@ local function Refresh()
 		why = "combat"
 	elseif not anyKnown then
 		why = "no_buff_known"
+	elseif UnitIsDeadOrGhost("player") then
+		why = "you_are_dead"
 	elseif C_Secrets.ShouldAurasBeSecret() then
 		why = "auras_secret"
 	else
@@ -1069,8 +1077,9 @@ local function Refresh()
 	end
 	WatchRange()
 	TraceNext(need, why)
-	ns.ShowNeed(need)
 	ns.UpdateMacro(need)
+	-- The line names nobody while the button has no cast, as when the rank text has not loaded.
+	ns.ShowNeed(need and ns.Armed() and need or nil)
 end
 -- A burst of events (a crowd's auras, a roster change) shares one scan on the next frame.
 ns.RequestRefresh = ns.toolkit:Coalesce(ns.module, Refresh, 0, "refresh")
@@ -1199,9 +1208,11 @@ end
 -- ours, as Blizzard keeps costly events off while they cannot matter (Blizzard_UnitFrame/Shared/CompactUnitFrame.lua).
 -- UNIT_IN_RANGE_UPDATE is a group member walking into or out of range; strangers have no such event.
 -- PLAYER_FLAGS_CHANGED is a player going away or coming back.
+-- UNIT_FACTION is a player's PvP flag changing.
+-- PLAYER_ALIVE comes at a release or a resurrection, PLAYER_UNGHOST as a ghost takes its body back.
 local SCAN_EVENTS = { "UNIT_AURA", "UPDATE_MOUSEOVER_UNIT", "UNIT_IN_RANGE_UPDATE", "GROUP_ROSTER_UPDATE",
 	"PLAYER_TARGET_CHANGED", "UNIT_LEVEL", "PLAYER_ROLES_ASSIGNED", "NAME_PLATE_UNIT_ADDED",
-	"NAME_PLATE_UNIT_REMOVED", "PLAYER_FLAGS_CHANGED" }
+	"NAME_PLATE_UNIT_REMOVED", "PLAYER_FLAGS_CHANGED", "UNIT_FACTION", "PLAYER_DEAD", "PLAYER_ALIVE", "PLAYER_UNGHOST" }
 
 local frame
 local listening = false
@@ -1243,6 +1254,8 @@ function ns.InitBuffs()
 	end
 	handlers.UNIT_AURA = Changed
 	handlers.PLAYER_FLAGS_CHANGED = Changed
+	-- A player's PvP flag (Blizzard_NamePlateUnitFrame.lua).
+	handlers.UNIT_FACTION = Changed
 	handlers.UPDATE_MOUSEOVER_UNIT = function()
 		Changed("mouseover")
 	end
