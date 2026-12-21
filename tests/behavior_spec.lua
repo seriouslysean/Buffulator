@@ -529,6 +529,25 @@ describe("Buff Next macro", function()
 		assert.are.equal(REST, world.macros[1].body)
 	end)
 
+	-- A fully buffed player gets the whole list in a fight, so a friend they target can take any buff.
+	local FIGHT = REST .. "\n/castsequence [combat,@target,help,nodead][combat,@player] reset=target/combat "
+	for _, case in ipairs({ { what = "every buff for a fully buffed player", auras = { MARK_3, 1075 },
+		list = "Mark of the Wild, Thorns" },
+		{ what = "every buff in pass order, whatever you lack", auras = { MARK_3 }, list = "Mark of the Wild, Thorns" } }) do
+		it("sets a fight list of " .. case.what, function()
+			macro()
+			world.units.player.auras = case.auras
+			client.Fire("UNIT_AURA", "player")
+			client.Fire("PLAYER_REGEN_DISABLED")
+			world.combat = true
+			assert.are.equal(FIGHT .. case.list, world.macros[1].body)
+			-- The fight macro takes the question mark, never the first buff's icon.
+			assert.are.equal(134400, world.macros[1].icon)
+			assert.are.equal("#showtooltip\n" .. FIGHT:sub(#REST + 2) .. case.list,
+				_G.BuffulatorBuffNext:GetAttribute("macrotext"))
+		end)
+	end
+
 	-- A hidden cooldown cannot be compared, and is no reason to drop a press.
 	it("takes a press when the cooldown is hidden", function()
 		world.units.nameplate1 = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }

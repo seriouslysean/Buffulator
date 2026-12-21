@@ -98,7 +98,16 @@ Buffulator's own rules and choices, each with the evidence behind it. What the g
 - Undo a hand edit of the macro as it is saved. Not seen in game.
 - Its icon: the buff the button will cast, or Spell_ChargeNegative (135768, a minus sign) while nobody needs one: it reads as none, no player spell uses it, and a slot with nothing to cast does not look ready. Not seen in game.
 - One cast per press: the key binding, the macro, or a tap or click on the line under the portrait. Nothing casts on its own.
-  - Not seen: a press leaving no blocked-action line and Interact still working; the binding row under Keybindings reachable by d-pad; a press on you and a group member from a mouse and keyboard bar, with a target kept, and nothing in a fight.
+  - Not seen: a press leaving no blocked-action line and Interact still working; the binding row under Keybindings reachable by d-pad; a press on you and a group member from a mouse and keyboard bar, with a target kept.
+- Set a fight's list as the fight starts, in `PLAYER_REGEN_DISABLED` (toolkit decision 0134): `/castsequence [combat,@target,help,nodead][combat,@player] reset=target/combat`, then every buff you can give.
+  - Every buff in pass order, a long buff before a short one, whatever you wear. A blessing is the first for your class.
+  - A press casts the next one on your friendly target, or on you. A new target or the fight's end starts the list over, and so does its last step (source, `Blizzard_ChatFrameBase/Shared/CastSequenceManager.lua:44-50`).
+  - A step moves on only when its cast lands. A target who cannot take a step, too low for its rank or wearing a stronger one, holds the list there until you change target.
+  - It casts on a PvP-flagged target you picked, whatever Buff PvP-Flagged Players says. No macro condition reads the flag.
+  - The macro's icon is the question mark through the fight. An icon set to a spell stayed on that spell (Steam Deck, 2026-12-18, build 130fb4d). Not seen: whether the question mark follows the step, with `/click` as the macro's first line.
+  - With all your buffs on and no target, a press casts your buffs again.
+  - The macro and the button kept a one-buff line through the fight, and the edit took 6.5 ms (Steam Deck, 2026-12-18, build de4adb8).
+  - Not seen: a press on a friendly target in a fight, and the full list.
 
 ## The line under the portrait
 

@@ -514,6 +514,37 @@ local function NeedFor(unit, guid, key, fullName)
 		left = left, class = them.class, grouped = them.grouped, direct = direct }
 end
 
+-- The fight's list, set as a fight starts: every buff you can give, by pass (a long buff before a short one), then in
+-- the order you know them. Restricted code reads no aura in a fight (RestrictedEnvironment.lua), so the list reads none
+-- either. A blessing is the first for your class.
+local WORN_NOTHING = {}
+function ns.FightSpells()
+	local list = {}
+	if not known[1] then
+		return list
+	end
+	local level = UnitLevel("player")
+	if not Readable(level) then
+		return list
+	end
+	local them = Learn("player")
+	local blessing = BlessingFor(them, level, WORN_NOTHING)
+	for index, entry in ipairs(known) do
+		local buff = entry.buff
+		local spellID = RankFor(entry.ranks, level)
+		if spellID and (not buff.blessing or buff == blessing) and Allowed(buff, them) then
+			list[#list + 1] = { spellID = spellID, order = PickRank(buff, "missing"), index = index }
+		end
+	end
+	table.sort(list, function(a, b)
+		if a.order ~= b.order then
+			return a.order < b.order
+		end
+		return a.index < b.index
+	end)
+	return list
+end
+
 -- The nameplate tokens the game hands out (nameplate1 to nameplate40, UnitTokenRestrictedForAddOns in
 -- Blizzard_APIDocumentationGenerated).
 local MAX_PLATES = 40
@@ -1242,10 +1273,13 @@ function ns.InitBuffs()
 		AutoMake()
 	end
 	handlers.PLAYER_REGEN_DISABLED = function()
+		-- While lockdown has not started (toolkit docs/game.md).
+		ns.FightCast(ns.FightSpells())
 		Listen(true)
 		ns.RequestRefresh()
 	end
 	handlers.PLAYER_REGEN_ENABLED = function()
+		ns.FightOver()
 		Listen(false)
 		ns.RequestRefresh()
 		AutoMake()

@@ -11,7 +11,7 @@ ns.TESTER = toolkit.IsTester(ns.module)
 -- What a tagged build's log answers. The kit writes a label for a player's name, and runs only the listed watch events
 -- (its docs/rules.md, "Tester build"). A release: how each cast ended, why a press held a player back and why the range
 -- check stopped. A beta, those too: why nobody is offered, why there is no macro, each thanks and why one was held.
-ns.module.releaseKeep = { ["held back"] = true, cast = true, ["range check failed"] = true }
+ns.module.releaseKeep = { ["held back"] = true, cast = true, ["fight cast result"] = true, ["range check failed"] = true }
 ns.module.releaseWatch = { UNIT_SPELLCAST_SUCCEEDED = true, UNIT_SPELLCAST_FAILED = true, UNIT_SPELLCAST_FAILED_QUIET = true }
 ns.module.testerKeep = { scan = true, ["macro not made"] = true, thanks = true, ["thanks held"] = true }
 ns.module.short = "buff" -- the build line's name; the title's capitals alone would be "b"

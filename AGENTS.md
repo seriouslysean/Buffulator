@@ -77,7 +77,7 @@ Skills are in `~/Developer/JigBoltgripToolkit/.claude/skills/<name>/SKILL.md`.
 
 - `Core.lua`: Libraries, the module record, saved data
 - `Buffs.lua`: Who needs which buff and rank; the macro text that casts it
-- `Macro.lua`: The Buff Next secure button, its key binding and its general macro; sets the button out of combat and writes the cast into the macro as it runs
+- `Macro.lua`: The Buff Next secure button, its key binding and its general macro; sets the button out of combat, writes the cast into the macro as it runs, and sets the fight's list as a fight starts
 - `Bindings.xml`: The Buff Next key binding
 - `NeedFrame.lua`: The frame under your portrait naming the next player to buff
 - `Thanks.lua`: The thanks emote when another player's buff lands on you

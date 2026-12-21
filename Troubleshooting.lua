@@ -54,6 +54,13 @@ end
 
 local function TraceCast(result)
 	return function(unit, _, spellID)
+		-- In a fight, a cast of a spell on the fight's list. A press there has no spell of its own to match.
+		if unit == "player" and ns.FightCastSet() and InCombatLockdown() then
+			if ns.toolkit.Readable(spellID) and ns.FightSpell(spellID) then
+				ns.toolkit:Trace(ns.module, "fight cast result", "result", result, "spell", spellID)
+			end
+			return
+		end
 		if unit == "player" and Pressed() and ns.toolkit.Readable(spellID) and spellID == pressedSpell then
 			ns.toolkit:Trace(ns.module, "cast", "result", result, "spell", spellID)
 			-- The press has its cast; the same spell cast by hand next is not its result.
@@ -75,7 +82,11 @@ function ns.StartWorkingLog()
 		UNIT_SPELLCAST_FAILED = TraceCast("failed"),
 		UNIT_SPELLCAST_FAILED_QUIET = TraceCast("failed_quiet"),
 		UI_ERROR_MESSAGE = function(_, message)
-			if Pressed() then
+			if ns.FightCastSet() and InCombatLockdown() then
+				if ns.FightPressed(PRESS_WINDOW) then
+					ns.toolkit:Trace(ns.module, "fight cast error", "message", message)
+				end
+			elseif Pressed() then
 				ns.toolkit:Trace(ns.module, "cast error", "message", message)
 			end
 		end,
