@@ -105,7 +105,7 @@ Buffulator's own rules and choices, each with the evidence behind it. What the g
 - Edit no macro for a new icon while that window is open: any edit puts its saved text back over what the player is typing (source, `Blizzard_MacroUI/Blizzard_MacroUI.lua`, `OnEvent`).
 - Its icon: the buff the button will cast, or Spell_ChargeNegative (135768, a minus sign) while nobody needs one: it reads as none, no player spell uses it, and a slot with nothing to cast does not look ready. Not seen in game.
 - One cast per press: the key binding, the macro, or a tap or click on the line under the portrait. Nothing casts on its own.
-  - Not seen: a press leaving no blocked-action line and Interact still working; the binding row under Keybindings reachable by d-pad; a press on you and a group member from a mouse and keyboard bar, with a target kept.
+  - Not seen: a press leaving no blocked-action line and Interact still working; the key row under Buffs reachable by d-pad; a press on you and a group member from a mouse and keyboard bar, with a target kept.
 - Set a fight's list as the fight starts, in `PLAYER_REGEN_DISABLED` (toolkit decision 0134): `/castsequence [combat,@target,help,nodead][combat,@player] reset=target/combat`, then every buff you can give.
   - Every buff in pass order, a long buff before a short one, whatever you wear. A blessing is the one of yours you wear as the fight starts, else the first for your class.
   - A press casts the next one on your friendly target, or on you. A new target or the fight's end starts the list over, and so does its last step (source, `Blizzard_ChatFrameBase/Shared/CastSequenceManager.lua:44-50`).

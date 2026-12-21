@@ -1105,9 +1105,11 @@ local function OnPress(_, _, down)
 	if down or InCombatLockdown() then
 		return
 	end
-	ns.module.log.beta("press", "name", current and current.name, "buff", current and current.buff.key,
-		"spell", current and current.spellID, "unit", current and current.unit, "why", current and current.why,
-		"shown_s", current and current.shownAt and math.floor(GetTime() - current.shownAt))
+	if ns.module.log.BETA then
+		ns.module.log.beta("press", "name", current and current.name, "buff", current and current.buff.key,
+			"spell", current and current.spellID, "unit", current and current.unit, "why", current and current.why,
+			"shown_s", current and current.shownAt and math.floor(GetTime() - current.shownAt))
+	end
 	if not current or not current.key or not ns.Armed() then
 		return
 	end

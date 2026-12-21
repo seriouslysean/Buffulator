@@ -6,7 +6,7 @@ Both tables keep `schema`, the saved data's version.
 
 - `pvpAsked`, `plateSettingsTold`, `macroMade`, `macroFullTold`: what has been said or made once.
 - `characters`: how many characters were numbered for the log.
-- `devLog`: the log.
+- `log`, `logLevel`: the log and the level it was kept at.
 
 ## Character, `BuffulatorCharDB`
 
