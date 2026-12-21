@@ -26,7 +26,7 @@ Ever lose a buff in a crowd, or forget who just buffed you? Buffulator finds who
 
 Buff Next is a key under Keybindings, or the Buffulator macro in General Macros for any bar.
 
-Turn on Friendly Player Nameplates under Options, Nameplates to see everyone around you.
+Turn on Always Show Nameplates and Friendly Player Nameplates under Options, Nameplates to see everyone around you.
 
 ## Settings
 

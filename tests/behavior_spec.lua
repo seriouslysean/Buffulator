@@ -1610,6 +1610,17 @@ describe("Paladin blessings", function()
 		assert.is_truthy(_G.BuffulatorBuffNext:GetAttribute("macrotext"):find("reset=target/combat Blessing of Wisdom$"))
 	end)
 
+	-- The list came out empty, and a press cast nothing all fight.
+	it("sets a fight list while a blessing you wear hides its caster", function()
+		world.units.player.auras = { { WISDOM, caster = SECRET, duration = 0 } }
+		local baseSecret = issecretvalue
+		issecretvalue = function(value) return value == SECRET or baseSecret(value) end
+		client.Fire("UNIT_AURA", "player")
+		client.Fire("PLAYER_REGEN_DISABLED")
+		issecretvalue = baseSecret
+		assert.is_truthy((_G.BuffulatorBuffNext:GetAttribute("macrotext") or ""):find("reset=target/combat Blessing of Kings$"))
+	end)
+
 	for class, picks in pairs({
 		WARRIOR = { "Kings", "Might", "none" }, ROGUE = { "Kings", "Might", "none" },
 		MAGE = { "Wisdom", "Kings", "none" }, PRIEST = { "Wisdom", "Kings", "none" }, WARLOCK = { "Wisdom", "Kings", "none" },
