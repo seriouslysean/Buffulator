@@ -97,8 +97,8 @@ function ns.UpdateMacro(need)
 	if text ~= wantedText then
 		button:SetAttribute("macrotext", text)
 		wantedText = text
-		if ns.toolkit:Keeps(ns.module, "macro set") then
-			ns.toolkit:Trace(ns.module, "macro set", "text", text and (text:gsub("\n", " | ")))
+		if ns.module.log.WORKING then
+			ns.module.log.working("macro set", "text", text and (text:gsub("\n", " | ")))
 		end
 	end
 	local icon = text and C_Spell.GetSpellTexture(need.spellID) or ns.IdleIcon() or EMPTY_ICON
@@ -111,17 +111,13 @@ function ns.UpdateMacro(need)
 	wantedIcon = icon
 	if changed or unread then
 		unread, leftover = false, false
-		--@debug@
-		-- Whether the macro edit is what makes a refresh slow (docs/dev.md, "Development commands").
+		-- Whether the macro edit is what makes a refresh slow (docs/dev.md, "Log").
 		-- An edit fires UPDATE_MACROS, which comes back here: only the outer one counts.
 		local started = changed and not writing and debugprofilestop()
-		--@end-debug@
 		Write(REST_BODY, icon, changed)
-		--@debug@
 		if started then
 			ns.toolkit:Time(ns.module, "macro write", started)
 		end
-		--@end-debug@
 	end
 end
 
@@ -154,7 +150,7 @@ ns.macroButton = pressed
 pressed:SetScript("OnClick", function()
 	if InCombatLockdown() then
 		fightPressedAt = GetTime()
-		ns.toolkit:Trace(ns.module, "fight press", "path", "macro")
+		ns.module.log.working("fight press", "path", "macro")
 		return
 	end
 	-- An early press edits nothing: each edit takes 3 to 6 ms (docs/design.md, "Buff Next"), and there are two a press.
@@ -164,7 +160,7 @@ pressed:SetScript("OnClick", function()
 	-- This press takes a fight's leftover cast out itself; left to UpdateMacro, the edit's UPDATE_MACROS would, mid-run.
 	leftover = false
 	Write(REST_BODY .. "\n" .. wantedText:gsub("^#showtooltip\n", ""), wantedIcon, true)
-	ns.toolkit:Trace(ns.module, "macro run")
+	ns.module.log.working("macro run")
 	C_Timer.After(0, function()
 		leftover = InCombatLockdown()
 		if not leftover then
@@ -196,7 +192,7 @@ function ns.FightCast(list)
 		end
 	end
 	if #names == 0 then
-		ns.toolkit:Trace(ns.module, "fight cast", "set", false)
+		ns.module.log.working("fight cast", "set", false)
 		-- A fight right after another, before its refresh, keeps no list from the last one.
 		fightSet = false
 		ns.UpdateMacro(ns.CurrentNeed())
@@ -212,7 +208,7 @@ function ns.FightCast(list)
 	Write(REST_BODY .. "\n" .. line, EMPTY_ICON, true)
 	wantedIcon, leftover = EMPTY_ICON, true
 	local ms = ("%.1f"):format(debugprofilestop() - started)
-	ns.toolkit:Trace(ns.module, "fight cast", "set", true, "text", line, "edit_ms", ms)
+	ns.module.log.working("fight cast", "set", true, "text", line, "edit_ms", ms)
 end
 
 -- Whether the fight's list is set.
@@ -242,7 +238,7 @@ end
 button:HookScript("OnClick", function(_, _, down)
 	if InCombatLockdown() then
 		fightPressedAt = GetTime()
-		ns.toolkit:Trace(ns.module, "fight press", "path", "button", "down", down == true)
+		ns.module.log.working("fight press", "path", "button", "down", down == true)
 	end
 end)
 
@@ -267,7 +263,7 @@ end
 local function SayFull()
 	ns.account.macroFullTold = true
 	UIErrorsFrame:AddExternalErrorMessage(L["Your general macros are full."])
-	ns.toolkit:Print(L["Your general macros are full. Delete one, then press Make in Options, Jig Boltgrip's Toolkit, Buffulator."])
+	ns.toolkit:Print(L["Your general macros are full. Delete one, then press Create in Options, AddOns, Jig Boltgrip's Toolkit, Buffulator."])
 end
 
 -- Made once for you, for any character that has a buff to give; a macro you delete is never made again here.
@@ -282,7 +278,7 @@ function ns.AutoMakeMacro()
 		return
 	end
 	if Full() then
-		ns.toolkit:Trace(ns.module, "macro not made", "reason", "full")
+		ns.module.log.beta("macro not made", "reason", "full")
 		-- Once, not at every login, until a macro is made.
 		if not ns.account.macroFullTold then
 			SayFull()

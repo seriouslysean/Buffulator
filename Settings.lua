@@ -3,7 +3,7 @@ local L = ns.L
 
 -- One table drives the chat help and the Commands rows.
 ns.commands = {
-	{ action = "macro", label = L["%s Macro"]:format(addonName), button = L["Make"], description = L["Make the %s macro"]:format(addonName), run = function() ns.MakeMacro() end },
+	{ action = "macro", label = L["%s Macro"]:format(addonName), button = L["Create"], description = L["Create the %s macro in General Macros"]:format(addonName), run = function() ns.MakeMacro() end },
 }
 
 -- Filled into saved data at load (Core.lua): a choice's slider leaves the saved value unset until changed.
@@ -14,8 +14,8 @@ ns.DEFAULTS = DEFAULTS
 
 -- About how long a player takes to notice a buff and type a thanks, quick or unhurried (docs/design.md, "Thanks").
 local DELAY_CHOICES = {
-	{ value = "quick", label = L["Quick"], description = L["About two seconds after the buff lands, a little different each time."] },
-	{ value = "relaxed", label = L["Relaxed"], description = L["About three seconds after the buff lands, a little different each time."] },
+	{ value = "quick", label = L["Quick"], description = L["Send the emote about two seconds after the buff."] },
+	{ value = "relaxed", label = L["Relaxed"], description = L["Send the emote about three seconds after the buff."] },
 }
 
 -- One checkbox per emote of a group, labeled with the game's own slash command in the player's language.
@@ -26,7 +26,7 @@ local function EmoteRows(group)
 			local key = "emote" .. emote.token
 			rows[#rows + 1] = { kind = "checkbox", key = key, label = _G["EMOTE" .. emote.number .. "_CMD1"],
 				default = DEFAULTS[key] or false, under = "thank",
-				tooltip = L["Adds this emote to the ones a thanks picks from at random."] }
+				tooltip = L["Add this emote to the ones chosen at random for a thanks."] }
 		end
 	end
 	return rows
@@ -35,13 +35,13 @@ end
 local function ThanksRows()
 	return {
 		{ kind = "checkbox", key = "thank", label = L["Thank Players Who Buff You"], default = DEFAULTS.thank,
-			tooltip = L["Sends a thanks emote when another player's buff lands on you."] },
+			tooltip = L["Automatically send a thanks emote when another player buffs you."] },
 		{ kind = "checkbox", key = "thankInParty", label = L["Thank in a Party"], default = DEFAULTS.thankInParty,
-			under = "thank", tooltip = L["Thanks players who buff you when you are in a party."] },
+			under = "thank", tooltip = L["Also send a thanks emote while in a party."] },
 		{ kind = "checkbox", key = "thankInRaid", label = L["Thank in a Raid"], default = DEFAULTS.thankInRaid,
-			under = "thank", tooltip = L["Thanks players who buff you when you are in a raid."] },
+			under = "thank", tooltip = L["Also send a thanks emote while in a raid."] },
 		{ kind = "choice", key = "thankDelay", label = L["Thank Delay"], default = DEFAULTS.thankDelay, under = "thank",
-			tooltip = L["Adjusts how long you wait before sending the emote."], values = DELAY_CHOICES },
+			tooltip = L["Adjusts the delay before the emote is sent."], values = DELAY_CHOICES },
 	}
 end
 
@@ -53,19 +53,19 @@ end
 -- A paladin's blessings are one to a player, so they share one switch, with the one given first below it.
 local function BlessingRows(rows)
 	local values = { { value = "class", label = L["Best for Class"],
-		description = L["Gives each player the blessing that suits their class."] } }
+		description = L["Cast the best blessing for each player's class."] } }
 	for _, buff in ipairs(ns.BUFFS) do
 		local name = buff.blessing and C_Spell.GetSpellName(ns.RANKS[buff.key][1])
 		if name then
 			values[#values + 1] = { value = buff.key, label = name,
-				description = L["Gives %s first to players it suits."]:format(name) }
+				description = L["Cast %s first on players who can use it."]:format(name) }
 		end
 	end
 	rows[#rows + 1] = { kind = "checkbox", key = "buffBLESSINGS", label = L["Blessings"], default = true,
-		tooltip = L["Offers one of your blessings to each player."], onChange = Refresh }
+		tooltip = L["Offer each player one of your blessings."], onChange = Refresh }
 	rows[#rows + 1] = { kind = "choice", key = "primaryBlessing", label = L["Primary Blessing"],
 		default = DEFAULTS.primaryBlessing, values = values, under = "buffBLESSINGS",
-		tooltip = L["Controls which blessing you give first. Players it does not suit get the next best for their class."],
+		tooltip = L["Controls which blessing you cast first. Players who can't use it get the next best for their class."],
 		onChange = Refresh }
 end
 
@@ -82,14 +82,14 @@ local function BuffRows()
 		local name = buff.class == class and C_Spell.GetSpellName(ns.RANKS[buff.key][1])
 		if name then
 			rows[#rows + 1] = { kind = "checkbox", key = "buff" .. buff.key, label = name, default = true,
-				tooltip = buff.shield and L["Offers this buff to you and your group's tanks."]
-					or L["Offers this buff to players who need it."], onChange = Refresh }
+				tooltip = buff.shield and L["Offer this buff to yourself and your group's tanks."]
+					or L["Offer this buff to players who need it."], onChange = Refresh }
 			if buff.castersFirst then
 				-- The stat, not the buff's name: a child repeats its parent's noun, in five words at most.
 				local stat = buff.key == "ARCANE_INTELLECT" and SPELL_STAT4_NAME or SPELL_STAT5_NAME
 				rows[#rows + 1] = { kind = "checkbox", key = "buffNoMana", label = L["%s for Warriors and Rogues"]:format(stat),
 					default = DEFAULTS.buffNoMana, under = "buff" .. buff.key,
-					tooltip = L["Offers this buff to warriors and rogues, after players with mana."],
+					tooltip = L["Offer this buff to Warriors and Rogues, after players with mana."],
 					onChange = Refresh }
 			end
 		end
@@ -97,14 +97,16 @@ local function BuffRows()
 	return rows
 end
 
--- The section: what shows, who is buffed, then a switch for each buff.
+-- The section: Buff Next's key, what shows, who is buffed, then a switch for each buff.
 local function BuffSectionRows()
 	local rows = {
+		{ kind = "keybinding", binding = ns.BINDING },
 		{ kind = "checkbox", key = "showNeed", label = L["Show Who Needs a Buff"], default = DEFAULTS.showNeed,
-			tooltip = L["Shows the next player to buff under your portrait. An arrow means they buffed you, and a number is how many more wait."],
+			tooltip = L["Display the next player to buff under your portrait."],
+			note = L["An arrow indicates they buffed you, and a number shows how many more are waiting."],
 			onChange = Refresh },
 		{ kind = "checkbox", key = "buffFlagged", label = L["Buff PvP-Flagged Players"], default = DEFAULTS.buffFlagged,
-			tooltip = L["Buffs players outside your group whose PvP is on. Buffing them turns your PvP on too."],
+			tooltip = L["Buff players outside your group who are flagged for PvP. Buffing them will flag you for PvP."],
 			onChange = function() ns.FlaggedChanged() end },
 	}
 	for _, row in ipairs(BuffRows()) do
@@ -119,7 +121,7 @@ function ns.FlaggedChanged()
 	ns.RequestRefresh()
 end
 
--- Each option on the page is listed for the log's state line (Troubleshooting.lua), and each change goes to the working
+-- Each option on the page is listed for the log's state line (ns.module.state), and each change goes to the working
 -- log, after the row's own change handler.
 ns.optionKeys = {}
 local function Logged(rows)
@@ -131,11 +133,28 @@ local function Logged(rows)
 				if own then
 					own(value)
 				end
-				ns.toolkit:Trace(ns.module, "setting changed", "name", key, "value", value)
+				ns.module.log.working("setting changed", "name", key, "value", value)
 			end
 		end
 	end
 	return rows
+end
+
+-- Blizzard's settings that decide who the scan can see or how the line looks; the kit's state line gives them with every
+-- option on the page, in its order. Nothing else in the saved data is an option.
+ns.module.stateCVars = { "nameplateShowAll", "nameplateShowFriendlyPlayers", "nameplateShowOnlyNameForFriendlyPlayerUnits",
+	"nameplateUseClassColorForFriendlyPlayerUnitNames", "nameplateMaxDistance", "UnitNameFriendlyPlayerName" }
+-- A saved option's name as a log key: showNeed is show_need, emoteBOW is emote_bow.
+local function LogKey(name)
+	return (name:gsub("(%l)(%u)", "%1_%2"):lower())
+end
+function ns.module.state()
+	local fields = {}
+	for _, name in ipairs(ns.optionKeys) do
+		fields[#fields + 1] = LogKey(name)
+		fields[#fields + 1] = tostring(ns.db[name])
+	end
+	return unpack(fields)
 end
 
 -- Called once the saved data has loaded.
@@ -154,9 +173,6 @@ function ns.InitSettings()
 		{ heading = L["Respectful"], place = "features", rows = Logged(EmoteRows("respectful")) },
 		{ heading = L["Friendly"], place = "features", rows = Logged(EmoteRows("friendly")) },
 		{ heading = L["Playful"], place = "features", rows = Logged(EmoteRows("playful")) },
-		{ heading = SETTINGS_KEYBINDINGS_LABEL, place = "blizzard", rows = {
-			{ kind = "keybinding", binding = ns.BINDING },
-		} },
 	})
 	toolkit:RegisterCommands(module, ns.commands)
 	toolkit:FinishModule(module)

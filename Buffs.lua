@@ -103,7 +103,7 @@ local function LearnRanks()
 			known[#known + 1] = { buff = buff, ranks = ranks }
 		end
 	end
-	ns.toolkit:Trace(ns.module, "ranks known", "buffs", #known)
+	ns.module.log.working("ranks known", "buffs", #known)
 	return #known > 0
 end
 
@@ -156,17 +156,6 @@ local pool = {}
 -- How many of our buffs in the last scan had their time left hidden, for the working log: if the client hides
 -- it, no top-up is ever offered (counted as plenty left), and the log is how that shows.
 local timeHidden = 0
---@debug@
--- Each camp benefit is "mutually exclusive with" one of our buffs (spell text, client 1.60.1.71139), so a cast would
--- wipe it. Whether a player's camp benefits read by spell ID is unmeasured (docs/design.md, "Blessings"): the working
--- log says once per spell ID that one was read, and decides nothing.
-local CAMP = {
-	[1229741] = "Camp Benefits", [1230098] = "Fish Bowl", [1230164] = "Lodestone", [1230587] = "Mana Well",
-	[1229513] = "Incense Candle", [1230124] = "First Aid Kit", [1229718] = "Faction Banner",
-	[1230653] = "Enchanted Lute",
-}
-local campRead = {}
---@end-debug@
 -- A group member wearing a tank's form or stance is a tank to a damage shield: the only sign another player gives without an
 -- inspect, which the server drops when flooded (Blizzard_InspectUI/Camelot/Blizzard_InspectUI.lua). The spells taught to
 -- players under these names (SpellName and SkillLineAbility, build 1.60.1.71139).
@@ -183,12 +172,6 @@ local function ReadBuffs(unit, has, ids)
 			return false, 0, false
 		end
 		tank = tank or TANK_AURAS[aura.spellId] == true
-		--@debug@
-		if CAMP[aura.spellId] and not campRead[aura.spellId] then
-			campRead[aura.spellId] = true
-			ns.toolkit:Trace(ns.module, "camp benefit read", "spell", aura.spellId, "camp", CAMP[aura.spellId], "unit", unit)
-		end
-		--@end-debug@
 		local buff = coveredBy[aura.spellId]
 		if (buff or TANK_AURAS[aura.spellId]) and Readable(aura.auraInstanceID) then
 			ids[aura.auraInstanceID] = true
@@ -676,11 +659,11 @@ local skipped, lastScan, lastScanAt = {}, nil, nil
 -- says once per target and reason why the player you target is not offered, so a missed player can be asked about.
 local whyByKey, tracedTarget = {}, nil
 -- A crowd walking by changes the counts all the time: 381 lines in one minute in Stormwind on the working build.
--- A tester build's short log takes them a minute apart, a working build 10 seconds.
-local SCAN_SECONDS = ns.TESTER and 60 or 10
+-- A beta's log takes them a minute apart, a working build's 10 seconds.
+local SCAN_SECONDS = ns.module.log.WORKING and 10 or 60
 -- Whether this scan's line could be written, so nothing is counted for one that is dropped; a release drops them all.
-local function Counting(logging)
-	return logging and (lastScanAt == nil or GetTime() - lastScanAt >= SCAN_SECONDS)
+local function Counting()
+	return ns.module.log.BETA and (lastScanAt == nil or GetTime() - lastScanAt >= SCAN_SECONDS)
 end
 local function TraceScan(counts)
 	local reasons = {}
@@ -694,16 +677,10 @@ local function TraceScan(counts)
 		fields[#fields + 1] = reason
 		fields[#fields + 1] = skipped[reason]
 	end
-	if counts.speeds then
-		fields[#fields + 1] = "speeds_read"
-		fields[#fields + 1] = counts.speeds
-		fields[#fields + 1] = "strangers_moving"
-		fields[#fields + 1] = counts.moving
-	end
 	local summary = table.concat(fields, " ")
 	if summary ~= lastScan then
 		lastScan, lastScanAt = summary, GetTime()
-		ns.toolkit:Trace(ns.module, "scan", unpack(fields))
+		ns.module.log.beta("scan", unpack(fields))
 	end
 end
 
@@ -735,8 +712,8 @@ local function CheckRange()
 		rangeTicker = nil
 		wipe(far)
 		wipe(near)
-		-- A player's log takes no free error text (kit docs/rules.md, "Tester build").
-		ns.toolkit:Trace(ns.module, "range check failed", "error", not ns.TESTER and crossed or nil)
+		-- A player's log takes no free error text (kit docs/rules.md, "Builds for players").
+		ns.module.log.release("range check failed", "error", ns.module.log.WORKING and crossed or nil)
 	elseif crossed then
 		ns.RequestRefresh()
 	end
@@ -825,9 +802,6 @@ local function OffScreenNeed(guid, buffer)
 end
 
 function ns.NextNeed(shown)
-	--@debug@
-	local scanStarted = debugprofilestop()
-	--@end-debug@
 	local now = GetTime()
 	for guid, entry in pairs(ns.buffedBy) do
 		if now - entry.at > BUFFED_BY_SECONDS then
@@ -836,8 +810,8 @@ function ns.NextNeed(shown)
 		end
 	end
 	-- The target line reads every scan's reasons, so only the counts wait out the gap.
-	local logging = ns.toolkit:Keeps(ns.module, "scan")
-	local counts = Counting(logging) and { units = 0, friendly = 0, plates = 0, needs = 0 }
+	local logging = ns.module.log.WORKING
+	local counts = Counting() and { units = 0, friendly = 0, plates = 0, needs = 0 }
 	wipe(seen)
 	wipe(skipped)
 	wipe(whyByKey)
@@ -911,15 +885,6 @@ function ns.NextNeed(shown)
 			elseif counts then
 				local friendly = why ~= "not_friendly_player" and why ~= "secret_unit"
 				counts.friendly = counts.friendly + (friendly and 1 or 0)
-				--@debug@
-				-- How many strangers the game tells the speed of, and how many are on the move.
-				if not ns.TESTER and friendly and unit ~= "player" and not InGroup(unit) then
-					local speed = GetUnitSpeed(unit)
-					local told = Readable(speed)
-					counts.speeds = (counts.speeds or 0) + (told and 1 or 0)
-					counts.moving = (counts.moving or 0) + (told and speed > 0 and 1 or 0)
-				end
-				--@end-debug@
 				if need then
 					counts.needs = counts.needs + 1
 				else
@@ -967,22 +932,21 @@ function ns.NextNeed(shown)
 	if answer then
 		answer.others = waiting - (answer.counted and 1 or 0)
 	end
-	--@debug@
-	ns.toolkit:TimeMs(ns.module, "scan", debugprofilestop() - scanStarted)
-	--@end-debug@
-	if counts and not (ns.TESTER and answer) then
+	-- A beta asks only why nobody was found.
+	if counts and (logging or not answer) then
 		TraceScan(counts)
 	end
 	if logging then
 		local why = targetHidden and "secret_identity" or (targetKey and whyByKey[targetKey])
 		local said = why and (targetKey or "?") .. why
 		if why and why ~= "not_friendly_player" and said ~= tracedTarget then
-			ns.toolkit:Trace(ns.module, "target passed over", "name", targetName or "-", "reason", why)
+			ns.module.log.working("target passed over", "name", targetName or "-", "reason", why)
 		end
 		tracedTarget = said
 	end
 	return answer
 end
+ns.NextNeed = ns.toolkit:Timed(ns.module, "scan", ns.NextNeed)
 
 -- The macro's lines for this need, or nil until the spell's name and rank text have loaded: /cast without
 -- the rank casts the top rank, which a low-level player cannot take. A fight stops the macro, since its
@@ -1022,20 +986,22 @@ local function TraceNext(need, why)
 			return
 		end
 		tracedUnit, tracedSpell, tracedGUID, tracedWhy = need.unit, need.spellID, need.guid, nil
-		ns.toolkit:Trace(ns.module, "next buff", "name", need.name, "buff", need.buff.key, "spell", need.spellID,
+		ns.module.log.working("next buff", "name", need.name, "buff", need.buff.key, "spell", need.spellID,
 			"unit", need.unit, "why", need.why, "left_s", need.left, "buffed_you", need.buffedYou == true)
 	elseif why ~= tracedWhy then
 		tracedUnit, tracedSpell, tracedGUID, tracedWhy = nil, nil, nil, why
-		ns.toolkit:Trace(ns.module, "next buff", "none", true, "reason", why)
+		ns.module.log.working("next buff", "none", true, "reason", why)
 	end
 end
 
--- The first time Buff Next would flag you, one chat line says so before the press and names the setting. Not
+-- The first time Buff Next would flag you, chat says so before the press. Not
 -- the game's Yes/No dialog: opened from addon code it sets the controller's bindings tainted, which can
 -- break Interact (Blizzard_StaticPopup/StaticPopupGamepad.lua). A player who set it on the options page is never told.
 local function WarnFlag(need)
-	if ns.toolkit:SayOnce(ns.module, ns.account, "pvpAsked", ns.voice.flagged, need.name) then
-		ns.toolkit:Trace(ns.module, "pvp warned", "name", need.name)
+	local enemies = UnitFactionGroup("player") == "Horde" and FACTION_ALLIANCE or FACTION_HORDE
+	if ns.toolkit:SayOnce(ns.module, ns.account, "pvpAsked", ns.voice.flagged, need.name, enemies) then
+		ns.toolkit:Print(ns.L["Buffing flagged players will flag you for PvP."])
+		ns.module.log.working("pvp warned", "name", need.name)
 	end
 end
 
@@ -1070,7 +1036,8 @@ local function Refresh()
 		need = ns.NextNeed(current)
 		why = "nobody_needs"
 		if not PlatesShown() and ns.toolkit:SayOnce(ns.module, ns.account, "plateSettingsTold", ns.voice.plates) then
-			ns.toolkit:Trace(ns.module, "plates told")
+			ns.toolkit:Print(ns.L["Other players are only seen while their nameplates are shown."])
+			ns.module.log.working("plates told")
 		end
 	end
 	-- When the line began to name this player and buff, so the working log can tell how long a prompt waited
@@ -1126,7 +1093,7 @@ local function Hold(press, why)
 	for _, key in PressKeys(press) do
 		failures[key] = entry
 	end
-	ns.toolkit:Trace(ns.module, "held back", "name", press.name, "reason", why, "failures", count, "retry_s", wait)
+	ns.module.log.beta("held back", "name", press.name, "reason", why, "failures", count, "retry_s", wait)
 	ns.RequestRefresh()
 	-- Nothing else may change when the wait ends, so the line is asked to look again then.
 	C_Timer.After(wait, ns.RequestRefresh)
@@ -1134,8 +1101,14 @@ end
 
 -- After the secure click, on the release only: a key press sends a down and an up.
 local function OnPress(_, _, down)
-	-- In a fight a press casts nothing, and the line still names someone until the next frame.
-	if down or InCombatLockdown() or not current or not current.key or not ns.Armed() then
+	-- In a fight a press casts from the fight's list, and the line still names someone until the next frame.
+	if down or InCombatLockdown() then
+		return
+	end
+	ns.module.log.beta("press", "name", current and current.name, "buff", current and current.buff.key,
+		"spell", current and current.spellID, "unit", current and current.unit, "why", current and current.why,
+		"shown_s", current and current.shownAt and math.floor(GetTime() - current.shownAt))
+	if not current or not current.key or not ns.Armed() then
 		return
 	end
 	-- A press during the global cooldown, or without the mana, casts nothing through no fault of the player, so it holds no
@@ -1189,6 +1162,7 @@ local function CastEnded(failed)
 				if failed then
 					Hold(press, "failed")
 				else
+					ns.module.log.beta("cast", "result", "succeeded", "spell", press.spellID)
 					-- The cast answers every press for it: an earlier one, made too soon to cast, may have taken its GUID.
 					for _, other in ipairs(presses) do
 						other.done = other.done or (other.key == press.key and other.spellID == press.spellID)

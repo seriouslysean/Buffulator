@@ -6,14 +6,14 @@ Both tables keep `schema`, the saved data's version.
 
 - `pvpAsked`, `plateSettingsTold`, `macroMade`, `macroFullTold`: what has been said or made once.
 - `characters`: how many characters were numbered for the log.
-- `devLog`, `watch`: the log.
+- `devLog`: the log.
 
 ## Character, `BuffulatorCharDB`
 
 - The options.
 - `character`: the character's number in the log.
 
-A working build's log names characters and players. A tester build's log writes labels in place of them ([dev.md](dev.md), "Working build"); none of its lines names a player.
+A working build's log names characters and players. A beta's and a release's write labels in place of them ([dev.md](dev.md), "Log").
 
 ## Wire
 

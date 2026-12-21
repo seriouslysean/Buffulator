@@ -99,17 +99,17 @@ local function SendThanks()
 	local names, buffs = waiting.names, waiting.buffs
 	waiting = nil
 	if Quiet() then
-		ns.toolkit:Trace(ns.module, "thanks held", "reason", "quiet")
+		ns.module.log.beta("thanks held", "reason", "quiet")
 		return
 	end
 	local target = #names == 1 and names[1] or nil
 	local token = PickEmote()
 	if not token then
-		ns.toolkit:Trace(ns.module, "thanks held", "reason", "no_emote")
+		ns.module.log.beta("thanks held", "reason", "no_emote")
 		return
 	end
 	local sent = Emote(target, token)
-	ns.toolkit:Trace(ns.module, "thanks", "emote", token, "target", target, "players", #names,
+	ns.module.log.beta("thanks", "emote", token, "target", target, "players", #names,
 		"returned", sent)
 	-- Counted as thanked whatever PerformEmote returns, or a player is thanked again for their next buff.
 	local now = GetTime()
@@ -126,7 +126,7 @@ local function SendThanks()
 end
 
 local function Skip(aura, why)
-	ns.toolkit:Trace(ns.module, "aura skipped", "spell",
+	ns.module.log.working("aura skipped", "spell",
 		ns.toolkit.Readable(aura.spellId) and aura.spellId or "hidden", "reason", why)
 end
 
@@ -135,7 +135,7 @@ local function Landed(aura)
 		return
 	end
 	if not ns.toolkit.Readable(aura.duration) or aura.duration < MIN_DURATION then
-		return Skip(aura, "short")
+		return
 	end
 	if not ns.toolkit.Readable(aura.auraInstanceID) then
 		return Skip(aura, "caster_hidden")
@@ -165,7 +165,7 @@ local function Landed(aura)
 			spellID = ns.toolkit.Readable(aura.spellId) and aura.spellId or nil }
 	end
 	ns.IncomingLanded(at)
-	ns.toolkit:Trace(ns.module, "buffed by", "name", name, "spell", aura.spellId)
+	ns.module.log.working("buffed by", "name", name, "spell", aura.spellId)
 	if Quiet() then
 		return Skip(aura, "quiet")
 	end
@@ -270,7 +270,7 @@ local function CatchUp()
 	local began, worn = fightAt, wornAtFight
 	fightAt, wornAtFight = nil, nil
 	if hiddenInFight > 0 then
-		ns.toolkit:Trace(ns.module, "fight auras hidden", "updates", hiddenInFight)
+		ns.module.log.working("fight auras hidden", "updates", hiddenInFight)
 	end
 	hiddenInFight = 0
 	for _, aura in ipairs(auras) do
@@ -298,8 +298,8 @@ function ns.InitThanks()
 			end
 			-- A full update is the client listing every aura again (login, zoning), not a buff landing.
 			if info.isFullUpdate then
-				if ns.toolkit:Keeps(ns.module, "aura full update") then
-					ns.toolkit:Trace(ns.module, "aura full update", "buffs", (BuffList()))
+				if ns.module.log.WORKING then
+					ns.module.log.working("aura full update", "buffs", (BuffList()))
 				end
 				return
 			end
@@ -311,13 +311,13 @@ function ns.InitThanks()
 			if not fightAt then
 				fightAt, wornAtFight, hiddenInFight = GetTime(), Instances(), 0
 			end
-			if ns.toolkit:Keeps(ns.module, "fight start") then
-				ns.toolkit:Trace(ns.module, "fight start", "buffs", (BuffList()))
+			if ns.module.log.WORKING then
+				ns.module.log.working("fight start", "buffs", (BuffList()))
 			end
 		end,
 		PLAYER_REGEN_ENABLED = function()
-			if ns.toolkit:Keeps(ns.module, "fight end") then
-				ns.toolkit:Trace(ns.module, "fight end", "buffs", (BuffList()))
+			if ns.module.log.WORKING then
+				ns.module.log.working("fight end", "buffs", (BuffList()))
 			end
 			CatchUp()
 		end,

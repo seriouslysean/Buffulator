@@ -13,4 +13,7 @@ ignore:
   - scripts
   - tests
   - tools
+  - Troubleshooting.lua
   - Libs/JigBoltgripToolkit/tests
+  # Sharing code, which the TOC does not load.
+  - Libs/JigBoltgripToolkit/Share.lua

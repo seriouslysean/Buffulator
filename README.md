@@ -33,12 +33,12 @@ Turn on Always Show Nameplates and Friendly Player Nameplates under Options, Nam
 You'll find these under AddOns, in Jig Boltgrip's Toolkit.
 
 - **Buffs** turns each buff your class casts on or off
-- **Primary Blessing** is the blessing to give first, or **Best for Class**
-- **Intellect for Warriors and Rogues** and **Spirit for Warriors and Rogues** buff them after players with mana
-- **Buff PvP-Flagged Players** buffs strangers whose PvP is on, which turns yours on too
-- **Show Who Needs a Buff** shows the line under your portrait
-- **Buffulator Macro** has Make, which puts the macro back
-- **Thank Players Who Buff You** sends a thanks emote when another player's buff lands on you, with your choice of emotes, delay, and party or raid
+- **Primary Blessing** controls which blessing you cast first, or **Best for Class** casts the best for each player's class
+- **Intellect for Warriors and Rogues** and **Spirit for Warriors and Rogues** offer the buff to them, after players with mana
+- **Buff PvP-Flagged Players** buffs players outside your group who are flagged for PvP, which will flag you for PvP
+- **Show Who Needs a Buff** displays the next player to buff under your portrait
+- **Buffulator Macro** has Create, which creates the Buffulator macro in General Macros
+- **Thank Players Who Buff You** automatically sends a thanks emote when another player buffs you, with your choice of emotes, delay, and party or raid
 
 ## Install
 

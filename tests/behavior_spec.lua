@@ -77,6 +77,8 @@ GetCVarBool = function(name) return world.cvars[name] == true end
 -- The game runs state drivers; the line's hiding in a fight is checked in game (docs/design.md, "The line under the portrait").
 RegisterStateDriver = function() end
 TargetFrameAuraContainerDefaults = { SmallAuraSize = 17 } -- Blizzard_UnitFrame/Shared/TargetFrameAuraShared.lua
+UnitFactionGroup = function() return "Alliance", "Alliance" end
+FACTION_ALLIANCE, FACTION_HORDE = "Alliance", "Horde"
 UnitIsPVP = function(unit) return U(unit) ~= nil and U(unit).pvp == true end
 -- Yards a second (UnitDocumentation.lua, GetUnitSpeed).
 GetUnitSpeed = function(unit) return U(unit) and U(unit).speed or 0 end
@@ -257,11 +259,14 @@ CreateFrame = function(_, name)
 	return frame
 end
 
+-- world.version is a tag's, for a beta or a release; with none this is a checkout, the only one with the development files.
 local function load()
-	local ns = {}
+	local ns, development = {}, false
 	client.unset[ADDON .. "DB"] = true
 	for line in io.lines(repo .. "/" .. ADDON .. ".toc") do
-		if line ~= "" and not line:find("^##") then
+		if line == "#@debug@" or line == "#@end-debug@" then
+			development = line == "#@debug@"
+		elseif line ~= "" and not line:find("^#") and not (development and world.version) then
 			local chunk = assert(loadfile(repo .. "/" .. line:gsub("\\", "/")))
 			chunk(ADDON, ns)
 		end
@@ -288,6 +293,26 @@ end
 local function start()
 	startWithoutMacro()
 	ns.MakeMacro()
+end
+-- A beta's or a release's build, by its tag.
+local metadata = C_AddOns.GetAddOnMetadata
+C_AddOns.GetAddOnMetadata = function(addon, field)
+	return field == "Version" and world and world.version or metadata(addon, field)
+end
+-- The log lines written in run, as { event, text }.
+local function lines(run)
+	local write, found = ns.toolkit.Write, {}
+	ns.toolkit.Write = function(_, _, event, ...) found[#found + 1] = { event = event, text = ns.toolkit.LogLine(event, ...) } end
+	run()
+	ns.toolkit.Write = write
+	return found
+end
+local function linesOf(event, run)
+	local found = {}
+	for _, line in ipairs(lines(run)) do
+		if line.event == event then found[#found + 1] = line.text end
+	end
+	return found
 end
 
 -- What the client says of each token changed since the last look: who is on it, their buffs, level and PvP flag.
@@ -938,202 +963,84 @@ describe("Saved options", function()
 end)
 
 -- A build handed to players read the whole crowd for lines its log drops.
--- The release build drops the working log's debug block; there it must be gone.
-local working
-do
-	local file = io.open("Troubleshooting.lua")
-	working = file:read("*a"):find("--@debug@", 1, true) ~= nil
-	file:close()
-end
-
-describe("A tester build", function()
-	local metadata = C_AddOns.GetAddOnMetadata
-	before_each(function()
+describe("A player's build", function()
+	local function build(version)
 		reset()
-		C_AddOns.GetAddOnMetadata = function(addon, field)
-			-- A beta: a tag with "beta" in it (toolkit Work.lua, IsRelease); a release keeps fewer lines.
-			if field == "Version" then return "v1.0.0-beta1" end
-			return field == "X-Toolkit-Build" and "tester" or metadata(addon, field)
-		end
+		world.version = version
 		start()
-	end)
-	after_each(function() C_AddOns.GetAddOnMetadata = metadata end)
-
-	local function lines(run)
-		local trace, isLogging, found = ns.toolkit.Trace, core.IsLogging, {}
-		core.IsLogging = function() return true end
-		ns.toolkit.Trace = function(_, _, event, ...) found[#found + 1] = { event = event, text = ns.toolkit.LogLine(event, ...) } end
-		run()
-		ns.toolkit.Trace, core.IsLogging = trace, isLogging
-		return found
+		-- The kit outlives each load, and its log would keep the last build's lines.
+		core.logs[ADDON] = nil
 	end
 
-	it("counts a scan only when it found nobody, at most once a minute", function()
-		local function scans(run)
-			local count = 0
-			for _, line in ipairs(lines(run)) do count = count + (line.event == "scan" and 1 or 0) end
-			return count
-		end
+	it("counts a scan in a beta only when it found nobody, at most once a minute", function()
+		build("v1.0.0-beta1")
+		local function scans() return #linesOf("scan", macro) end
 		world.units.nameplate1 = { guid = "Player-1-0005", name = "Near", level = 20, auras = {} }
-		assert.are.equal(0, scans(macro))
+		assert.are.equal(0, scans())
 		world.units.nameplate1.far = true
-		assert.are.equal(1, scans(macro))
+		assert.are.equal(1, scans())
 		world.units.nameplate2 = { guid = "Player-1-0006", name = "Next", level = 20, auras = {}, far = true }
-		-- Nor are they counted for a line not written.
-		local speed, reads = GetUnitSpeed, 0
-		GetUnitSpeed = function(unit) reads = reads + 1 return speed(unit) end
-		assert.are.equal(0, scans(macro))
-		assert.are.equal(0, reads)
+		assert.are.equal(0, scans())
 		world.now = world.now + 61
-		assert.are.equal(1, scans(macro))
-		GetUnitSpeed = speed
-		-- A beta's line leaves the speeds out, so it reads none for it.
-		assert.are.equal(0, reads)
+		assert.are.equal(1, scans())
 	end)
 
 	-- The error's own words went into the file a player sends, and they can hold a name.
 	it("says the range check stopped without the error's words", function()
+		build("v1.0.0")
 		world.units.nameplate1 = { guid = "Player-1-0005", name = "Near", level = 20, auras = {} }
 		macro()
-		local inRange, said = C_Spell.IsSpellInRange, nil
+		local inRange = C_Spell.IsSpellInRange
 		C_Spell.IsSpellInRange = function() error("Kindlyname") end
-		for _, line in ipairs(lines(function() later(1) end)) do
-			if line.event == "range check failed" then said = line.text end
-		end
+		local said = linesOf("range check failed", function() later(1) end)
 		C_Spell.IsSpellInRange = inRange
-		assert.is_truthy(said)
-		assert.is_nil(said:find("Kindlyname", 1, true))
+		assert.are.equal(1, #said)
+		assert.is_nil(said[1]:find("Kindlyname", 1, true))
 	end)
 
-	-- The Deck pass could not tell whether a camp benefit reads by spell ID on you or on a stranger; a release never asks.
-	for _, case in ipairs({ { unit = "player", spell = 1230098 }, { unit = "nameplate1", guid = "Player-1-0005", spell = 1230164 } }) do
-		it("says once which camp benefit it read, on " .. case.unit, function()
-			local function camp(run)
-				local said = {}
-				for _, line in ipairs(lines(run)) do
-					if line.event == "camp benefit read" then said[#said + 1] = line.text end
-				end
-				return said
+	-- A player's report could not say why a press did nothing. No line may hold another player's name.
+	for _, case in ipairs({ { version = "v1.0.0-beta1", kept = true }, { version = "v1.0.0", kept = false } }) do
+		it("keeps each press and its end in " .. case.version .. ": " .. tostring(case.kept), function()
+			build(case.version)
+			ns.toolkit:StartLog(ns.module, ns.account, {})
+			world.units.nameplate1 = { guid = "Player-1-0005", name = "Kindlyname", level = 20, auras = {} }
+			macro()
+			local button = _G.BuffulatorBuffNext
+			local function press(event, cast)
+				button.scripts.OnClick(button, "LeftButton", false)
+				client.Fire("UNIT_SPELLCAST_SENT", "player", "Kindlyname", cast, MARK_3)
+				client.Fire(event, "player", cast, MARK_3)
 			end
-			local unit = world.units[case.unit] or { guid = case.guid, name = "Camper", level = 20 }
-			world.units[case.unit] = unit
-			unit.auras = { case.spell }
-			local said = camp(macro)
-			if not working then return assert.are.equal(0, #said) end
-			assert.are.equal(1, #said)
-			assert.is_truthy(said[1]:find("spell=" .. case.spell, 1, true))
-			assert.is_truthy(said[1]:find("unit=" .. case.unit, 1, true))
-			assert.are.equal(0, #camp(macro))
+			press("UNIT_SPELLCAST_SUCCEEDED", "Cast-1")
+			press("UNIT_SPELLCAST_FAILED", "Cast-2")
+			macro()
+			local log = table.concat(core.logs[ADDON].lines, "\n")
+			for _, part in ipairs({ "press name=peer%-%d", "cast result=succeeded", "held back name=peer%-%d reason=failed" }) do
+				assert.are.equal(case.kept, log:find(part) ~= nil, part)
+			end
+			for _, part in ipairs({ "Kindlyname", "next buff", "macro set" }) do
+				assert.is_nil(log:find(part, 1, true), part)
+			end
 		end)
 	end
 
-	it("keeps no player's name in its log, and only its casts and kept lines", function()
-		if not working then return assert.is_nil(ns.StartWorkingLog) end
-		ns.account.watch = true
-		ns.StartWorkingLog()
-		world.units.nameplate1 = { guid = "Player-1-0005", name = "Kindlyname", level = 20, auras = {} }
-		macro()
-		local button = _G.BuffulatorBuffNext
-		button.scripts.OnClick(button, "LeftButton", false)
-		later(2)
-		macro()
-		local log = table.concat(ns.account.devLog, "\n")
-		assert.is_truthy(log:find("held back name=peer%-%d"))
-		assert.is_nil(log:find("Kindlyname", 1, true))
-		for _, event in ipairs({ " press ", "next buff", "macro set" }) do
-			assert.is_nil(log:find(event, 1, true), event)
-		end
-	end)
-
 	-- An option whose name is no log key, or a setting left out, would leave a report without what was on.
 	it("says its options and Blizzard's nameplate settings in one state line", function()
-		if not working then return assert.is_nil(ns.StartWorkingLog) end
-		ns.account.watch = true
-		ns.StartWorkingLog()
+		build("v1.0.0")
+		ns.toolkit:StartLog(ns.module, ns.account, {})
 		local getCVar = C_CVar.GetCVar
 		C_CVar.GetCVar = function() return "1" end
 		-- What a repair set aside, and the character's number, went into the file a player sends.
 		ns.db.setAside, ns.db.character = "junk", 7
 		client.Fire("PLAYER_ENTERING_WORLD")
 		C_CVar.GetCVar = getCVar
-		local log = table.concat(ns.account.devLog, "\n")
+		local log = table.concat(core.logs[ADDON].lines, "\n")
 		for _, part in ipairs({ "state ", "show_need=true", "emote_thank=true", "thank_delay=quick", "nameplateshowall=1" }) do
 			assert.is_truthy(log:find(part, 1, true), part)
 		end
 		assert.is_nil(log:find("set_aside", 1, true))
 		assert.is_nil(log:match("state [^\n]* character="))
 		assert.is_nil(log:find("handler error", 1, true))
-	end)
-
-	-- A watch event with no handler is dropped without a word, and the log would lose that cast's result.
-	-- Another spell's failure within seconds of a press was logged as the press's own (Steam Deck, 2026-12-14, spell 1289723).
-	it("logs each cast result it watches after a press", function()
-		if not working then return assert.is_nil(ns.StartWorkingLog) end
-		ns.account.watch = true
-		ns.StartWorkingLog()
-		world.units.nameplate1 = { guid = "Player-1-0005", name = "Near", level = 38, auras = {} }
-		macro()
-		local button = _G.BuffulatorBuffNext
-		for event in pairs(ns.module.releaseWatch) do
-			button.scripts.OnClick(button, "LeftButton", false)
-			client.Fire(event, "player", "Cast-1", MARK_3)
-			client.Fire(event, "player", "Cast-2", 1289723)
-		end
-		button.scripts.OnClick(button, "LeftButton", false)
-		client.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-3", MARK_3)
-		client.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-4", MARK_3)
-		local log = table.concat(ns.account.devLog, "\n")
-		for _, result in ipairs({ "succeeded", "failed", "failed_quiet" }) do
-			assert.is_truthy(log:find("result=" .. result .. " ", 1, true), result)
-		end
-		-- One for each of the two presses that landed, none for the cast made by hand after.
-		assert.are.equal(2, select(2, log:gsub("result=succeeded ", "")))
-		assert.is_nil(log:find("1289723", 1, true))
-	end)
-
-	-- A release's log keeps only the kit's own lines unless a module lists more; a player's report could not say why a
-	-- press did nothing.
-	it("keeps in a release how a cast ended and who it held back, and no scan", function()
-		if not working then return assert.is_nil(ns.StartWorkingLog) end
-		local beta = C_AddOns.GetAddOnMetadata
-		C_AddOns.GetAddOnMetadata = function(addon, field)
-			if field == "Version" then return "v1.0.0" end
-			return beta(addon, field)
-		end
-		ns.account.watch = true
-		ns.StartWorkingLog()
-		world.units.nameplate1 = { guid = "Player-1-0005", name = "Kindlyname", level = 20, auras = {} }
-		macro()
-		local button = _G.BuffulatorBuffNext
-		button.scripts.OnClick(button, "LeftButton", false)
-		client.Fire("UNIT_SPELLCAST_FAILED", "player", "Cast-1", MARK_3)
-		later(2)
-		-- A scan that finds nobody: a beta writes its line, a release does not.
-		world.units.nameplate1 = nil
-		macro()
-		local log = table.concat(ns.account.devLog, "\n")
-		assert.is_truthy(log:find("result=failed", 1, true))
-		assert.is_truthy(log:find("held back", 1, true))
-		assert.is_nil(log:find(" scan units=", 1, true))
-		assert.is_nil(log:find("Kindlyname", 1, true))
-	end)
-end)
-
-describe("Scan timing", function()
-	before_each(reset)
-
-	it("times the scan for the log's timing lines", function()
-		start()
-		world.units.nameplate1 = { guid = "Player-1-0005", name = "Kindly", level = 40, auras = {} }
-		-- A clock that moves 1 ms each read, so a step that is timed is never 0.
-		local clock, ticks = _G.debugprofilestop, 0
-		_G.debugprofilestop = function() ticks = ticks + 1 return ticks end
-		macro()
-		_G.debugprofilestop = clock
-		-- The lines the log writes at logout (toolkit Work.lua, WriteTimings).
-		local timings = table.concat(ns.toolkit:TimingLines(ns.module), "\n")
-		local total = timings:match("timing name=\"?scan\"? runs=%d+ avg_ms=[%d.]+ max_ms=[%d.]+ total_ms=([%d.]+)")
-		assert.are.equal(working, total ~= nil and tonumber(total) > 0)
 	end)
 end)
 
@@ -1146,14 +1053,7 @@ describe("Your target passed over", function()
 	end)
 
 	local function said(run)
-		local trace, isLogging, found = ns.toolkit.Trace, core.IsLogging, {}
-		core.IsLogging = function() return true end
-		ns.toolkit.Trace = function(_, _, event, ...)
-			if event == "target passed over" then found[#found + 1] = ns.toolkit.LogLine(event, ...) end
-		end
-		run()
-		ns.toolkit.Trace, core.IsLogging = trace, isLogging
-		return found
+		return linesOf("target passed over", run)
 	end
 
 	for _, case in ipairs({ { what = "too far", field = "far", reason = "out_of_range" },
@@ -1869,18 +1769,6 @@ describe("The player on the line", function()
 		world.units.party1 = { guid = "Player-1-0002", name = "Pal", level = 40, party = true, auras = {} }
 		assert.are.equal(HEAD .. "/cast [@party1] Mark of the Wild(Rank 3)", macro())
 	end)
-
-	it("counts on the working log's scan line the strangers whose speed the game tells", function()
-		world.units.nameplate1.speed = 7
-		local trace, isLogging, line = ns.toolkit.Trace, core.IsLogging, nil
-		core.IsLogging = function() return true end
-		ns.toolkit.Trace = function(_, _, event, ...)
-			if event == "scan" then line = ns.toolkit.LogLine(event, ...) end
-		end
-		macro()
-		ns.toolkit.Trace, core.IsLogging = trace, isLogging
-		assert.are.equal(working, line:find("speeds_read=2 strangers_moving=1", 1, true) ~= nil)
-	end)
 end)
 
 describe("Rebuff", function()
@@ -2249,9 +2137,9 @@ describe("PvP-flagged strangers", function()
 	end)
 	local BUFF_FLAGGED = HEAD .. "/targetexact Flagged\n/cast [help,nodead] Mark of the Wild(Rank 3)\n/cleartarget"
 
-	-- Buffing is allowed by default, and the first time it would flag you a chat line says so once. The whole line: the setting's
-	-- label is put in first and must leave the place for the name.
-	local WARNING = [[Caution! Buffing Flagged will flag you for PvP! Disable the "Buff PvP-Flagged Players" setting to skip flagged players!]]
+	-- Buffing is allowed by default, and the first time it would flag you a chat line says so once. The side is the
+	-- one opposite yours, and a plain line follows.
+	local WARNING = "Danger! Flagged is a target for the Horde! Any aid makes you one too!"
 	local function warnings()
 		local n = 0
 		for _, line in ipairs(client.chat) do
@@ -2264,6 +2152,7 @@ describe("PvP-flagged strangers", function()
 		assert.are.equal(BUFF_FLAGGED, macro())
 		macro()
 		assert.are.equal(1, warnings())
+		assert.is_truthy(client.chat[#client.chat]:find("Buffing flagged players will flag you for PvP.", 1, true))
 	end)
 
 	it("passes over flagged strangers once the setting is turned off", function()
@@ -2280,11 +2169,12 @@ end)
 
 -- Nobody outside the group showed, with Friendly Player Nameplates off and nothing said why.
 describe("Friendly nameplates line", function()
-	local LINE = [[Scanning range limited to your group, target and mouseover! Please enable the "Always Show Nameplates" and "Friendly Player Nameplates" settings!]]
-	local function told()
+	local LINE = "Scanners clouded! Only your group and your target in focus!"
+	local PLAIN = "Other players are only seen while their nameplates are shown."
+	local function told(text)
 		local n = 0
 		for _, line in ipairs(client.chat) do
-			if line:find(LINE, 1, true) then n = n + 1 end
+			if line:find(text, 1, true) then n = n + 1 end
 		end
 		return n
 	end
@@ -2303,7 +2193,8 @@ describe("Friendly nameplates line", function()
 			start()
 			macro()
 			macro()
-			assert.are.equal(case.times, told())
+			assert.are.equal(case.times, told(LINE))
+			assert.are.equal(case.times, told(PLAIN))
 		end)
 	end
 end)
@@ -2637,19 +2528,17 @@ describe("Thanks", function()
 		end
 
 		it("lists your buffs in the log as the fight starts and ends", function()
-			local trace, isLogging, said = ns.toolkit.Trace, core.IsLogging, {}
-			core.IsLogging = function() return true end
-			ns.toolkit.Trace = function(_, _, event, ...)
-				if event == "fight start" or event == "fight end" then said[#said + 1] = ns.toolkit.LogLine(event, ...) end
+			local said = {}
+			local function fightLines(run)
+				for _, line in ipairs(lines(run)) do
+					if line.event == "fight start" or line.event == "fight end" then said[#said + 1] = line.text end
+				end
 			end
-			client.Fire("PLAYER_REGEN_DISABLED")
-			blessing()
-			client.Fire("PLAYER_REGEN_ENABLED")
-			-- A tester build drops these lines, and walked your buffs for them all the same.
-			ns.module.tester = true
-			client.Fire("PLAYER_REGEN_DISABLED")
-			client.Fire("PLAYER_REGEN_ENABLED")
-			ns.toolkit.Trace, core.IsLogging = trace, isLogging
+			fightLines(function()
+				client.Fire("PLAYER_REGEN_DISABLED")
+				blessing()
+				client.Fire("PLAYER_REGEN_ENABLED")
+			end)
 			assert.are.same({ "fight start buffs=" .. MARK_3 .. ",1075", "fight end buffs=" .. MARK_3 .. ",1075,1243" }, said)
 		end)
 	end)
