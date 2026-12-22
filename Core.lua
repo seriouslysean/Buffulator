@@ -4,7 +4,7 @@ local addonName, ns = ...
 -- Set by the kit's work file, which the TOC loads before this one.
 local toolkit = ns.toolkit
 ns.L = LibStub("AceLocale-3.0"):GetLocale(addonName)
--- The buff tool's color in chat (standards, "Delivery").
+-- The buff tool's color in chat (kit docs/rules.md, "Delivery").
 ns.module = toolkit:NewModule(addonName, "WARLOCK")
 ns.module.short = "buff" -- the build line's name; the title's capitals alone would be "b"
 
