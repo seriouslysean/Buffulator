@@ -1273,9 +1273,9 @@ local function AssistChanged(unit)
 		return
 	end
 	local changed = false
-	-- Yours count for everyone.
+	-- Yours count for everyone. A group member who reads as no friend is not kept, so the last answer is asked of all.
 	for token, facts in pairs(unit == "player" and factsOf or { [unit] = factsOf[unit] }) do
-		if facts.kept and facts.exists and MaybeFriend(token) ~= facts.friend then
+		if facts.exists and MaybeFriend(token) ~= facts.friend then
 			Forget(token)
 			changed = true
 		end

@@ -2886,6 +2886,29 @@ describe("Review findings", function()
 		assert.is_nil(_G.BuffulatorBuffNext:GetAttribute("macrotext"))
 	end)
 
+	-- Read as no friend for a moment, a group member stayed off the line once you could buff them again.
+	it("offers a group member again as their flags say you can buff them again", function()
+		reset()
+		start()
+		world.units.party1 = { guid = "Player-1-0002", name = "Friend", level = 40, auras = {}, party = true }
+		local baseAssist, able = UnitCanAssist, true
+		UnitCanAssist = function(from, unit)
+			if unit == "party1" then return able end
+			return baseAssist(from, unit)
+		end
+		macro()
+		able = false
+		client.Fire("UNIT_FLAGS", "party1")
+		later(0)
+		local between = _G.BuffulatorBuffNext:GetAttribute("macrotext")
+		able = true
+		client.Fire("UNIT_FLAGS", "party1")
+		later(0)
+		UnitCanAssist = baseAssist
+		assert.is_nil(between)
+		assert.is_truthy((_G.BuffulatorBuffNext:GetAttribute("macrotext") or ""):find("@party1", 1, true))
+	end)
+
 	-- Kept as first read, whom you can buff stood through a change of your flags or theirs.
 	for _, case in ipairs({
 		{ event = "UNIT_FLAGS", unit = "player" }, { event = "UNIT_FLAGS", unit = "nameplate1" },
