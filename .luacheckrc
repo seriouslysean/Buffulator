@@ -9,11 +9,11 @@ read_globals = {
 	"C_AddOns", "C_Secrets", "C_SpellBook", "Enum", "ERR_NOT_IN_COMBAT", "GetMacroBody", "NameUtil", "PlayerBottomManagedFrameContainer", "Spell", "wipe", "CreateMacro", "EditMacro", "MacroFrame", "GetMacroInfo", "GetNumMacros", "Constants", "C_ChatInfo", "C_Spell", "C_Timer", "C_UnitAuras", "C_PartyInfo", "C_PlayerInfo", "GetUnitSpeed", "CreateFrame", "EventUtil",
 	"GetNumGroupMembers", "GetNumSubgroupMembers", "GetTime", "GetUnitName",
 	"InCombatLockdown", "RegisterStateDriver", "TargetFrameAuraContainerDefaults", "GetCVarBool", "C_CVar", "UIErrorsFrame", "SPELL_STAT4_NAME", "SPELL_STAT5_NAME", "IsStealthed", "UnitIsAFK", "IsInGroup", "IsInRaid", "issecretvalue", "LibStub", "PlayerFrame",
-	"RAID_CLASS_COLORS", "SETTINGS_KEYBINDINGS_LABEL", "UIParent", "UnitCanAssist", "UnitClass",
-	"UnitExists", "UnitGroupRolesAssigned", "UnitGUID", "UnitInParty", "UnitInRaid", "UnitIsConnected",
-	"TOOLTIP_UPDATE_TIME", "UnitIsDeadOrGhost", "UnitIsPlayer", "UnitIsPVP", "UnitIsUnit", "UnitLevel", "UnitNameFromGUID", "UNKNOWNOBJECT", "GetPlayerInfoByGUID", "debugprofilestop", "UNIT_NAMEPLATES_AUTOMODE", "UNIT_NAMEPLATES_SHOW_FRIENDS",
+	"RAID_CLASS_COLORS", "UIParent", "UnitCanAssist", "UnitClass",
+	"UnitExists", "UnitGroupRolesAssigned", "UnitGUID", "UnitFactionGroup", "FACTION_ALLIANCE", "FACTION_HORDE", "UnitInParty", "UnitInRaid", "UnitIsConnected",
+	"TOOLTIP_UPDATE_TIME", "UnitIsDeadOrGhost", "UnitIsPlayer", "UnitIsPVP", "UnitIsUnit", "UnitLevel", "UnitNameFromGUID", "UNKNOWNOBJECT", "GetPlayerInfoByGUID", "debugprofilestop",
 }
 files["tests"] = { std = "+busted", ignore = { "111", "112", "121", "122", "211", "212", "213", "431", "542" } }
 
 -- Natives the client's documentation and Blizzard's own code do not name (toolkit rules, "Tests").
--- undocumented: GetMacroBody, a written macro's text is read back from it in play (Macro.lua; the "macro set" log lines)
+-- undocumented: GetMacroBody, a written macro's text is read back from it in play (Macro.lua, Write)

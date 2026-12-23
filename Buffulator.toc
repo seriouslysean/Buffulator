@@ -27,4 +27,6 @@ NeedFrame.lua
 Buffs.lua
 Macro.lua
 Thanks.lua
+#@debug@
 Troubleshooting.lua
+#@end-debug@

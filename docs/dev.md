@@ -24,18 +24,19 @@ Each also works as `/boltgrip buffulator <command>`.
 - `/buffulator`: options.
 - `/buffulator help`: every command.
 
-## Development commands
+## Log
 
-- Type them in chat. `/buffulator help` lists them in a checkout. A beta or release has none.
 - `/boltgrip log` shows each addon's run.
-- The log records Blizzard's settings and the options at load, a scan at most every 10 seconds, each press with its cast result or error, each thanks, each camp benefit read, and why your target is passed over.
-- The working build's timing lines, written at logout, sum the scans (`scan`) and the refreshes (`refresh`: the scan, the line and the macro). `macro write` times each edit of the macro for a new icon, most of them inside `refresh`. The two edits at a press are not in it.
+- The build sets the level (toolkit `docs/rules.md`, "Working build").
 
-## Working build
+| Level | Lines |
+|---|---|
+| Release | The kit's own, the options and Blizzard's nameplate settings, and why the range check stopped |
+| Beta | Those, each press out of a fight, each cast that landed, who a press held back, a scan that found nobody (one a minute at most), why the macro was not made, and each thanks or why one was held |
+| Working | All of it, a scan at most every 10 seconds, the next buff, why your target is passed over, each macro change, and what `Troubleshooting.lua` watches |
 
-- Code between `--@debug@` and `--@end-debug@` runs in a checkout and in every beta and release, which are tester builds (toolkit `docs/rules.md`, "Tester build").
-- A beta's log keeps the kit's own lines and only those `Core.lua` lists (`testerKeep` and the release's), and writes labels in place of names: why a press did nothing, how its cast ended, counts from a scan that found nobody (at most one a minute), why the macro was not made, and each thanks or why one was held.
-- A release's log keeps the kit's own lines, how each cast ended, who a press held back and why the range check stopped (`releaseKeep`, `releaseWatch`; toolkit `docs/rules.md`, "Tester build").
+- `Troubleshooting.lua` loads only in a checkout or a test copy. It names the question each of its lines answers.
+- The timing lines, written at logout by a working build, sum the scans (`scan`) and the refreshes (`refresh`: the scan, the line and the macro). `macro write` times each edit of the macro for a new icon, most of them inside `refresh`. The two edits at a press are not in it.
 
 ## Seeding
 

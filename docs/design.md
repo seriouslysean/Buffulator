@@ -15,12 +15,12 @@ Buffulator's own rules and choices, each with the evidence behind it. What the g
   1. A buff the player has none of.
   2. A short buff the player has none of, in the same tier order.
   3. A weaker rank or a buff about to run out.
-- Keep a stranger who buffed you in pass 1 for any buff you can give, a short one or a stronger rank.
-- Order the tiers the closest to you first. Tiers 1, 2, 4 and 5 are for a buff the player has none of.
-  1. You.
-  2. Your party or raid, whoever of them buffed you first.
-  3. A stranger who buffed you, for any buff you can give.
-  4. Your target.
+- Keep your target and a stranger who buffed you in pass 1 for any buff you can give, a short one or a stronger rank.
+- Order the tiers your target first, then the closest to you. Tiers 2, 3 and 5 are for a buff the player has none of.
+  1. Your target, in your group or not, for any buff you can give. You as your own target stay in tier 2. With a player targeted who needed a buff, a press went to you first (Steam Deck, 2026-12-23, 4c7fbcc).
+  2. You.
+  3. Your party or raid, whoever of them buffed you first.
+  4. A stranger who buffed you, for any buff you can give.
   5. Other strangers.
   6. A weaker rank or a buff about to run out on you or your group.
   7. A weaker rank on a stranger.
@@ -31,7 +31,7 @@ Buffulator's own rules and choices, each with the evidence behind it. What the g
 - Put a stranger who is away (`UnitIsAFK`) behind the others in tier 5. The game hides it in a dungeon or raid (`UnitDocumentation.lua`); count them as here then. Not seen: whether `PLAYER_FLAGS_CHANGED` comes for a nameplate's player; without it their place changes at the next scan.
 - Once the line is free, take a stranger on the move (`GetUnitSpeed` above 0) before one standing still, who is easier to reach later; among each, whoever has been in reach longest. Keep the player on the line when they stop or another starts to move. The game gave the speed of every friendly stranger in 22 of 22 scans that saw one (Steam Deck, open world, up to 2 strangers, 2026-12-13, 7baf16c). Count a hidden speed as standing. Not seen: a city crowd, a dungeon.
 - When your target is passed over, the working log says why once per target and reason (`target passed over ... reason=`): `out_of_range` is too far, `no_range_answer` is the game giving no range answer, `secret_identity` is a player whose GUID and name are both hidden, `level_unknown` is a level the game has not given yet, `not_allowed` is a buff they lack that an option or rule keeps from them (Thorns for a stranger, either druid buff for a druid), and `has_buffs` is every buff they may have from you worn. Target a player who is not offered to ask.
-- A press whose cast fails or casts nothing sends that player behind everyone who can take a buff; when only they are left, they come back after 5, 10, 20, 40, then 60 seconds. The working log shows `held back ... reason=failed` or `reason=no_cast`.
+- A press whose cast fails or casts nothing sends that player behind everyone who can take a buff; when only they are left, they come back after 5, 10, 20, 40, then 60 seconds. A working build's and a beta's log show `held back ... reason=failed` or `reason=no_cast`.
   - Hold nobody back for a press during the global cooldown, or without the mana (`C_Spell.IsSpellUsable`): two players went to the back for it (Steam Deck, 2026-12-14, 8f57b07).
   - Not seen: whether 1.5 seconds is long enough for a cast to report back, and whether `UNIT_SPELLCAST_SENT`'s target name matches the name the macro used, with or without the realm.
 - Arcane Intellect and Divine Spirit go to players with mana before warriors and rogues, within your group and within strangers; an option turns those two off for warriors and rogues.
@@ -89,8 +89,8 @@ Buffulator's own rules and choices, each with the evidence behind it. What the g
 - Keep a blessing of yours a player already wears, or raise its rank. A blessing whose caster is hidden counts as worn, so nobody wearing it is offered another.
   - Not seen: a blessing on another player reading as yours with `GetAuraCasterGUID`; Blessing of Kings, which has no rank, casting by name on a stranger and on you.
 - Camp benefits: each is "mutually exclusive with" one buff (spell text, build 71139), so a cast would wipe it: Fish Bowl 1230098 with Kings, Lodestone 1230164 with Might, Mana Well 1230587 with Wisdom, Incense Candle 1229513 with Arcane Intellect, First Aid Kit 1230124 with Fortitude, Faction Banner 1229718 with Divine Spirit, Enchanted Lute 1230653 with Mark of the Wild. The umbrella aura is Camp Benefits 1229741.
-  - The working log says once per spell ID that a camp benefit was read (`camp benefit read`), and decides nothing.
-  - Not seen: whether a player's camp benefits read by spell ID, on you and on a stranger. If they do, a blessing whose camp benefit a player wears gives way to their next one.
+  - The umbrella aura reads by spell ID on you, a group member and strangers, and no single benefit was ever read: all 138 reads were 1229741 (Steam Deck, working logs, 2026-12-10 to 2026-12-21). It does not say which benefit a player wears, so it decides nothing.
+  - If a single benefit ever reads, a blessing whose camp benefit a player wears gives way to their next one.
 
 ## Buff Next
 
@@ -105,13 +105,13 @@ Buffulator's own rules and choices, each with the evidence behind it. What the g
 - Read the macro list again after a macro change Buffulator did not make, before making the macro, and when a listed macro no longer matches.
 - Check each listed macro just before its edit, so a stale list never writes over a macro of the player's.
 - Change no macro on a press too early to cast: one with more of the cooldown left than the game's queue (`C_Spell.GetSpellQueueWindow`) keeps. It read 400, so milliseconds (client build 71346, Steam Deck, 2026-12-14). Each press changes it twice, and a change took 3.3 ms on average over 177 with 7 action slots holding a macro, and about 6.5 ms with 14 (Steam Deck, 2026-12-13 and 2026-12-14). 26 of 95 presses in a crowd came too early.
-- Make the macro once, 10 seconds after login, the first time you know a buff; never again after you delete it. Press Make on the options page to make it again. Full general macros say so in the error area and in chat.
+- Make the macro once, 10 seconds after login, the first time you know a buff; never again after you delete it. Press Create on the options page to make it again. Full general macros say so in the error area and in chat.
 - Undo a hand edit of the macro once Blizzard's macro window is closed. Not seen in game.
 - Edit no macro for a new icon while that window is open: any edit puts its saved text back over what the player is typing (source, `Blizzard_MacroUI/Blizzard_MacroUI.lua`, `OnEvent`).
   - Known gap: a fight that starts with the window open still edits it, and unsaved typing is lost. Skipped, the macro on the bar would cast nothing all fight, as no macro can change until it ends. Reopen if the macro can hold the fight's line all the time.
 - Its icon: the buff the button will cast, or Spell_ChargeNegative (135768, a minus sign) while nobody needs one: it reads as none, no player spell uses it, and a slot with nothing to cast does not look ready. Not seen in game.
 - One cast per press: the key binding, the macro, or a tap or click on the line under the portrait. Nothing casts on its own.
-  - Not seen: a press leaving no blocked-action line and Interact still working; the binding row under Keybindings reachable by d-pad; a press on you and a group member from a mouse and keyboard bar, with a target kept.
+  - Not seen: a press leaving no blocked-action line and Interact still working; the key row under Buffs reachable by d-pad; a press on you and a group member from a mouse and keyboard bar, with a target kept.
 - Set a fight's list as the fight starts, in `PLAYER_REGEN_DISABLED` (toolkit decision 0134): `/castsequence [combat,@target,help,nodead][combat,@player] reset=target/combat`, then every buff you can give.
   - Every buff in pass order, a long buff before a short one, whatever you wear. A blessing is the one of yours you wear as the fight starts, else the first for your class.
   - A press casts the next one on your friendly target, or on you. A new target or the fight's end starts the list over, and so does its last step (source, `Blizzard_ChatFrameBase/Shared/CastSequenceManager.lua:44-50`).

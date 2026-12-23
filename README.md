@@ -15,7 +15,7 @@ Ever lose a buff in a crowd, or forget who just buffed you? Buffulator finds who
 - Buffs the next player who needs one of yours, one press at a time
 - In a fight, Buff Next becomes a cast sequence of your buffs, on your target or on you
 - Picks the best rank each player can take
-- Buffs you first, then your group, whoever just buffed you, your target and players around you
+- Buffs your target first, then you, your group, whoever just buffed you and players around you
 - Stays on each player until you buff them or they leave range
 - Sends a player your cast failed on to the back
 - Shows the next player's name under your portrait, out of combat
@@ -37,7 +37,7 @@ You'll find these under AddOns, in Jig Boltgrip's Toolkit.
 - **Intellect for Warriors and Rogues** and **Spirit for Warriors and Rogues** buff them after players with mana
 - **Buff PvP-Flagged Players** buffs strangers whose PvP is on, which turns yours on too
 - **Show Who Needs a Buff** shows the line under your portrait
-- **Buffulator Macro** has Make, which puts the macro back
+- **Buffulator Macro** has Create, which puts the macro back
 - **Thank Players Who Buff You** sends a thanks emote when another player's buff lands on you, with your choice of emotes, delay, and party or raid
 
 ## Install
