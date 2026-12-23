@@ -1048,10 +1048,7 @@ end
 -- break Interact (Blizzard_StaticPopup/StaticPopupGamepad.lua). A player who set it on the options page is never told.
 local function WarnFlag(need)
 	local enemies = UnitFactionGroup("player") == "Horde" and FACTION_ALLIANCE or FACTION_HORDE
-	if ns.toolkit:SayOnce(ns.module, ns.account, "pvpAsked", ns.voice.flagged, need.name, enemies) then
-		ns.toolkit:Print(ns.L["Buffing flagged players will flag you for PvP."])
-		ns.module.log.working("pvp warned", "name", need.name)
-	end
+	ns.toolkit:SayOnce(ns.module, ns.account, "pvpAsked", ns.voice.flagged, need.name, enemies)
 end
 
 -- Blizzard's Always Show Nameplates and Friendly Player Nameplates (Options, Nameplates). Without both, out of
@@ -1084,9 +1081,8 @@ local function Refresh()
 	else
 		need = ns.NextNeed(current)
 		why = "nobody_needs"
-		if not PlatesShown() and ns.toolkit:SayOnce(ns.module, ns.account, "plateSettingsTold", ns.voice.plates) then
-			ns.toolkit:Print(ns.L["Other players are only seen while their nameplates are shown."])
-			ns.module.log.working("plates told")
+		if not PlatesShown() then
+			ns.toolkit:SayOnce(ns.module, ns.account, "plateSettingsTold", ns.voice.plates)
 		end
 	end
 	-- When the line began to name this player and buff, so the working log can tell how long a prompt waited

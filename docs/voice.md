@@ -6,8 +6,8 @@ Voiced lines show Buffulator at work. Each opens "Boltgrip's Buffulator", then a
 
 Every line lives in `Voice.lua`.
 
-- "Boltgrip's Buffulator buzzes. Danger! Kindly is a target for the Horde! Any aid makes you one too!", then in grey "Buffing flagged players will flag you for PvP.": once ever, the first time the next player to buff would flag you. The side is the one opposite yours (`FACTION_ALLIANCE`, `FACTION_HORDE`).
-- "Boltgrip's Buffulator beeps twice. Scanners clouded! Only your group and your target in focus!", then in grey "Other players are only seen while their nameplates are shown.": once ever, out of combat, while those nameplates are off.
+- "Boltgrip's Buffulator buzzes. Danger! Kindly is a target for the Horde! Any aid makes you one too! (Buffing flagged players will flag you for PvP.)": once ever, the first time the next player to buff would flag you. The side is the one opposite yours (`FACTION_ALLIANCE`, `FACTION_HORDE`).
+- "Boltgrip's Buffulator beeps twice. Scanners clouded! Only your group and your target in focus! (Other players are only seen while their nameplates are shown.)": once ever, out of combat, while those nameplates are off.
 
 ## Plain lines
 
@@ -20,6 +20,5 @@ Not voiced: the kit's plain line, for what a press of Create did.
 
 ## Rules
 
-- Speak only of the world. Put the game's side of it in the grey line after (toolkit decision 0141).
-- Print the grey line only when its voiced line was said.
+- Speak only of the world. Put the game's side of it in the entry's `notice`, one sentence, which ends the line in gray parentheses (toolkit decision 0146).
 - The noise has no end mark; each beat of the report ends in "!".
