@@ -1416,7 +1416,7 @@ describe("Casters first", function()
 			{ what = "a group mage before a group warrior", units = { { "party1", "WARRIOR" }, { "party2", "MAGE" } }, who = "party2" },
 			{ what = "a group warrior before a stranger mage", units = { { "party1", "WARRIOR" }, { "nameplate1", "MAGE" } }, who = "party1" },
 			{ what = "a group warrior before a stranger rogue", units = { { "party1", "WARRIOR" }, { "nameplate1", "ROGUE" } }, who = "party1" },
-			{ what = "a group warrior before your mage target", units = { { "party1", "WARRIOR" }, { "target", "MAGE" } }, who = "party1" },
+			{ what = "your mage target before a group warrior", units = { { "party1", "WARRIOR" }, { "target", "MAGE" } }, who = "target" },
 			{ what = "your warrior target before a stranger mage", units = { { "target", "WARRIOR" }, { "nameplate1", "MAGE" } }, who = "target" },
 		}) do
 			it("buffs " .. case.what .. with, function()
@@ -1808,7 +1808,7 @@ describe("Rebuff", function()
 	end
 
 	-- A stranger who buffed you came before you and your group, and one on the line stayed ahead of your group.
-	it("offers you first, then your group, a stranger who buffed you, your target, then other strangers", function()
+	it("offers you first, then your group, a stranger who buffed you, then other strangers", function()
 		local function bare(guid, name, group)
 			return { guid = guid, name = name, level = 40, party = group, auras = {} }
 		end
@@ -1817,16 +1817,46 @@ describe("Rebuff", function()
 		end
 		world.units.nameplate1 = bare("Player-1-0003", "Passer")
 		assert.are.equal(PASSER, macro())
-		world.units.target = bare("Player-1-0004", "Picked")
-		assert.are.equal(HEAD .. "/cast [@target] Mark of the Wild(Rank 3)", macro())
 		world.units.nameplate2 = bare("Player-1-0005", "Kindly")
 		ns.buffedBy["Player-1-0005"] = { name = "Kindly", at = world.now, spellID = 1243 }
-		assert.are.equal(named("Kindly") .. "/targetlasttarget", macro())
+		assert.are.equal(named("Kindly") .. "/cleartarget", macro())
 		world.units.party1 = bare("Player-1-0002", "Pal", true)
 		assert.are.equal(PAL, macro())
 		world.units.player.auras = { 1075 }
 		client.Fire("UNIT_AURA", "player")
 		assert.are.equal(HEAD .. "/cast [@player] Mark of the Wild(Rank 3)", macro())
+	end)
+
+	-- With a player targeted who needed a buff, a press went to you first.
+	for _, case in ipairs({
+		{ what = "a stranger you target before you", auras = {}, macro = "/cast [@target] Mark of the Wild(Rank 3)" },
+		{ what = "a stranger you target a stronger rank before you", auras = { MARK },
+			macro = "/cast [@target] Mark of the Wild(Rank 3)" },
+		{ what = "a group member you target before you", auras = {}, party = true,
+			macro = "/cast [@party1] Mark of the Wild(Rank 3)" },
+		{ what = "a short buff to a tank you target before you", auras = { MARK_3, 5487 }, party = true,
+			macro = "/cast [@party1] Thorns" },
+		{ what = "you first while your target needs nothing", auras = { MARK_3 },
+			macro = "/cast [@player] Mark of the Wild(Rank 3)" },
+		{ what = "you first while your target is out of range", auras = {}, far = true,
+			macro = "/cast [@player] Mark of the Wild(Rank 3)" },
+	}) do
+		it("gives " .. case.what, function()
+			local picked = { guid = "Player-1-0004", name = "Picked", level = 40, party = case.party, far = case.far,
+				auras = case.auras }
+			world.units.player.auras = { 1075 }
+			world.units.party1 = case.party and picked or nil
+			world.units.target = picked
+			assert.are.equal(HEAD .. case.macro, (macro():gsub("Thorns%b()", "Thorns")))
+		end)
+	end
+
+	-- Targeting yourself would put your own short buff ahead of strangers missing a long one.
+	it("keeps your own place while you target yourself", function()
+		world.units.player.auras = { MARK_3 }
+		world.units.target = world.units.player
+		stranger(nil)
+		assert.is_truthy(macro():find("/targetexact Passer", 1, true))
 	end)
 
 	it("offers the group member who buffed you before the others", function()

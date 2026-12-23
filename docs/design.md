@@ -15,12 +15,12 @@ Buffulator's own rules and choices, each with the evidence behind it. What the g
   1. A buff the player has none of.
   2. A short buff the player has none of, in the same tier order.
   3. A weaker rank or a buff about to run out.
-- Keep a stranger who buffed you in pass 1 for any buff you can give, a short one or a stronger rank.
-- Order the tiers the closest to you first. Tiers 1, 2, 4 and 5 are for a buff the player has none of.
-  1. You.
-  2. Your party or raid, whoever of them buffed you first.
-  3. A stranger who buffed you, for any buff you can give.
-  4. Your target.
+- Keep your target and a stranger who buffed you in pass 1 for any buff you can give, a short one or a stronger rank.
+- Order the tiers your target first, then the closest to you. Tiers 2, 3 and 5 are for a buff the player has none of.
+  1. Your target, in your group or not, for any buff you can give. You as your own target stay in tier 2. With a player targeted who needed a buff, a press went to you first (Steam Deck, 2026-12-23, 4c7fbcc).
+  2. You.
+  3. Your party or raid, whoever of them buffed you first.
+  4. A stranger who buffed you, for any buff you can give.
   5. Other strangers.
   6. A weaker rank or a buff about to run out on you or your group.
   7. A weaker rank on a stranger.

@@ -443,11 +443,15 @@ local function CanWait(need)
 	return need.buff.castersFirst and NoMana(need.class)
 end
 
--- Who comes first, the closest to you before the rest (docs/design.md, "Who needs a buff"). A buff someone has none of
--- comes before an upgrade or a top-up, except for a stranger who buffed you.
-local YOU, GROUP_BUFFED_YOU, GROUPED, GROUP_WAITS, BUFFED_YOU, TARGET, STRANGER, STRANGER_WAITS, STRANGER_AWAY, TOP_UP,
+-- Who comes first: the player you target, for any buff you can give, then the closest to you before the rest
+-- (docs/design.md, "Who needs a buff"). A buff someone has none of comes before an upgrade or a top-up, except for your
+-- target and a stranger who buffed you.
+local TARGET, YOU, GROUP_BUFFED_YOU, GROUPED, GROUP_WAITS, BUFFED_YOU, STRANGER, STRANGER_WAITS, STRANGER_AWAY, TOP_UP,
 	STRANGER_TOP_UP = 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11
 local function TierOf(need)
+	if need.targeted then
+		return TARGET
+	end
 	local close = need.unit == "player" or need.grouped
 	if need.why == "missing" and close then
 		return need.unit == "player" and YOU or need.buffedYou and GROUP_BUFFED_YOU or CanWait(need) and GROUP_WAITS or GROUPED
@@ -455,9 +459,6 @@ local function TierOf(need)
 		return BUFFED_YOU
 	elseif need.why ~= "missing" then
 		return close and TOP_UP or STRANGER_TOP_UP
-	end
-	if need.unit == "target" then
-		return TARGET
 	end
 	-- Hidden in a dungeon or raid, where they count as here (UnitIsAFK, UnitDocumentation.lua).
 	local away = UnitIsAFK(need.unit)
@@ -470,8 +471,8 @@ local function BandOf(need)
 	if need.tier >= TOP_UP then
 		return 2
 	end
-	-- A stranger who buffed you comes in the first pass for any buff you can give.
-	return need.tier ~= BUFFED_YOU and need.why == "missing" and need.buff.short and 1 or 0
+	-- Your target and a stranger who buffed you come in the first pass for any buff you can give.
+	return need.tier ~= TARGET and need.tier ~= BUFFED_YOU and need.why == "missing" and need.buff.short and 1 or 0
 end
 
 -- Which of one player's needs comes first: a missing buff, a missing short one, then a top-up.
@@ -591,8 +592,7 @@ local function MaybeFriend(unit)
 	return not (Readable(isPlayer) and Readable(canAssist)) or (isPlayer and canAssist)
 end
 
--- Units to look at, in the order they are offered: you and your group, your target, the friendly nameplates
--- around you, then mouseover, last so the name holds still as the cursor crosses a crowd. Reused each scan.
+-- Units to look at: you and your group, your target, the friendly nameplates around you, then mouseover, last so the name holds still as the cursor crosses a crowd. Reused each scan.
 local units = {}
 local function Units()
 	wipe(units)
@@ -831,6 +831,9 @@ function ns.NextNeed(shown)
 	-- buff now.
 	local best, retry, retryAt
 	local waiting = 0
+	-- Your target may be read under an earlier token, as a group member. You as your own target keep your place.
+	local picked = Facts("target")
+	local pickedKey = not picked.isYou and picked.key or nil
 	for _, unit in ipairs(Units()) do
 		local facts = Facts(unit)
 		local exists, guid, name, key = facts.exists, facts.guid, facts.name, facts.key
@@ -856,6 +859,7 @@ function ns.NextNeed(shown)
 			if need then
 				-- Held back by GUID and by name, so a GUID that turns readable or hidden meanwhile still finds it.
 				need.key, need.scanName = key, name
+				need.targeted = key == pickedKey
 				need.buffedYou = guid ~= nil and ns.buffedBy[guid] ~= nil
 			end
 			-- Only this player's own read: a token keeps its last player's until they are read.
