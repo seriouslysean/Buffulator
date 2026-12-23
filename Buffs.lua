@@ -592,7 +592,8 @@ local function MaybeFriend(unit)
 	return not (Readable(isPlayer) and Readable(canAssist)) or (isPlayer and canAssist)
 end
 
--- Units to look at: you and your group, your target, the friendly nameplates around you, then mouseover, last so the name holds still as the cursor crosses a crowd. Reused each scan.
+-- Units to look at: you and your group, your target, the friendly nameplates around you, then mouseover, last so
+-- the name holds still as the cursor crosses a crowd. Reused each scan.
 local units = {}
 local function Units()
 	wipe(units)
