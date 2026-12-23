@@ -54,7 +54,7 @@ Buffulator's own rules and choices, each with the evidence behind it. What the g
 
 ### Scan cost
 
-- Keep who each token names (name, class, level, group, PvP flag) with their buffs as last read, and read both again only on a `UNIT_AURA`, `UNIT_FACTION`, `UNIT_LEVEL` or `PLAYER_FLAGS_CHANGED` for that token, a plate, target or roster change, or the token naming another player, as Blizzard's raid frames read a unit's auras only once marked dirty (`Blizzard_UnitFrame/Shared/CompactUnitFrame.lua`, `CompactUnitFrame_CheckNeedsUpdate`). Reading every player's buffs on every scan took 4.0 ms a scan on average over 67 scans, up to 24.3 ms, with frames of 5 to 8 ms as plates came and went (Steam Deck, 2026-12-08, working builds 35bf2b0 and 594bd1e).
+- Keep who each token names (name, class, level, group, PvP flag) with their buffs as last read, and read both again only on a `UNIT_AURA`, `UNIT_FACTION`, `UNIT_LEVEL`, `UNIT_NAME_UPDATE` or `PLAYER_FLAGS_CHANGED` for that token, a plate, target or roster change, or the token naming another player, as Blizzard's raid frames read a unit's auras only once marked dirty (`Blizzard_UnitFrame/Shared/CompactUnitFrame.lua`, `CompactUnitFrame_CheckNeedsUpdate`). Reading every player's buffs on every scan took 4.0 ms a scan on average over 67 scans, up to 24.3 ms, with frames of 5 to 8 ms as plates came and went (Steam Deck, 2026-12-08, working builds 35bf2b0 and 594bd1e).
 - Scan only for a change on a player you can buff: a mob's aura or plate starts none.
 - Read no name for a mob whose GUID reads.
 - Keep nothing incomplete: a hidden GUID, a class or level not known yet, or a name not loaded is read again at the next scan. So is a group token that names no friend, as no event says a member came back into view.
@@ -63,7 +63,8 @@ Buffulator's own rules and choices, each with the evidence behind it. What the g
 - Read a player's buffs in one call (`C_UnitAuras.GetUnitAuras`), as Blizzard's nameplates do (`Blizzard_NamePlates/Blizzard_NamePlateAuras.lua`). Not seen: whether it is faster in game than one call a buff.
 - Scan for a `UNIT_AURA` only when it adds, changes or removes a buff the scan reads, or hides any of that (`Blizzard_UnitFrame/Shared/PartyMemberFrame.lua` reads the same lists).
 - Scan for no `UNIT_AURA` on a second token of a player, as a group member's nameplate, the mouseover over a nameplate's player, or a party token in a raid. The token the scan reads them under has its own.
-- Scan for no mouseover player the last scan read under another token.
+- Scan for no mouseover player the last scan read under another token, unless something of theirs had not loaded or they died or came back since.
+- Take the two forbidden nameplate events as the ordinary ones. Such a plate uses the same tokens (`Blizzard_NamePlates/Blizzard_NamePlates.lua`).
 - Draw the line again only when it was hidden, or its buff icon, return arrow, name, color or place changed. Set the count alone when only it changed.
 - Not seen: the scan's time with this in place, and whether `UNIT_AURA` comes for every nameplate token as its player's buffs change.
 - A crowd of about 40 plates took 5 to 14 ms in 33 frames (working build, Steam Deck, Stormwind, 2026-12-09, 0d47a9a). The working build's timing lines sum the scans ([dev.md](dev.md)).

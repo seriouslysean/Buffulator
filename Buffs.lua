@@ -330,8 +330,9 @@ Tokens(PLATE_UNITS, "nameplate", MAX_PLATES, "plate")
 
 -- Who a token names, kept with their buffs until the same events clear both (Forget): unit, exists, guid, name, key,
 -- friend (a player you can buff), why not, and for one: class (nil when hidden), grouped, pvp, level. tank is set as their
--- buffs are read. In a crowd most tokens have not changed since the last scan. Each scan sets two more: gone, whether a
--- player who needs a buff was dead or offline (nil when not asked), and second, whether an earlier token named them.
+-- buffs are read. In a crowd most tokens have not changed since the last scan. Each scan sets three more: gone, whether a
+-- player who needs a buff was dead or offline (nil when not asked), needs, whether they can take one now, and second,
+-- whether an earlier token named them.
 local function Facts(unit)
 	local facts = factsOf[unit]
 	if facts and facts.kept then
@@ -872,9 +873,9 @@ function ns.NextNeed(shown)
 				skipped.secret_identity = (skipped.secret_identity or 0) + 1
 			end
 		end
-		facts.gone, facts.second = nil, key ~= nil and seen[key] ~= nil
+		facts.gone, facts.needs, facts.second = nil, false, key ~= nil and seen[key] ~= nil
 		if key and not facts.second then
-			seen[key] = true
+			seen[key] = facts
 			local failure = Failure(guid, name)
 			local need, why, farSpell = NeedFor(facts)
 			if unit ~= "player" and unit ~= "mouseover" then
@@ -935,7 +936,7 @@ function ns.NextNeed(shown)
 			end
 			if need and not failure then
 				need.counted, waiting = true, waiting + 1
-				seen[key] = "needs"
+				facts.needs = true
 				reachedAt[key] = reachedAt[key] or now
 				need.tier = TierOf(need)
 				need.band = BandOf(need)
@@ -966,7 +967,7 @@ function ns.NextNeed(shown)
 		end
 	end
 	for key in pairs(reachedAt) do
-		if seen[key] ~= "needs" then
+		if not (seen[key] and seen[key].needs) then
 			reachedAt[key] = nil
 		end
 	end
@@ -1224,10 +1225,13 @@ end
 -- UNIT_IN_RANGE_UPDATE is a group member walking into or out of range; strangers have no such event.
 -- PLAYER_FLAGS_CHANGED is a player going away or coming back.
 -- UNIT_FACTION is a player's PvP flag changing.
+-- UNIT_NAME_UPDATE brings a class or name not loaded before (Blizzard_UnitFrame/Shared/CompactUnitFrame.lua).
+-- A plate addons may not touch has its own two events (Blizzard_NamePlates/Blizzard_NamePlates.lua).
 -- PLAYER_ALIVE comes at a release or a resurrection, PLAYER_UNGHOST as a ghost takes its body back.
 local SCAN_EVENTS = { "UNIT_AURA", "UPDATE_MOUSEOVER_UNIT", "UNIT_IN_RANGE_UPDATE", "GROUP_ROSTER_UPDATE",
 	"PLAYER_TARGET_CHANGED", "UNIT_LEVEL", "PLAYER_ROLES_ASSIGNED", "NAME_PLATE_UNIT_ADDED",
-	"NAME_PLATE_UNIT_REMOVED", "PLAYER_FLAGS_CHANGED", "UNIT_FACTION", "PLAYER_DEAD", "PLAYER_ALIVE", "PLAYER_UNGHOST" }
+	"NAME_PLATE_UNIT_REMOVED", "FORBIDDEN_NAME_PLATE_UNIT_ADDED", "FORBIDDEN_NAME_PLATE_UNIT_REMOVED",
+	"UNIT_NAME_UPDATE", "PLAYER_FLAGS_CHANGED", "UNIT_FACTION", "PLAYER_DEAD", "PLAYER_ALIVE", "PLAYER_UNGHOST" }
 
 local frame
 local listening = false
@@ -1340,13 +1344,18 @@ function ns.InitBuffs()
 		end
 	end
 	handlers.UNIT_LEVEL = Changed
+	handlers.UNIT_NAME_UPDATE = Changed
 	handlers.PLAYER_FLAGS_CHANGED = Changed
 	-- A player's PvP flag (Blizzard_NamePlateUnitFrame.lua).
 	handlers.UNIT_FACTION = Changed
 	handlers.UPDATE_MOUSEOVER_UNIT = function()
 		local guid = UnitGUID("mouseover")
-		-- The last scan read this player under another token, and no scan stands on the cursor.
-		if hovered.key == nil and Readable(guid) and seen[guid] and not (current and current.unit == "mouseover") then
+		local first = Readable(guid) and seen[guid]
+		-- The last scan read this player whole under another token, they have not died or come back since, and no scan
+		-- stands on the cursor.
+		if first and first.kept and hovered.key == nil and not (current and current.unit == "mouseover")
+			and (first.gone == nil or Gone(first.unit) == first.gone) then
+			factsOf.mouseover.second = true
 			return
 		end
 		Changed("mouseover")
@@ -1363,6 +1372,8 @@ function ns.InitBuffs()
 	-- A plate coming or going can change who is next.
 	handlers.NAME_PLATE_UNIT_ADDED = Changed
 	handlers.NAME_PLATE_UNIT_REMOVED = Changed
+	handlers.FORBIDDEN_NAME_PLATE_UNIT_ADDED = Changed
+	handlers.FORBIDDEN_NAME_PLATE_UNIT_REMOVED = Changed
 	-- Well after login, so the game has read its macros and a duplicate is not made. From then on, whatever kept the macro
 	-- from being made (a fight, no buff known yet) is asked about again as it ends.
 	local macrosRead = false

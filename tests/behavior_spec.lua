@@ -2851,6 +2851,69 @@ describe("Review findings", function()
 		end)
 	end
 
+	-- Kept from the last scan, a death or a return stayed unseen as the cursor crossed the player.
+	for _, dead in ipairs({ true, false }) do
+		it("looks again at a hovered group member who " .. (dead and "died" or "came back") .. " since the last scan", function()
+			reset()
+			start()
+			local friend = { guid = "Player-1-0002", name = "Friend", level = 40, auras = {}, party = true, dead = not dead }
+			world.units.party1 = friend
+			client.Fire("GROUP_ROSTER_UPDATE")
+			macro()
+			friend.dead = dead
+			world.units.mouseover = friend
+			client.Fire("UPDATE_MOUSEOVER_UNIT")
+			later(0)
+			local text = _G.BuffulatorBuffNext:GetAttribute("macrotext") or ""
+			assert.are.equal(not dead, text:find("@party1", 1, true) ~= nil)
+		end)
+	end
+
+	-- A class that loaded late started no scan, so a druid stayed offered a druid's own buff.
+	it("reads a player again as their class loads", function()
+		reset()
+		start()
+		local friend = { guid = "Player-1-0002", name = "Friend", level = 40, auras = {}, party = true }
+		world.units.party1 = friend
+		local baseClass = UnitClass
+		UnitClass = function(unit) if world.units[unit] == friend and not friend.loaded then return nil end return baseClass(unit) end
+		macro()
+		local next, scans = ns.NextNeed, 0
+		ns.NextNeed = function(...) scans = scans + 1 return next(...) end
+		friend.loaded = true
+		client.Fire("UNIT_NAME_UPDATE", "party1")
+		later(0)
+		UnitClass = baseClass
+		assert.are.equal(1, scans)
+	end)
+
+	-- Hovered after the scan, the player's mouseover auras started a scan each.
+	it("runs no scan for a mouseover aura of a player hovered since the last scan", function()
+		reset()
+		start()
+		local friend = { guid = "Player-1-0002", name = "Friend", level = 40, auras = {} }
+		world.units.nameplate1 = friend
+		macro()
+		world.units.mouseover = friend
+		client.Fire("UPDATE_MOUSEOVER_UNIT")
+		local next, scans = ns.NextNeed, 0
+		ns.NextNeed = function(...) scans = scans + 1 return next(...) end
+		client.Fire("UNIT_AURA", "mouseover", { addedAuras = { { spellId = MARK, auraInstanceID = 5 } } })
+		later(0)
+		assert.are.equal(0, scans)
+	end)
+
+	-- A plate addons may not touch has its own events, and its token kept the answer of the last plate.
+	it("reads a plate that comes as a forbidden one", function()
+		reset()
+		start()
+		macro()
+		world.units.nameplate1 = { guid = "Player-1-0003", name = "Bare", level = 40, auras = {} }
+		client.Fire("FORBIDDEN_NAME_PLATE_UNIT_ADDED", "nameplate1")
+		later(0)
+		assert.is_truthy((_G.BuffulatorBuffNext:GetAttribute("macrotext") or ""):find("Bare", 1, true))
+	end)
+
 	-- Their buff is none of yours to give, so its aura update alone starts no scan.
 	it("looks at once for a player who buffs you from off screen", function()
 		reset()
