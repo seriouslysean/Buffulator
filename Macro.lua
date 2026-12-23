@@ -97,9 +97,6 @@ function ns.UpdateMacro(need)
 	if text ~= wantedText then
 		button:SetAttribute("macrotext", text)
 		wantedText = text
-		if ns.module.log.WORKING then
-			ns.module.log.working("macro set", "text", text and (text:gsub("\n", " | ")))
-		end
 	end
 	local icon = text and C_Spell.GetSpellTexture(need.spellID) or ns.IdleIcon() or EMPTY_ICON
 	-- An edit makes Blizzard's macro window put its saved text back over what the player is typing (Blizzard_MacroUI.lua,

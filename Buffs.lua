@@ -103,7 +103,6 @@ local function LearnRanks()
 			known[#known + 1] = { buff = buff, ranks = ranks }
 		end
 	end
-	ns.module.log.working("ranks known", "buffs", #known)
 	return #known > 0
 end
 

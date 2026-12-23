@@ -1018,7 +1018,7 @@ describe("A player's build", function()
 			for _, part in ipairs({ "press name=peer%-%d", "cast result=succeeded", "held back name=peer%-%d reason=failed" }) do
 				assert.are.equal(case.kept, log:find(part) ~= nil, part)
 			end
-			for _, part in ipairs({ "Kindlyname", "next buff", "macro set" }) do
+			for _, part in ipairs({ "Kindlyname", "next buff" }) do
 				assert.is_nil(log:find(part, 1, true), part)
 			end
 		end)
