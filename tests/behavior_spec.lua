@@ -431,6 +431,14 @@ describe("Buff Next macro", function()
 		assert.are.equal(HEAD .. "/targetexact Near\n/cast [help,nodead] Mark of the Wild(Rank 3)\n/cleartarget", macro())
 	end)
 
+	-- A /targetexact miss keeps your target, and the stranger's cast landed on a friendly player you had targeted.
+	it("lets your target go before it looks for a stranger, and takes them back after", function()
+		world.units.target = { guid = "Player-1-0008", name = "Held", level = 40, auras = { MARK_3 } }
+		world.units.nameplate1 = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }
+		assert.are.equal(HEAD .. "/cleartarget\n/targetexact Lowbie\n/cast [help,nodead] Mark of the Wild(Rank 2)\n/targetlasttarget",
+			macro())
+	end)
+
 	-- You need no range answer: a nil for yourself must not hide your own missing buff.
 	it("offers you a buff whatever the range check says about you", function()
 		world.units.player.auras = { 1075 }

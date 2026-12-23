@@ -99,8 +99,10 @@ Buffulator's own rules and choices, each with the evidence behind it. What the g
   - A plain button, never one that runs macro text: since 11.0.2 a macro "may no longer /click buttons that would execute another macro" ([warcraft.wiki.gg, MACRO click](https://warcraft.wiki.gg/wiki/MACRO_click)); presses cast nothing in gamepad mode (Steam Deck, 2026-11-28, build fa2f410).
   - `EditMacro` is not in Forever's generated API docs; Blizzard's own macro window calls it (source, `Blizzard_MacroUI.lua`).
 - Cast with `[@unit]` on you, your target and your group. Cast on anyone else with `/targetexact` and their full name, `/cast [help,nodead]`, then `/targetlasttarget` (or `/cleartarget`).
+  - With a target, `/cleartarget` comes first. A `/targetexact` for a name nobody has kept a friendly target (Mac, 2026-12-23, client build 71619), so the cast would land on them. `/targetlasttarget` still gives the target back: two presses on strangers with a target held, both cast and both kept it (Steam Deck, 2026-12-23, build 4c7fbcc).
   - Never on a nameplate token: a `/click` on a secure spell button cast on "player" and nothing on "nameplateN" (24 presses on six strangers; builds 7eca742 and 55a283d). A nameplate token "cannot be targeted by spells" ([warcraft.wiki.gg, UnitToken](https://warcraft.wiki.gg/wiki/UnitToken)).
-  - Not seen: `/targetexact First Surname` finding a player whose name has a space; a `/targetexact` miss landing on a friendly player you had targeted; `/cast [@mouseover]` on a stranger.
+  - `/targetexact First Surname` finds a stranger whose name has a space: five casts landed (Mac, 2026-12-23, build 5719fc8).
+  - Not seen: `/cast [@mouseover]` on a stranger.
 - Find the macro by its name and `/click` line.
 - Read the macro list again after a macro change Buffulator did not make, before making the macro, and when a listed macro no longer matches.
 - Check each listed macro just before its edit, so a stale list never writes over a macro of the player's.
