@@ -974,10 +974,11 @@ function ns.MacroBody(need)
 		return ("#showtooltip\n/stopmacro [combat]\n/cast [@%s] %s"):format(need.unit, cast)
 	end
 	-- /targetexact takes only that full name; [help,nodead] casts nothing on a miss with no friendly target.
-	-- A miss keeps the target you have, and the cast would land on them, so they are let go first.
-	local targeting = UnitExists("target")
-	return ("#showtooltip\n/stopmacro [combat]\n%s/targetexact %s\n/cast [help,nodead] %s\n%s"):format(
-		targeting and "/cleartarget\n" or "", need.name, cast, targeting and "/targetlasttarget" or "/cleartarget")
+	-- A miss keeps the target you have, and the cast would land on them, so they are let go first: always, as you may
+	-- pick one after this text is set.
+	local back = UnitExists("target") and "/targetlasttarget" or "/cleartarget"
+	return ("#showtooltip\n/stopmacro [combat]\n/cleartarget\n/targetexact %s\n/cast [help,nodead] %s\n%s"):format(
+		need.name, cast, back)
 end
 
 -- Whether any buff of yours is known, and why there is no scan when there is none.
