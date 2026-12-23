@@ -2869,23 +2869,50 @@ describe("Review findings", function()
 		end)
 	end
 
-	-- A class that loaded late started no scan, so a druid stayed offered a druid's own buff.
+	-- A class that loaded late started no scan, so a druid stayed offered Mark.
 	it("reads a player again as their class loads", function()
 		reset()
 		start()
-		local friend = { guid = "Player-1-0002", name = "Friend", level = 40, auras = {}, party = true }
+		local friend = { guid = "Player-1-0002", name = "Friend", level = 40, auras = {}, party = true, class = "DRUID" }
 		world.units.party1 = friend
 		local baseClass = UnitClass
 		UnitClass = function(unit) if world.units[unit] == friend and not friend.loaded then return nil end return baseClass(unit) end
-		macro()
-		local next, scans = ns.NextNeed, 0
-		ns.NextNeed = function(...) scans = scans + 1 return next(...) end
+		local before = macro()
 		friend.loaded = true
 		client.Fire("UNIT_NAME_UPDATE", "party1")
 		later(0)
 		UnitClass = baseClass
-		assert.are.equal(1, scans)
+		assert.is_truthy(before:find("@party1", 1, true))
+		assert.is_nil(_G.BuffulatorBuffNext:GetAttribute("macrotext"))
 	end)
+
+	-- Kept as first read, whom you can buff stood through a change of your flags or theirs.
+	for _, case in ipairs({
+		{ event = "UNIT_FLAGS", unit = "player" }, { event = "UNIT_FLAGS", unit = "nameplate1" },
+		{ event = "UNIT_FACTION", unit = "player" },
+	}) do
+		for _, can in ipairs({ true, false }) do
+			it(("%s a player as %s on %s says you %s buff them"):format(can and "offers" or "drops", case.event, case.unit,
+				can and "can" or "cannot"), function()
+				reset()
+				start()
+				local them = { guid = "Player-1-0003", name = "Bare", level = 40, auras = {} }
+				world.units.nameplate1 = them
+				local baseAssist, able = UnitCanAssist, not can
+				UnitCanAssist = function(from, unit)
+					if world.units[unit] == them then return able end
+					return baseAssist(from, unit)
+				end
+				macro()
+				able = can
+				client.Fire(case.event, case.unit)
+				later(0)
+				UnitCanAssist = baseAssist
+				local text = _G.BuffulatorBuffNext:GetAttribute("macrotext") or ""
+				assert.are.equal(can, text:find("Bare", 1, true) ~= nil)
+			end)
+		end
+	end
 
 	-- Hovered after the scan, the player's mouseover auras started a scan each.
 	it("runs no scan for a mouseover aura of a player hovered since the last scan", function()

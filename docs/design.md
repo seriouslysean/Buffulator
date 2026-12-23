@@ -63,7 +63,8 @@ Buffulator's own rules and choices, each with the evidence behind it. What the g
 - Read a player's buffs in one call (`C_UnitAuras.GetUnitAuras`), as Blizzard's nameplates do (`Blizzard_NamePlates/Blizzard_NamePlateAuras.lua`). Not seen: whether it is faster in game than one call a buff.
 - Scan for a `UNIT_AURA` only when it adds, changes or removes a buff the scan reads, or hides any of that (`Blizzard_UnitFrame/Shared/PartyMemberFrame.lua` reads the same lists).
 - Scan for no `UNIT_AURA` on a second token of a player, as a group member's nameplate, the mouseover over a nameplate's player, or a party token in a raid. The token the scan reads them under has its own.
-- Scan for no mouseover player the last scan read under another token, unless something of theirs had not loaded or they died or came back since.
+- Scan for no mouseover player the last scan read under another token, unless something of theirs had not loaded, or they need a buff and could not take it then or cannot now.
+- Ask again whether you can buff a player on `UNIT_FLAGS` or `UNIT_FACTION`, theirs or yours, as Blizzard does (`Blizzard_AuraContainer/Blizzard_AuraContainerUtil.lua`). Scan only when the answer changed.
 - Take the two forbidden nameplate events as the ordinary ones. Such a plate uses the same tokens (`Blizzard_NamePlates/Blizzard_NamePlates.lua`).
 - Draw the line again only when it was hidden, or its buff icon, return arrow, name, color or place changed. Set the count alone when only it changed.
 - Not seen: the scan's time with this in place, and whether `UNIT_AURA` comes for every nameplate token as its player's buffs change.

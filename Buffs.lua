@@ -1224,14 +1224,16 @@ end
 -- ours, as Blizzard keeps costly events off while they cannot matter (Blizzard_UnitFrame/Shared/CompactUnitFrame.lua).
 -- UNIT_IN_RANGE_UPDATE is a group member walking into or out of range; strangers have no such event.
 -- PLAYER_FLAGS_CHANGED is a player going away or coming back.
--- UNIT_FACTION is a player's PvP flag changing.
+-- UNIT_FACTION is a player's PvP flag changing. It and UNIT_FLAGS, yours or theirs, can change whom you can buff
+-- (Blizzard_AuraContainer/Blizzard_AuraContainerUtil.lua, AppendCandidateFilterUnitEvents).
 -- UNIT_NAME_UPDATE brings a class or name not loaded before (Blizzard_UnitFrame/Shared/CompactUnitFrame.lua).
 -- A plate addons may not touch has its own two events (Blizzard_NamePlates/Blizzard_NamePlates.lua).
 -- PLAYER_ALIVE comes at a release or a resurrection, PLAYER_UNGHOST as a ghost takes its body back.
 local SCAN_EVENTS = { "UNIT_AURA", "UPDATE_MOUSEOVER_UNIT", "UNIT_IN_RANGE_UPDATE", "GROUP_ROSTER_UPDATE",
 	"PLAYER_TARGET_CHANGED", "UNIT_LEVEL", "PLAYER_ROLES_ASSIGNED", "NAME_PLATE_UNIT_ADDED",
 	"NAME_PLATE_UNIT_REMOVED", "FORBIDDEN_NAME_PLATE_UNIT_ADDED", "FORBIDDEN_NAME_PLATE_UNIT_REMOVED",
-	"UNIT_NAME_UPDATE", "PLAYER_FLAGS_CHANGED", "UNIT_FACTION", "PLAYER_DEAD", "PLAYER_ALIVE", "PLAYER_UNGHOST" }
+	"UNIT_NAME_UPDATE", "PLAYER_FLAGS_CHANGED", "UNIT_FACTION", "UNIT_FLAGS", "PLAYER_DEAD", "PLAYER_ALIVE",
+	"PLAYER_UNGHOST" }
 
 local frame
 local listening = false
@@ -1261,6 +1263,24 @@ local function Changed(unit)
 		return
 	end
 	if Forget(unit) or MaybeFriend(unit) or (current and current.unit == unit) then
+		ns.RequestRefresh()
+	end
+end
+
+-- Flags change often, so only a changed answer to whether you can buff them starts a scan.
+local function AssistChanged(unit)
+	if not (Readable(unit) and SCANNED[unit]) then
+		return
+	end
+	local changed = false
+	-- Yours count for everyone.
+	for token, facts in pairs(unit == "player" and factsOf or { [unit] = factsOf[unit] }) do
+		if facts.kept and facts.exists and MaybeFriend(token) ~= facts.friend then
+			Forget(token)
+			changed = true
+		end
+	end
+	if changed then
 		ns.RequestRefresh()
 	end
 end
@@ -1347,14 +1367,18 @@ function ns.InitBuffs()
 	handlers.UNIT_NAME_UPDATE = Changed
 	handlers.PLAYER_FLAGS_CHANGED = Changed
 	-- A player's PvP flag (Blizzard_NamePlateUnitFrame.lua).
-	handlers.UNIT_FACTION = Changed
+	handlers.UNIT_FACTION = function(unit)
+		AssistChanged(unit)
+		Changed(unit)
+	end
+	handlers.UNIT_FLAGS = AssistChanged
 	handlers.UPDATE_MOUSEOVER_UNIT = function()
 		local guid = UnitGUID("mouseover")
 		local first = Readable(guid) and seen[guid]
-		-- The last scan read this player whole under another token, they have not died or come back since, and no scan
+		-- The last scan read this player whole under another token, they lack nothing or can still take it, and no scan
 		-- stands on the cursor.
 		if first and first.kept and hovered.key == nil and not (current and current.unit == "mouseover")
-			and (first.gone == nil or Gone(first.unit) == first.gone) then
+			and (first.gone == nil or first.needs and not Gone(first.unit)) then
 			factsOf.mouseover.second = true
 			return
 		end
