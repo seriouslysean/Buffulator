@@ -629,6 +629,10 @@ local FORGET_SECONDS = 120
 local failures = {}
 -- When each player who needs a buff came into reach, by key. One who leaves reach, or whose cast failed, starts over.
 local reachedAt = {}
+-- A stranger takes the line from a player still on it only once they have been in reach this long. At the edge of range one
+-- comes and goes: 21 of 45 takeovers were over within a second (Mac, 2026-12-23, build 5719fc8).
+local STAY_SECONDS = 1
+local stayTimer
 local function OnLine(need, shown)
 	return shown ~= nil and need.key == shown.key and need.buff == shown.buff and need.why == shown.why
 end
@@ -832,7 +836,8 @@ function ns.NextNeed(shown)
 	end
 	-- The best need by tier, and a player whose cast failed for when there is none. The count on the line is who can take a
 	-- buff now.
-	local best, retry, retryAt
+	-- A stranger just come in reach is kept apart, and takes no one's place while the player on the line still needs the buff.
+	local best, newcomer, onLine, retry, retryAt
 	local waiting = 0
 	-- Your target may be read under an earlier token, as a group member. You as your own target keep your place.
 	local picked = Facts("target")
@@ -911,7 +916,13 @@ function ns.NextNeed(shown)
 				need.tier = TierOf(need)
 				need.band = BandOf(need)
 				need.moving = OnTheMove(need)
-				if Before(need, best, shown) then
+				onLine = onLine or OnLine(need, shown)
+				local stranger = unit ~= "player" and not need.grouped and not need.targeted
+				if stranger and now - reachedAt[key] < STAY_SECONDS and not OnLine(need, shown) then
+					if Before(need, newcomer, shown) then
+						newcomer = need
+					end
+				elseif Before(need, best, shown) then
 					best = need
 				end
 			end
@@ -930,10 +941,22 @@ function ns.NextNeed(shown)
 			elseif need then
 				need.tier, need.moving, reachedAt[guid] = BUFFED_YOU, false, buffer.at
 				need.band = BandOf(need)
+				onLine = onLine or OnLine(need, shown)
 				if Before(need, best, shown) then
 					best = need
 				end
 			end
+		end
+	end
+	if newcomer and Before(newcomer, best, shown) then
+		if not onLine then
+			best = newcomer
+		elseif not stayTimer then
+			-- Nothing else may change when their second ends.
+			stayTimer = C_Timer.NewTimer(STAY_SECONDS - (now - reachedAt[newcomer.key]), function()
+				stayTimer = nil
+				ns.RequestRefresh()
+			end)
 		end
 	end
 	for key in pairs(reachedAt) do
