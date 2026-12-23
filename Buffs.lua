@@ -626,6 +626,26 @@ local FORGET_SECONDS = 120
 local failures = {}
 -- When each player who needs a buff came into reach, by key. One who leaves reach, or whose cast failed, starts over.
 local reachedAt = {}
+-- A stranger takes the line from a player still on it only once they have been in reach this long. At the edge of range one
+-- comes and goes: 21 of 45 takeovers were over within a second (docs/design.md, "Who needs a buff").
+local STAY_SECONDS = 1
+-- The strangers a scan holds back.
+local newcomers = {}
+-- Nothing else may change as a stranger's second ends, so the line looks again then (one timer, the earliest).
+local stayTimer, stayAt
+local function WatchStay(at)
+	if stayTimer and stayAt <= at then
+		return
+	end
+	if stayTimer then
+		stayTimer:Cancel()
+	end
+	stayAt = at
+	stayTimer = C_Timer.NewTimer(math.max(at - GetTime(), 0), function()
+		stayTimer = nil
+		ns.RequestRefresh()
+	end)
+end
 local function OnLine(need, shown)
 	return shown ~= nil and need.key == shown.key and need.buff == shown.buff and need.why == shown.why
 end
@@ -829,7 +849,9 @@ function ns.NextNeed(shown)
 	end
 	-- The best need by tier, and a player whose cast failed for when there is none. The count on the line is who can take a
 	-- buff now.
-	local best, retry, retryAt
+	-- A stranger just come in reach is kept apart, and takes no one's place while the player on the line still needs the buff.
+	local best, onLine, retry, retryAt
+	wipe(newcomers)
 	local waiting = 0
 	-- Your target may be read under an earlier token, as a group member. You as your own target keep your place.
 	local picked = Facts("target")
@@ -908,7 +930,11 @@ function ns.NextNeed(shown)
 				need.tier = TierOf(need)
 				need.band = BandOf(need)
 				need.moving = OnTheMove(need)
-				if Before(need, best, shown) then
+				onLine = onLine or OnLine(need, shown)
+				local stranger = unit ~= "player" and not need.grouped and not need.targeted
+				if stranger and now - reachedAt[key] < STAY_SECONDS and not OnLine(need, shown) then
+					newcomers[#newcomers + 1] = need
+				elseif Before(need, best, shown) then
 					best = need
 				end
 			end
@@ -927,9 +953,20 @@ function ns.NextNeed(shown)
 			elseif need then
 				need.tier, need.moving, reachedAt[guid] = BUFFED_YOU, false, buffer.at
 				need.band = BandOf(need)
+				onLine = onLine or OnLine(need, shown)
 				if Before(need, best, shown) then
 					best = need
 				end
+			end
+		end
+	end
+	for _, need in ipairs(newcomers) do
+		-- One who would not go first anyway is not waited for.
+		if Before(need, best, shown) then
+			if onLine then
+				WatchStay(reachedAt[need.key] + STAY_SECONDS)
+			else
+				best = need
 			end
 		end
 	end
@@ -1224,8 +1261,9 @@ local function Listen(inFight)
 		return
 	end
 	listening = want
-	-- Auras changed unheard while the events were off.
+	-- Auras changed and players came and went unheard while the events were off.
 	ForgetAll()
+	wipe(reachedAt)
 	for _, event in ipairs(SCAN_EVENTS) do
 		if want then
 			frame:RegisterEvent(event)

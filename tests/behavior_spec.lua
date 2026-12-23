@@ -1781,7 +1781,128 @@ describe("The player on the line", function()
 		client.Fire("UNIT_AURA", "player")
 		assert.are.equal(HEAD .. "/cast [@player] Mark of the Wild(Rank 3)", macro())
 		world.units.nameplate1 = one
+		macro()
+		later(1)
 		assert.are.equal(ONE, macro())
+	end)
+
+	-- At the edge of range a stranger came and went, and the line and its icon swapped with each step.
+	it("keeps your own short buff until a stranger has been in reach for a second", function()
+		local one = world.units.nameplate1
+		world.units.nameplate1, world.units.nameplate2 = nil, nil
+		world.units.player.auras = { MARK_3 }
+		client.Fire("UNIT_AURA", "player")
+		assert.is_truthy(macro():find("[@player] Thorns", 1, true))
+		for _ = 1, 3 do
+			world.units.nameplate1 = one
+			assert.is_truthy(macro():find("[@player] Thorns", 1, true))
+			later(0.5)
+			world.units.nameplate1 = nil
+			assert.is_truthy(macro():find("[@player] Thorns", 1, true))
+		end
+		world.units.nameplate1 = one
+		macro()
+		later(0.9)
+		assert.is_truthy(macro():find("[@player] Thorns", 1, true))
+		-- Nothing else changes: the line looks again by itself.
+		later(0.2)
+		later(0)
+		assert.are.equal(ONE, _G.BuffulatorBuffNext:GetAttribute("macrotext"))
+	end)
+
+	for _, case in ipairs({ { unit = "target", who = "your target" }, { unit = "party1", who = "a group member" } }) do
+		it("leaves your own short buff at once for " .. case.who, function()
+			world.units.nameplate1, world.units.nameplate2 = nil, nil
+			world.units.player.auras = { MARK_3 }
+			client.Fire("UNIT_AURA", "player")
+			macro()
+			world.units[case.unit] = { guid = "Player-1-0002", name = "Pal", level = 40, party = case.unit == "party1", auras = {} }
+			assert.are.equal(HEAD .. "/cast [@" .. case.unit .. "] Mark of the Wild(Rank 3)", macro())
+		end)
+	end
+
+	-- One timer waited for the stranger who would go first, and passed over one who had stayed their second.
+	it("goes to the first stranger to have stayed a second, not the one on the move who came back", function()
+		local one, two = world.units.nameplate1, world.units.nameplate2
+		one.speed = 7
+		world.units.nameplate1, world.units.nameplate2 = nil, nil
+		world.units.player.auras = { MARK_3 }
+		client.Fire("UNIT_AURA", "player")
+		macro()
+		world.units.nameplate1 = one
+		macro()
+		later(0.25)
+		world.units.nameplate1 = nil
+		macro()
+		later(0.25)
+		world.units.nameplate2 = two
+		macro()
+		later(0.25)
+		world.units.nameplate1 = one
+		macro()
+		for _ = 1, 7 do later(0.125) end
+		later(0)
+		assert.are.equal(TWO, _G.BuffulatorBuffNext:GetAttribute("macrotext"))
+	end)
+
+	-- The timer stood for a later stranger while one longer in reach came to lack the buff.
+	it("looks again sooner for a stranger longer in reach who comes to lack the buff", function()
+		local one, two = world.units.nameplate1, world.units.nameplate2
+		one.auras, world.units.nameplate2 = { MARK }, nil
+		client.Fire("UNIT_AURA", "nameplate1")
+		assert.are.equal(ONE, macro())
+		later(0.5)
+		world.units.nameplate2 = two
+		macro()
+		later(0.25)
+		world.units.player.auras = { MARK_3 }
+		assert.is_truthy(macro():find("[@player] Thorns", 1, true))
+		later(0.125)
+		one.auras = {}
+		assert.is_truthy(macro():find("[@player] Thorns", 1, true))
+		later(0.125)
+		later(0)
+		assert.are.equal(ONE, _G.BuffulatorBuffNext:GetAttribute("macrotext"))
+	end)
+
+	-- In a crowd each newcomer behind you anyway set off a scan.
+	it("runs no scan for a newcomer who would not go first", function()
+		world.units.nameplate2, world.units.nameplate1 = nil, nil
+		world.units.player.auras = { MARK_3 }
+		macro()
+		world.units.nameplate1 = { guid = "Player-1-0011", name = "One", level = 40, auras = { MARK } }
+		macro()
+		local next, scans = ns.NextNeed, 0
+		ns.NextNeed = function(...) scans = scans + 1 return next(...) end
+		later(1.5)
+		later(0)
+		assert.are.equal(0, scans)
+	end)
+
+	-- Time in reach before a fight counted after it, though they had left meanwhile.
+	it("starts a stranger's second over after a fight", function()
+		local one = world.units.nameplate1
+		world.units.nameplate2, one.auras = nil, { MARK }
+		world.units.player.auras = { MARK_3 }
+		client.Fire("UNIT_AURA", "player")
+		macro()
+		world.combat = true
+		client.Fire("PLAYER_REGEN_DISABLED")
+		later(10)
+		world.combat = false
+		client.Fire("PLAYER_REGEN_ENABLED")
+		later(0)
+		assert.is_truthy(macro():find("[@player] Thorns", 1, true))
+		one.auras = {}
+		assert.is_truthy(macro():find("[@player] Thorns", 1, true))
+	end)
+
+	it("goes to a stranger just come in reach at once when the player on the line has the buff", function()
+		world.units.nameplate2 = nil
+		assert.are.equal(ONE, macro())
+		world.units.nameplate2 = { guid = "Player-1-0012", name = "Two", level = 40, auras = {} }
+		world.units.nameplate1.auras = { MARK_3 }
+		assert.are.equal(TWO, macro())
 	end)
 
 	-- A passer-by with a weaker rank held the line for seconds while one with no buff ran past.
@@ -1793,6 +1914,7 @@ describe("The player on the line", function()
 		two.auras = { MARK }
 		world.units.nameplate1, world.units.nameplate2 = two, one
 		assert.are.equal(ONE, macro())
+		later(1)
 		two.auras = {}
 		client.Fire("UNIT_AURA", "nameplate1")
 		assert.are.equal(TWO, macro())
@@ -1866,6 +1988,7 @@ describe("The player on the line", function()
 	-- Nothing scanned when they went away, so the line kept them.
 	it("leaves a player who goes away while on it", function()
 		assert.are.equal(ONE, macro())
+		later(1)
 		world.units.nameplate1.away = true
 		client.Fire("PLAYER_FLAGS_CHANGED", "nameplate1")
 		later(0)
@@ -1935,6 +2058,8 @@ describe("Rebuff", function()
 		assert.are.equal(PASSER, macro())
 		world.units.nameplate2 = bare("Player-1-0005", "Kindly")
 		ns.buffedBy["Player-1-0005"] = { name = "Kindly", at = world.now, spellID = 1243 }
+		macro()
+		later(1)
 		assert.are.equal(named("Kindly") .. "/cleartarget", macro())
 		world.units.party1 = bare("Player-1-0002", "Pal", true)
 		assert.are.equal(PAL, macro())
