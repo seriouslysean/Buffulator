@@ -42,7 +42,7 @@ local fightSet = false
 local fightNames, fightPressedAt = {}, nil
 
 -- Ours are the general macros of this name holding our line; the player's own macro of this name is never edited.
--- The list is read again only after a change we did not make: our own edit keeps the name, so no index moves.
+-- The list is read again only after a change Buffulator did not make: its own edit keeps the name, so no index moves.
 local ours, listed, writing = {}, false, false
 local function IsOurs(index)
 	local name, _, body = GetMacroInfo(index)

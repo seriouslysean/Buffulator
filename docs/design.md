@@ -47,7 +47,8 @@ Buffulator's own rules and choices, each with the evidence behind it. What the g
   - Name them as the scan last read them, or as their GUID gives (`GetPlayerInfoByGUID`, `PlayerScriptDocumentation.lua`, joined as `NameUtil.GetFullNameWithoutRealm` does); rank by the level it gives, or with none, the least level their own buff lands on. A failed cast holds them back until its retry, as for anyone.
   - Warn of their PvP flag as the scan last read it. Say nothing of a flag never read.
   - Their buffs, range and PvP flag cannot be read: offer no buff the scan last saw on them or that you gave them, and none while flagged players are skipped. Each counts until it runs out, or until a scan reads it gone. One you gave whose end no scan has read counts for an hour. The scan keeps what it saw only for a player who had already buffed you, so one who buffs you for the first time from behind can be offered a buff they wear. Not seen in game.
-  - Not seen: the offer by name in game; whether `GetPlayerInfoByGUID` gives a stranger's level and surname; a `/targetexact` miss casting on your own friendly target.
+  - 26 offers by name, and 6 casts landed after a press on one (Steam Deck, working logs, 2026-12-11 to 2026-12-20).
+  - Not seen: whether `GetPlayerInfoByGUID` gives a stranger's level and surname; a `/targetexact` miss casting on your own friendly target.
 - Offer nobody while you are dead or a ghost.
 - No event says when a player walks into or out of your spell's range: a stranger has none, and a group member's `UNIT_IN_RANGE_UPDATE` follows `UnitInRange`, not a spell's range (`UnitDocumentation.lua`). While a player in view needs a buff, check their range alone every `TOOLTIP_UPDATE_TIME` (0.2 s) and scan again once one comes into reach or leaves it, as Blizzard checks a quest item's range only while it is shown (`Blizzard_ObjectiveTracker/Blizzard_ObjectiveTrackerShared.lua`). Check nothing with none left, in a fight, or for the mouseover. A player the game gives no range answer is not watched, as a group member far away would keep the watch running all session. They are offered at the next scan.
 
@@ -58,8 +59,10 @@ Buffulator's own rules and choices, each with the evidence behind it. What the g
 - Read no name for a mob whose GUID reads.
 - Keep nothing incomplete: a hidden GUID, a class or level not known yet, or a name not loaded is read again at the next scan. So is a group token that names no friend, as no event says a member came back into view.
 - Ask whether a player is dead, offline, away or in range at every scan, and only for one who needs a buff. No event says the first two for every token.
+- Ask again whether they are dead or offline at each `UNIT_AURA` of theirs, and scan when the answer changed. Not seen: whether a `UNIT_AURA` comes as a player with no buffs dies or comes back.
 - Read a player's buffs in one call (`C_UnitAuras.GetUnitAuras`), as Blizzard's nameplates do (`Blizzard_NamePlates/Blizzard_NamePlateAuras.lua`). Not seen: whether it is faster in game than one call a buff.
 - Scan for a `UNIT_AURA` only when it adds, changes or removes a buff the scan reads, or hides any of that (`Blizzard_UnitFrame/Shared/PartyMemberFrame.lua` reads the same lists).
+- Scan for no `UNIT_AURA` on a second token of a player, as a group member's nameplate. The token the scan reads them under has its own.
 - Scan for no mouseover player the last scan read under another token.
 - Draw the line again only when it was hidden, or its buff icon, return arrow, name, color or place changed. Set the count alone when only it changed.
 - Not seen: the scan's time with this in place, and whether `UNIT_AURA` comes for every nameplate token as its player's buffs change.
@@ -103,6 +106,7 @@ Buffulator's own rules and choices, each with the evidence behind it. What the g
 - Make the macro once, 10 seconds after login, the first time you know a buff; never again after you delete it. Press Create on the options page to make it again. Full general macros say so in the error area and in chat.
 - Undo a hand edit of the macro once Blizzard's macro window is closed. Not seen in game.
 - Edit no macro for a new icon while that window is open: any edit puts its saved text back over what the player is typing (source, `Blizzard_MacroUI/Blizzard_MacroUI.lua`, `OnEvent`).
+  - Known gap: a fight that starts with the window open still edits it, and unsaved typing is lost. Skipped, the macro on the bar would cast nothing all fight, as no macro can change until it ends. Reopen if the macro can hold the fight's line all the time.
 - Its icon: the buff the button will cast, or Spell_ChargeNegative (135768, a minus sign) while nobody needs one: it reads as none, no player spell uses it, and a slot with nothing to cast does not look ready. Not seen in game.
 - One cast per press: the key binding, the macro, or a tap or click on the line under the portrait. Nothing casts on its own.
   - Not seen: a press leaving no blocked-action line and Interact still working; the key row under Buffs reachable by d-pad; a press on you and a group member from a mouse and keyboard bar, with a target kept.
