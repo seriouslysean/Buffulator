@@ -2830,6 +2830,27 @@ describe("Review findings", function()
 		assert.is_nil(_G.BuffulatorBuffNext:GetAttribute("macrotext"))
 	end)
 
+	-- Each of these names a player the scan reads under another token, and started a scan at every aura.
+	for _, case in ipairs({ { second = "mouseover", first = "nameplate1" }, { second = "party1", first = "raid1", raid = true } }) do
+		it("runs no scan for an aura on " .. case.second .. " while " .. case.first .. " is the one read", function()
+			reset()
+			start()
+			local friend = { guid = "Player-1-0002", name = "Friend", level = 40, auras = {}, party = case.raid }
+			world.raid = case.raid == true
+			world.units[case.first], world.units[case.second] = friend, friend
+			macro()
+			local next, scans = ns.NextNeed, 0
+			ns.NextNeed = function(...) scans = scans + 1 return next(...) end
+			local info = { addedAuras = { { spellId = MARK, auraInstanceID = 5 } } }
+			client.Fire("UNIT_AURA", case.second, info)
+			later(0)
+			assert.are.equal(0, scans)
+			client.Fire("UNIT_AURA", case.first, info)
+			later(0)
+			assert.are.equal(1, scans)
+		end)
+	end
+
 	-- Their buff is none of yours to give, so its aura update alone starts no scan.
 	it("looks at once for a player who buffs you from off screen", function()
 		reset()

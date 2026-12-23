@@ -59,10 +59,10 @@ Buffulator's own rules and choices, each with the evidence behind it. What the g
 - Read no name for a mob whose GUID reads.
 - Keep nothing incomplete: a hidden GUID, a class or level not known yet, or a name not loaded is read again at the next scan. So is a group token that names no friend, as no event says a member came back into view.
 - Ask whether a player is dead, offline, away or in range at every scan, and only for one who needs a buff. No event says the first two for every token.
-- Ask again whether they are dead or offline at each `UNIT_AURA` of theirs, and scan when the answer changed. Not seen: whether a `UNIT_AURA` comes as a player with no buffs dies or comes back.
+- Ask it again of a player the last scan asked when their `UNIT_AURA` names no buff the scan reads, and scan when the answer changed. Not seen: whether a `UNIT_AURA` comes as a player with no buffs dies or comes back.
 - Read a player's buffs in one call (`C_UnitAuras.GetUnitAuras`), as Blizzard's nameplates do (`Blizzard_NamePlates/Blizzard_NamePlateAuras.lua`). Not seen: whether it is faster in game than one call a buff.
 - Scan for a `UNIT_AURA` only when it adds, changes or removes a buff the scan reads, or hides any of that (`Blizzard_UnitFrame/Shared/PartyMemberFrame.lua` reads the same lists).
-- Scan for no `UNIT_AURA` on a second token of a player, as a group member's nameplate. The token the scan reads them under has its own.
+- Scan for no `UNIT_AURA` on a second token of a player, as a group member's nameplate, the mouseover over a nameplate's player, or a party token in a raid. The token the scan reads them under has its own.
 - Scan for no mouseover player the last scan read under another token.
 - Draw the line again only when it was hidden, or its buff icon, return arrow, name, color or place changed. Set the count alone when only it changed.
 - Not seen: the scan's time with this in place, and whether `UNIT_AURA` comes for every nameplate token as its player's buffs change.
