@@ -836,7 +836,7 @@ function ns.NextNeed(shown)
 	local picked = Facts("target")
 	local pickedKey = not picked.isYou and picked.key or nil
 	for _, unit in ipairs(Units()) do
-		local facts = Facts(unit)
+		local facts = unit == "target" and picked or Facts(unit)
 		local exists, guid, name, key = facts.exists, facts.guid, facts.name, facts.key
 		local plate = SCANNED[unit] == "plate"
 		if unit == "target" and not facts.isYou then
