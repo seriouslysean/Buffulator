@@ -260,8 +260,9 @@ local function ForgetAll()
 	for unit in pairs(wearingOf) do
 		Forget(unit)
 	end
+	-- The next scan asks who is there again. A token your group no longer fills is not read, so it names nobody.
 	for _, facts in pairs(factsOf) do
-		facts.kept = false
+		facts.kept, facts.exists = false, false
 	end
 end
 

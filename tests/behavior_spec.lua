@@ -2909,6 +2909,22 @@ describe("Review findings", function()
 		assert.is_truthy((_G.BuffulatorBuffNext:GetAttribute("macrotext") or ""):find("@party1", 1, true))
 	end)
 
+	-- The token of a member who left kept its last answer, so each change of your flags started a scan.
+	it("runs no scan for your flags after a group member left", function()
+		reset()
+		start()
+		world.units.party1 = { guid = "Player-1-0002", name = "Friend", level = 40, auras = {}, party = true }
+		macro()
+		world.units.party1 = nil
+		client.Fire("GROUP_ROSTER_UPDATE")
+		later(0)
+		local next, scans = ns.NextNeed, 0
+		ns.NextNeed = function(...) scans = scans + 1 return next(...) end
+		client.Fire("UNIT_FLAGS", "player")
+		later(0)
+		assert.are.equal(0, scans)
+	end)
+
 	-- Kept as first read, whom you can buff stood through a change of your flags or theirs.
 	for _, case in ipairs({
 		{ event = "UNIT_FLAGS", unit = "player" }, { event = "UNIT_FLAGS", unit = "nameplate1" },
