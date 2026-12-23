@@ -610,6 +610,17 @@ describe("Buff Next macro", function()
 		assert.are.equal(REST, world.macros[1].body)
 	end)
 
+	it("keeps no other character's list in the macro for a fight of one with no buff to give", function()
+		macro()
+		local known = {}
+		for id, is in pairs(KNOWN) do known[id], KNOWN[id] = is, nil end
+		client.Fire("SPELLS_CHANGED")
+		macro()
+		client.Fire("PLAYER_REGEN_DISABLED")
+		for id, is in pairs(known) do KNOWN[id] = is end
+		assert.are.equal(REST, world.macros[1].body)
+	end)
+
 	it("writes the new list over an old one put back by hand after the macro moved", function()
 		macro()
 		local ours = world.macros[1]
