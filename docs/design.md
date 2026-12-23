@@ -111,8 +111,12 @@ Buffulator's own rules and choices, each with the evidence behind it. What the g
 - Make the macro once, 10 seconds after login, the first time you know a buff; never again after you delete it. Press Create on the options page to make it again. Full general macros say so in the error area and in chat.
 - Undo a hand edit of the macro once Blizzard's macro window is closed. Not seen in game.
 - Edit no macro for a new icon while that window is open: any edit puts its saved text back over what the player is typing (source, `Blizzard_MacroUI/Blizzard_MacroUI.lua`, `OnEvent`).
-  - Known gap: a fight that starts with the window open still edits it, and unsaved typing is lost. Skipped, the macro on the bar would cast nothing all fight, as no macro can change until it ends. Reopen if the macro can hold the fight's line all the time.
-- Its icon: the buff the button will cast, or Spell_ChargeNegative (135768, a minus sign) while nobody needs one: it reads as none, no player spell uses it, and a slot with nothing to cast does not look ready. Not seen in game.
+  - Keep the fight's line in the macro all the time, so a fight starts with no edit unless the list has just changed. A list that changes while the window is open is written at the first refresh after it closes.
+  - Known gap: a press of the macro with the window open edits it, and so does a fight that starts before a changed list was written. Unsaved typing is then lost. Skipped, the press or the fight would cast nothing or an old list from the macro.
+- Its icon: the buff the button will cast, set with `SetMacroSpell` apart from the macro's text.
+  - While nobody needs one, keep the last buff's icon and darken it on the bar, the color Blizzard gives an action that cannot be used (source, `Blizzard_ActionBar/Shared/ActionButton.lua`, `UpdateUsable`). Never the question mark: the game shows it for a macro in error or with no spell. Not seen in game.
+  - A change of icon took 5.3 ms on average, 12 of 12 to or from the question mark and one from no icon set; the same spell on another player took 0.03 ms (Steam Deck, 2026-12-23, 4c7fbcc). A color changes no macro.
+  - Known gap: the change from one buff to another still takes about 5 ms, and so does the start or the end of a fight when the buff shown is not the list's first. An addon's own bars show the icon lit all the time. A character with no buff to give shows the question mark.
 - One cast per press: the key binding, the macro, or a tap or click on the line under the portrait. Nothing casts on its own.
   - Not seen: a press leaving no blocked-action line and Interact still working; the key row under Buffs reachable by d-pad; a press on you and a group member from a mouse and keyboard bar, with a target kept.
 - Set a fight's list as the fight starts, in `PLAYER_REGEN_DISABLED` (toolkit decision 0134): `/castsequence [combat,@target,help,nodead][combat,@player] reset=target/combat`, then every buff you can give.
@@ -121,8 +125,8 @@ Buffulator's own rules and choices, each with the evidence behind it. What the g
   - A step moves on only when its cast lands. A target who cannot take a step, too low for its rank or wearing a stronger one, holds the list there until you change target.
   - It casts on a PvP-flagged target you picked, whatever Buff PvP-Flagged Players says. No macro condition reads the flag.
   - It casts every buff on whoever you target, past the rules for who may take one: Thorns on a non-tank, a druid buff on a druid, and Intellect or Spirit on a warrior or rogue. No macro condition reads them.
-  - A reload in a fight sets no list, so Buff Next casts nothing until the next fight. Attributes cannot be set under lockdown.
-  - The macro's icon is the question mark through the fight. An icon set to a spell stayed on that spell (Steam Deck, 2026-12-18, build 130fb4d). Not seen: whether the question mark follows the step, with `/click` as the macro's first line.
+  - A reload in a fight sets no list on the key, so it casts nothing until the next fight. Attributes cannot be set under lockdown. The macro still holds its list.
+  - Show the list's first buff through the fight, whatever step the list is on. Left to the game the icon was the question mark a second into each of 8 fights, with no press made (Mac, 2026-12-23, build 5719fc8), and an icon set to a spell stays on that spell (Steam Deck, 2026-12-18, build 130fb4d). Not seen: the first buff's icon in a fight.
   - With all your buffs on and no target, a press casts your buffs again.
   - The macro and the button kept a one-buff line through the fight, and the edit took 6.5 ms (Steam Deck, 2026-12-18, build de4adb8).
   - Mark and Thorns both landed on you in five fights (Steam Deck, 2026-12-21, build 59b7a5b). Not seen: a press on a friendly target in a fight.

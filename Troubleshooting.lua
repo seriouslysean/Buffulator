@@ -14,10 +14,11 @@ end
 -- Red error text counts as a press's for the few seconds after it (out of range, line of sight, a stronger buff already on
 -- them). One with nobody to buff casts nothing, so it has no error to look for.
 local PRESS_WINDOW = 3
-local pressedAt
+local pressedAt, pressedSpell
 local function Pressed(_, _, down)
-	if not down and ns.CurrentNeed() then
-		pressedAt = GetTime()
+	local need = ns.CurrentNeed()
+	if not down and need then
+		pressedAt, pressedSpell = GetTime(), need.spellID
 	end
 end
 -- After Blizzard's own click handler, so the press itself is untouched.
@@ -34,13 +35,20 @@ local function FightCastResult(result)
 	end
 end
 
+local fightSucceeded = FightCastResult("succeeded")
 ns.workingEvents = {
 	CVAR_UPDATE = function(cvar, value)
 		if STATE_CVARS[cvar] then
 			ns.module.log.working("game setting changed", "cvar", cvar, "value", value)
 		end
 	end,
-	UNIT_SPELLCAST_SUCCEEDED = FightCastResult("succeeded"),
+	UNIT_SPELLCAST_SUCCEEDED = function(unit, castGUID, spellID)
+		-- The press has its answer, so a later error is not its own.
+		if unit == "player" and ns.toolkit.Readable(spellID) and spellID == pressedSpell then
+			pressedAt = nil
+		end
+		fightSucceeded(unit, castGUID, spellID)
+	end,
 	UNIT_SPELLCAST_FAILED = FightCastResult("failed"),
 	UNIT_SPELLCAST_FAILED_QUIET = FightCastResult("failed_quiet"),
 	-- Your own emote as chat shows it: whom the game aimed a thanks at.

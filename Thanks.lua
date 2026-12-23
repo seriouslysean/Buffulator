@@ -144,7 +144,11 @@ local function Landed(aura)
 	if not ns.toolkit.Readable(guid) then
 		return Skip(aura, "caster_hidden")
 	end
-	if guid == UnitGUID("player") or not C_PlayerInfo.GUIDIsPlayer(guid) then
+	-- Your own cast is no thanks missed, so it writes no line.
+	if guid == UnitGUID("player") then
+		return
+	end
+	if not C_PlayerInfo.GUIDIsPlayer(guid) then
 		return Skip(aura, "not_player")
 	end
 	local name, surname = UnitNameFromGUID(guid)

@@ -6,7 +6,7 @@ globals = { "BuffulatorDB", "BuffulatorCharDB", "BuffulatorBuffNext", "Buffulato
 max_line_length = false
 ignore = { "21./self", "212" }
 read_globals = {
-	"C_AddOns", "C_Secrets", "C_SpellBook", "Enum", "ERR_NOT_IN_COMBAT", "GetMacroBody", "NameUtil", "PlayerBottomManagedFrameContainer", "Spell", "wipe", "CreateMacro", "EditMacro", "MacroFrame", "GetMacroInfo", "GetNumMacros", "Constants", "C_ChatInfo", "C_Spell", "C_Timer", "C_UnitAuras", "C_PartyInfo", "C_PlayerInfo", "GetUnitSpeed", "CreateFrame", "EventUtil",
+	"C_AddOns", "C_Secrets", "C_SpellBook", "Enum", "ERR_NOT_IN_COMBAT", "GetMacroBody", "NameUtil", "PlayerBottomManagedFrameContainer", "Spell", "wipe", "CreateMacro", "EditMacro", "SetMacroSpell", "C_ActionBar", "ActionBarButtonEventsFrame", "hooksecurefunc", "MacroFrame", "GetMacroInfo", "GetNumMacros", "Constants", "C_ChatInfo", "C_Spell", "C_Timer", "C_UnitAuras", "C_PartyInfo", "C_PlayerInfo", "GetUnitSpeed", "CreateFrame", "EventUtil",
 	"GetNumGroupMembers", "GetNumSubgroupMembers", "GetTime", "GetUnitName",
 	"InCombatLockdown", "RegisterStateDriver", "TargetFrameAuraContainerDefaults", "GetCVarBool", "C_CVar", "UIErrorsFrame", "SPELL_STAT4_NAME", "SPELL_STAT5_NAME", "IsStealthed", "UnitIsAFK", "IsInGroup", "IsInRaid", "issecretvalue", "LibStub", "PlayerFrame",
 	"RAID_CLASS_COLORS", "UIParent", "UnitCanAssist", "UnitClass",
@@ -16,4 +16,5 @@ read_globals = {
 files["tests"] = { std = "+busted", ignore = { "111", "112", "121", "122", "211", "212", "213", "431", "542" } }
 
 -- Natives the client's documentation and Blizzard's own code do not name (toolkit rules, "Tests").
+-- undocumented: SetMacroSpell, it sets the macro's icon in play on the Steam Deck and the Mac (Macro.lua, Face)
 -- undocumented: GetMacroBody, a written macro's text is read back from it in play (Macro.lua, Write)
