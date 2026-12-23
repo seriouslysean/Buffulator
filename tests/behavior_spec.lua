@@ -600,6 +600,54 @@ describe("Buff Next macro", function()
 		assert.are.equal(before, world.faces)
 	end)
 
+	-- Each of these left an old list in the macro for a fight to cast from.
+	it("keeps no fight list in the macro once every buff is off", function()
+		macro()
+		assert.are.equal(RESTED, world.macros[1].body)
+		ns.settings.buffMARK_OF_THE_WILD:SetValue(false)
+		ns.settings.buffTHORNS:SetValue(false)
+		macro()
+		assert.are.equal(REST, world.macros[1].body)
+	end)
+
+	it("writes the new list over an old one put back by hand after the macro moved", function()
+		macro()
+		local ours = world.macros[1]
+		world.macros[1], world.macros[2] = { name = "Aaa", body = "/dance" }, ours
+		client.Fire("UPDATE_MACROS")
+		ns.settings.buffMARK_OF_THE_WILD:SetValue(false)
+		macro()
+		world.macros[1], world.macros[2] = ours, nil
+		client.Fire("UPDATE_MACROS")
+		macro()
+		local list = ours.body
+		ours.body = RESTED
+		client.Fire("UPDATE_MACROS")
+		macro()
+		assert.is_nil(list:find("Mark of the Wild", 1, true))
+		assert.are.equal(list, ours.body)
+	end)
+
+	it("writes a changed list as a fight starts while the macro window is open", function()
+		macro()
+		MacroFrame = { IsShown = function() return true end }
+		ns.settings.buffMARK_OF_THE_WILD:SetValue(false)
+		macro()
+		local during = world.macros[1].body
+		client.Fire("PLAYER_REGEN_DISABLED")
+		MacroFrame = nil
+		assert.are.equal(RESTED, during)
+		assert.is_nil(world.macros[1].body:find("Mark of the Wild", 1, true))
+	end)
+
+	-- The icon was set once per spell, so a macro made again with the same text showed the question mark.
+	it("sets the icon again on a macro made again by hand", function()
+		macro()
+		world.macros[1].face = nil
+		client.Fire("UPDATE_MACROS")
+		assert.are.same({ "Mark of the Wild" }, world.macros[1].face)
+	end)
+
 	it("lights the icon through a fight, when a press casts from the list", function()
 		macro()
 		assert.are.same({ 0.4, 0.4, 0.4 }, BAR.icon.color)

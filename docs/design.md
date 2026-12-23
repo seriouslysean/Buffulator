@@ -110,7 +110,8 @@ Buffulator's own rules and choices, each with the evidence behind it. What the g
 - Make the macro once, 10 seconds after login, the first time you know a buff; never again after you delete it. Press Create on the options page to make it again. Full general macros say so in the error area and in chat.
 - Undo a hand edit of the macro once Blizzard's macro window is closed. Not seen in game.
 - Edit no macro for a new icon while that window is open: any edit puts its saved text back over what the player is typing (source, `Blizzard_MacroUI/Blizzard_MacroUI.lua`, `OnEvent`).
-  - Keep the fight's line in the macro all the time, so no fight starts with an edit. A list that changes while the window is open is written once it closes. A fight before that casts the old list from the macro.
+  - Keep the fight's line in the macro all the time, so a fight starts with no edit unless the list has just changed. A list that changes while the window is open is written at the first refresh after it closes.
+  - Known gap: a press of the macro with the window open edits it, and so does a fight that starts before a changed list was written. Unsaved typing is then lost. Skipped, the press or the fight would cast nothing or an old list from the macro.
 - Its icon: the buff the button will cast, set with `SetMacroSpell` apart from the macro's text.
   - While nobody needs one, keep the last buff's icon and darken it on the bar, the color Blizzard gives an action that cannot be used (source, `Blizzard_ActionBar/Shared/ActionButton.lua`, `UpdateUsable`). Never the question mark: the game shows it for a macro in error or with no spell. Not seen in game.
   - A change of icon took 5.3 ms on average, 12 of 12 to or from the question mark and one from no icon set; the same spell on another player took 0.03 ms (Steam Deck, 2026-12-23, 4c7fbcc). A color changes no macro.
@@ -123,7 +124,7 @@ Buffulator's own rules and choices, each with the evidence behind it. What the g
   - A step moves on only when its cast lands. A target who cannot take a step, too low for its rank or wearing a stronger one, holds the list there until you change target.
   - It casts on a PvP-flagged target you picked, whatever Buff PvP-Flagged Players says. No macro condition reads the flag.
   - It casts every buff on whoever you target, past the rules for who may take one: Thorns on a non-tank, a druid buff on a druid, and Intellect or Spirit on a warrior or rogue. No macro condition reads them.
-  - A reload in a fight sets no list, so Buff Next casts nothing until the next fight. Attributes cannot be set under lockdown.
+  - A reload in a fight sets no list on the key, so it casts nothing until the next fight. Attributes cannot be set under lockdown. The macro still holds its list.
   - Show the list's first buff through the fight, whatever step the list is on. Left to the game the icon was the question mark a second into each of 8 fights, with no press made (Mac, 2026-12-23, build 5719fc8), and an icon set to a spell stays on that spell (Steam Deck, 2026-12-18, build 130fb4d). Not seen: the first buff's icon in a fight.
   - With all your buffs on and no target, a press casts your buffs again.
   - The macro and the button kept a one-buff line through the fight, and the edit took 6.5 ms (Steam Deck, 2026-12-18, build de4adb8).
