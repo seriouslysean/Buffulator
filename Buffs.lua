@@ -632,11 +632,19 @@ local reachedAt = {}
 -- A stranger takes the line from a player still on it only once they have been in reach this long. At the edge of range one
 -- comes and goes: 21 of 45 takeovers were over within a second (docs/design.md, "Who needs a buff").
 local STAY_SECONDS = 1
--- Nothing else may change as a stranger's second ends, so the line looks again then. One timer is enough: whoever comes
--- while it waits has a later second.
-local stayTimer
+-- The strangers a scan holds back.
+local newcomers = {}
+-- Nothing else may change as a stranger's second ends, so the line looks again then (one timer, the earliest).
+local stayTimer, stayAt
 local function WatchStay(at)
-	stayTimer = stayTimer or C_Timer.NewTimer(math.max(at - GetTime(), 0), function()
+	if stayTimer and stayAt <= at then
+		return
+	end
+	if stayTimer then
+		stayTimer:Cancel()
+	end
+	stayAt = at
+	stayTimer = C_Timer.NewTimer(math.max(at - GetTime(), 0), function()
 		stayTimer = nil
 		ns.RequestRefresh()
 	end)
@@ -845,7 +853,8 @@ function ns.NextNeed(shown)
 	-- The best need by tier, and a player whose cast failed for when there is none. The count on the line is who can take a
 	-- buff now.
 	-- A stranger just come in reach is kept apart, and takes no one's place while the player on the line still needs the buff.
-	local best, newcomer, newcomerAt, onLine, retry, retryAt
+	local best, onLine, retry, retryAt
+	wipe(newcomers)
 	local waiting = 0
 	-- Your target may be read under an earlier token, as a group member. You as your own target keep your place.
 	local picked = Facts("target")
@@ -927,10 +936,7 @@ function ns.NextNeed(shown)
 				onLine = onLine or OnLine(need, shown)
 				local stranger = unit ~= "player" and not need.grouped and not need.targeted
 				if stranger and now - reachedAt[key] < STAY_SECONDS and not OnLine(need, shown) then
-					newcomerAt = math.min(newcomerAt or reachedAt[key], reachedAt[key])
-					if Before(need, newcomer, shown) then
-						newcomer = need
-					end
+					newcomers[#newcomers + 1] = need
 				elseif Before(need, best, shown) then
 					best = need
 				end
@@ -957,12 +963,14 @@ function ns.NextNeed(shown)
 			end
 		end
 	end
-	if newcomer and Before(newcomer, best, shown) then
-		if onLine then
-			-- The first of them to have stayed a second may not be the one who would go first now.
-			WatchStay(newcomerAt + STAY_SECONDS)
-		else
-			best = newcomer
+	for _, need in ipairs(newcomers) do
+		-- One who would not go first anyway is not waited for.
+		if Before(need, best, shown) then
+			if onLine then
+				WatchStay(reachedAt[need.key] + STAY_SECONDS)
+			else
+				best = need
+			end
 		end
 	end
 	for key in pairs(reachedAt) do

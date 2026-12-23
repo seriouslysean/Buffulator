@@ -1737,6 +1737,40 @@ describe("The player on the line", function()
 		assert.are.equal(TWO, _G.BuffulatorBuffNext:GetAttribute("macrotext"))
 	end)
 
+	-- The timer stood for a later stranger while one longer in reach came to lack the buff.
+	it("looks again sooner for a stranger longer in reach who comes to lack the buff", function()
+		local one, two = world.units.nameplate1, world.units.nameplate2
+		one.auras, world.units.nameplate2 = { MARK }, nil
+		client.Fire("UNIT_AURA", "nameplate1")
+		assert.are.equal(ONE, macro())
+		later(0.5)
+		world.units.nameplate2 = two
+		macro()
+		later(0.25)
+		world.units.player.auras = { MARK_3 }
+		assert.is_truthy(macro():find("[@player] Thorns", 1, true))
+		later(0.125)
+		one.auras = {}
+		assert.is_truthy(macro():find("[@player] Thorns", 1, true))
+		later(0.125)
+		later(0)
+		assert.are.equal(ONE, _G.BuffulatorBuffNext:GetAttribute("macrotext"))
+	end)
+
+	-- In a crowd each newcomer behind you anyway set off a scan.
+	it("runs no scan for a newcomer who would not go first", function()
+		world.units.nameplate2, world.units.nameplate1 = nil, nil
+		world.units.player.auras = { MARK_3 }
+		macro()
+		world.units.nameplate1 = { guid = "Player-1-0011", name = "One", level = 40, auras = { MARK } }
+		macro()
+		local next, scans = ns.NextNeed, 0
+		ns.NextNeed = function(...) scans = scans + 1 return next(...) end
+		later(1.5)
+		later(0)
+		assert.are.equal(0, scans)
+	end)
+
 	-- Time in reach before a fight counted after it, though they had left meanwhile.
 	it("starts a stranger's second over after a fight", function()
 		local one = world.units.nameplate1
