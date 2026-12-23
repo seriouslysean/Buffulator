@@ -1713,6 +1713,48 @@ describe("The player on the line", function()
 		end)
 	end
 
+	-- One timer waited for the stranger who would go first, and passed over one who had stayed their second.
+	it("goes to the first stranger to have stayed a second, not the one on the move who came back", function()
+		local one, two = world.units.nameplate1, world.units.nameplate2
+		one.speed = 7
+		world.units.nameplate1, world.units.nameplate2 = nil, nil
+		world.units.player.auras = { MARK_3 }
+		client.Fire("UNIT_AURA", "player")
+		macro()
+		world.units.nameplate1 = one
+		macro()
+		later(0.25)
+		world.units.nameplate1 = nil
+		macro()
+		later(0.25)
+		world.units.nameplate2 = two
+		macro()
+		later(0.25)
+		world.units.nameplate1 = one
+		macro()
+		for _ = 1, 7 do later(0.125) end
+		later(0)
+		assert.are.equal(TWO, _G.BuffulatorBuffNext:GetAttribute("macrotext"))
+	end)
+
+	-- Time in reach before a fight counted after it, though they had left meanwhile.
+	it("starts a stranger's second over after a fight", function()
+		local one = world.units.nameplate1
+		world.units.nameplate2, one.auras = nil, { MARK }
+		world.units.player.auras = { MARK_3 }
+		client.Fire("UNIT_AURA", "player")
+		macro()
+		world.combat = true
+		client.Fire("PLAYER_REGEN_DISABLED")
+		later(10)
+		world.combat = false
+		client.Fire("PLAYER_REGEN_ENABLED")
+		later(0)
+		assert.is_truthy(macro():find("[@player] Thorns", 1, true))
+		one.auras = {}
+		assert.is_truthy(macro():find("[@player] Thorns", 1, true))
+	end)
+
 	it("goes to a stranger just come in reach at once when the player on the line has the buff", function()
 		world.units.nameplate2 = nil
 		assert.are.equal(ONE, macro())
