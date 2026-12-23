@@ -47,19 +47,28 @@ Buffulator's own rules and choices, each with the evidence behind it. What the g
   - Name them as the scan last read them, or as their GUID gives (`GetPlayerInfoByGUID`, `PlayerScriptDocumentation.lua`, joined as `NameUtil.GetFullNameWithoutRealm` does); rank by the level it gives, or with none, the least level their own buff lands on. A failed cast holds them back until its retry, as for anyone.
   - Warn of their PvP flag as the scan last read it. Say nothing of a flag never read.
   - Their buffs, range and PvP flag cannot be read: offer no buff the scan last saw on them or that you gave them, and none while flagged players are skipped. Each counts until it runs out, or until a scan reads it gone. One you gave whose end no scan has read counts for an hour. The scan keeps what it saw only for a player who had already buffed you, so one who buffs you for the first time from behind can be offered a buff they wear. Not seen in game.
-  - Not seen: the offer by name in game; whether `GetPlayerInfoByGUID` gives a stranger's level and surname; a `/targetexact` miss casting on your own friendly target.
+  - 26 offers by name, and 6 casts landed after a press on one (Steam Deck, working logs, 2026-12-11 to 2026-12-20).
+  - Not seen: whether `GetPlayerInfoByGUID` gives a stranger's level and surname; a `/targetexact` miss casting on your own friendly target.
 - Offer nobody while you are dead or a ghost.
 - No event says when a player walks into or out of your spell's range: a stranger has none, and a group member's `UNIT_IN_RANGE_UPDATE` follows `UnitInRange`, not a spell's range (`UnitDocumentation.lua`). While a player in view needs a buff, check their range alone every `TOOLTIP_UPDATE_TIME` (0.2 s) and scan again once one comes into reach or leaves it, as Blizzard checks a quest item's range only while it is shown (`Blizzard_ObjectiveTracker/Blizzard_ObjectiveTrackerShared.lua`). Check nothing with none left, in a fight, or for the mouseover. A player the game gives no range answer is not watched, as a group member far away would keep the watch running all session. They are offered at the next scan.
 
 ### Scan cost
 
-- Keep each player's buffs as last read and read them again only on a `UNIT_AURA` or `UNIT_FACTION` for that token, a plate, target or roster change, or the token naming another player, as Blizzard's raid frames read a unit's auras only once marked dirty (`Blizzard_UnitFrame/Shared/CompactUnitFrame.lua`, `CompactUnitFrame_CheckNeedsUpdate`). Reading every player's buffs on every scan took 4.0 ms a scan on average over 67 scans, up to 24.3 ms, with frames of 5 to 8 ms as plates came and went (Steam Deck, 2026-12-08, working builds 35bf2b0 and 594bd1e).
+- Keep who each token names (name, class, level, group, PvP flag) with their buffs as last read, and read both again only on a `UNIT_AURA`, `UNIT_FACTION`, `UNIT_LEVEL`, `UNIT_NAME_UPDATE` or `PLAYER_FLAGS_CHANGED` for that token, a plate, target or roster change, or the token naming another player, as Blizzard's raid frames read a unit's auras only once marked dirty (`Blizzard_UnitFrame/Shared/CompactUnitFrame.lua`, `CompactUnitFrame_CheckNeedsUpdate`). Reading every player's buffs on every scan took 4.0 ms a scan on average over 67 scans, up to 24.3 ms, with frames of 5 to 8 ms as plates came and went (Steam Deck, 2026-12-08, working builds 35bf2b0 and 594bd1e).
 - Scan only for a change on a player you can buff: a mob's aura or plate starts none.
 - Read no name for a mob whose GUID reads.
-- Read a player's class and group once a scan.
-- Draw the line again only when it was hidden, or its buff icon, return arrow, name, count, color or place changed.
+- Keep nothing incomplete: a hidden GUID, a class or level not known yet, or a name not loaded is read again at the next scan. So is a group token that names no friend, as no event says a member came back into view.
+- Ask whether a player is dead, offline, away or in range at every scan, and only for one who needs a buff. No event says the first two for every token.
+- Ask it again of a player the last scan asked when their `UNIT_AURA` names no buff the scan reads, and scan when the answer changed. Not seen: whether a `UNIT_AURA` comes as a player with no buffs dies or comes back.
+- Read a player's buffs in one call (`C_UnitAuras.GetUnitAuras`), as Blizzard's nameplates do (`Blizzard_NamePlates/Blizzard_NamePlateAuras.lua`). Not seen: whether it is faster in game than one call a buff.
+- Scan for a `UNIT_AURA` only when it adds, changes or removes a buff the scan reads, or hides any of that (`Blizzard_UnitFrame/Shared/PartyMemberFrame.lua` reads the same lists).
+- Scan for no `UNIT_AURA` on a second token of a player, as a group member's nameplate, the mouseover over a nameplate's player, or a party token in a raid. The token the scan reads them under has its own.
+- Scan for no mouseover player the last scan read under another token, unless something of theirs had not loaded, or they need a buff and could not take it then or cannot now.
+- Ask again whether you can buff a player on `UNIT_FLAGS` or `UNIT_FACTION`, theirs or yours, as Blizzard does (`Blizzard_AuraContainer/Blizzard_AuraContainerUtil.lua`). Scan only when the answer changed.
+- Take the two forbidden nameplate events as the ordinary ones. Such a plate uses the same tokens (`Blizzard_NamePlates/Blizzard_NamePlates.lua`).
+- Draw the line again only when it was hidden, or its buff icon, return arrow, name, color or place changed. Set the count alone when only it changed.
 - Not seen: the scan's time with this in place, and whether `UNIT_AURA` comes for every nameplate token as its player's buffs change.
-- A crowd of about 40 plates took 5 to 14 ms in 33 frames (working build, Steam Deck, Stormwind, 2026-12-09, 0d47a9a). The working build's timing lines split the scan ([dev.md](dev.md)) for the next crowd.
+- A crowd of about 40 plates took 5 to 14 ms in 33 frames (working build, Steam Deck, Stormwind, 2026-12-09, 0d47a9a). The working build's timing lines sum the scans ([dev.md](dev.md)).
 - Offer no nearest first: `UnitDistanceSquared`, which Blizzard's raid frames read (`CompactUnitFrame.lua`), measured no stranger in 6890 scans (Steam Deck, working logs to 2026-12-13).
 
 ### Blessings
@@ -99,6 +108,7 @@ Buffulator's own rules and choices, each with the evidence behind it. What the g
 - Make the macro once, 10 seconds after login, the first time you know a buff; never again after you delete it. Press Make on the options page to make it again. Full general macros say so in the error area and in chat.
 - Undo a hand edit of the macro once Blizzard's macro window is closed. Not seen in game.
 - Edit no macro for a new icon while that window is open: any edit puts its saved text back over what the player is typing (source, `Blizzard_MacroUI/Blizzard_MacroUI.lua`, `OnEvent`).
+  - Known gap: a fight that starts with the window open still edits it, and unsaved typing is lost. Skipped, the macro on the bar would cast nothing all fight, as no macro can change until it ends. Reopen if the macro can hold the fight's line all the time.
 - Its icon: the buff the button will cast, or Spell_ChargeNegative (135768, a minus sign) while nobody needs one: it reads as none, no player spell uses it, and a slot with nothing to cast does not look ready. Not seen in game.
 - One cast per press: the key binding, the macro, or a tap or click on the line under the portrait. Nothing casts on its own.
   - Not seen: a press leaving no blocked-action line and Interact still working; the binding row under Keybindings reachable by d-pad; a press on you and a group member from a mouse and keyboard bar, with a target kept.

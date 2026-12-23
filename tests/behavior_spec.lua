@@ -99,6 +99,7 @@ Spell = { CreateFromSpellID = function(_, id)
 		if world.subtext[id] then callback() else table.insert(world.loading, callback) end
 	end }
 end }
+UNKNOWNOBJECT = "Unknown"
 UnitNameFromGUID = function(guid)
 	for _, unit in pairs(world.units) do
 		if unit.guid == guid then return unit.name, unit.surname end
@@ -146,6 +147,14 @@ C_UnitAuras = {
 		if type(aura) ~= "table" then return { spellId = aura, isHelpful = true } end
 		return { spellId = aura[1], duration = aura.duration, expirationTime = aura.expires, auraInstanceID = aura,
 			isHelpful = true }
+	end,
+	GetUnitAuras = function(unit, _, most)
+		local auras = {}
+		for index = 1, most do
+			auras[index] = C_UnitAuras.GetBuffDataByIndex(unit, index)
+			if auras[index] == nil then break end
+		end
+		return auras
 	end,
 	GetAuraCasterGUID = function(_, auraInstanceID)
 		if type(auraInstanceID) == "table" then return auraInstanceID.caster end
@@ -281,10 +290,47 @@ local function start()
 	ns.MakeMacro()
 end
 
--- The macro's text once the world has changed, as the player's next press would cast it. No plate event is
--- fired: a plate already up at login sends none, and the scan missed everyone around you.
+-- What the client says of each token changed since the last look: who is on it, their buffs, level and PvP flag.
+local TOKEN_EVENT = { target = "PLAYER_TARGET_CHANGED", mouseover = "UPDATE_MOUSEOVER_UNIT" }
+local function tell()
+	local was, now = world.told, {}
+	for unit, them in pairs(world.units) do
+		now[unit] = { guid = them.guid, name = them.name, level = them.level, pvp = them.pvp, auras = table.concat(
+			(function()
+				local list = {}
+				for index, worn in ipairs(them.auras or {}) do list[index] = tostring(worn) end
+				return list
+			end)(), ",") }
+	end
+	world.told = now
+	-- A plate already up at login sends no event, and the scan missed everyone around you.
+	if not was then return end
+	local tokens = {}
+	for unit in pairs(was) do tokens[unit] = true end
+	for unit in pairs(now) do tokens[unit] = true end
+	for unit in pairs(tokens) do
+		local before, after = was[unit] or {}, now[unit] or {}
+		if before.guid ~= after.guid or before.name ~= after.name then
+			if TOKEN_EVENT[unit] then
+				client.Fire(TOKEN_EVENT[unit])
+			elseif unit:find("^nameplate") then
+				if before.guid then client.Fire("NAME_PLATE_UNIT_REMOVED", unit) end
+				if after.guid then client.Fire("NAME_PLATE_UNIT_ADDED", unit) end
+			elseif unit ~= "player" then
+				client.Fire("GROUP_ROSTER_UPDATE")
+			end
+		else
+			if before.auras ~= after.auras then client.Fire("UNIT_AURA", unit, { isFullUpdate = true }) end
+			if before.level ~= after.level then client.Fire("UNIT_LEVEL", unit) end
+			if before.pvp ~= after.pvp then client.Fire("UNIT_FACTION", unit) end
+		end
+	end
+end
+
+-- The macro's text once the world has changed, as the player's next press would cast it.
 local later
 local function macro()
+	tell()
 	ns.RequestRefresh()
 	later(0)
 	return _G.BuffulatorBuffNext:GetAttribute("macrotext") or "none"
@@ -1076,8 +1122,7 @@ end)
 describe("Scan timing", function()
 	before_each(reset)
 
-	-- A crowd's slow frames could not say whether buffs, range or names took the time.
-	it("times each step of the scan for the log's timing lines", function()
+	it("times the scan for the log's timing lines", function()
 		start()
 		world.units.nameplate1 = { guid = "Player-1-0005", name = "Kindly", level = 40, auras = {} }
 		-- A clock that moves 1 ms each read, so a step that is timed is never 0.
@@ -1087,10 +1132,8 @@ describe("Scan timing", function()
 		_G.debugprofilestop = clock
 		-- The lines the log writes at logout (toolkit Work.lua, WriteTimings).
 		local timings = table.concat(ns.toolkit:TimingLines(ns.module), "\n")
-		for _, step in ipairs({ "scan", "scan auras", "scan range", "scan names" }) do
-			local total = timings:match("timing name=\"?" .. step .. "\"? runs=%d+ avg_ms=[%d.]+ max_ms=[%d.]+ total_ms=([%d.]+)")
-			assert.are.equal(working, total ~= nil and tonumber(total) > 0, step)
-		end
+		local total = timings:match("timing name=\"?scan\"? runs=%d+ avg_ms=[%d.]+ max_ms=[%d.]+ total_ms=([%d.]+)")
+		assert.are.equal(working, total ~= nil and tonumber(total) > 0)
 	end)
 end)
 
@@ -1238,6 +1281,7 @@ describe("A press that does not cast", function()
 	-- doubles with each failure in a row, and the line looks again by itself when it ends.
 	it("tries a lone failed player again after 5, then 10 seconds", function()
 		world.units.nameplate2 = nil
+		tell()
 		press()
 		cast("UNIT_SPELLCAST_FAILED")
 		later(0)
@@ -1256,6 +1300,7 @@ describe("A press that does not cast", function()
 
 	it("tries a lone failed player at most 60 seconds later, and from 5 again once 2 minutes pass", function()
 		world.units.nameplate2 = nil
+		tell()
 		for _, wait in ipairs({ 5, 10, 20, 40, 60, 60 }) do
 			press()
 			cast("UNIT_SPELLCAST_FAILED")
@@ -1285,12 +1330,14 @@ describe("A press that does not cast", function()
 		later(120)
 		assert.are.equal(SECOND, macro())
 		world.units.nameplate2 = nil
+		tell()
 		assert.is_truthy(macro():find("/targetexact Third", 1, true))
 	end)
 
 	-- Nothing watched their range, so the line kept them after they walked off.
 	it("drops a player held back before who walks out of reach", function()
 		world.units.nameplate2 = nil
+		tell()
 		macro()
 		press()
 		cast("UNIT_SPELLCAST_FAILED")
@@ -1323,6 +1370,7 @@ describe("A press that does not cast", function()
 	-- One burst of presses counted as a failure each, so seven quick presses put a player on the 60 second wait.
 	it("counts a burst of failed presses as one failure", function()
 		world.units.nameplate2 = nil
+		tell()
 		for _ = 1, 7 do
 			press()
 		end
@@ -1345,6 +1393,7 @@ describe("A press that does not cast", function()
 	-- A player buffed at last started their next failure at the long wait their old failures had built.
 	it("starts a player's wait over once a cast on them lands", function()
 		world.units.nameplate2 = nil
+		tell()
 		press()
 		cast("UNIT_SPELLCAST_FAILED")
 		later(6)
@@ -1397,6 +1446,7 @@ describe("A press that does not cast", function()
 	-- The arrow went missing once their turn came again.
 	it("keeps the arrow of a player who buffed you when their turn comes again", function()
 		world.units.nameplate2 = nil
+		tell()
 		aura(1, 1243, "Player-1-0003")
 		macro()
 		press()
@@ -2713,5 +2763,243 @@ describe("Review findings", function()
 		assert.are.equal("none", macro())
 		assert.is_false(world.lineFrame ~= nil and world.lineFrame.shown == true
 			and world.lineFrame.name.text == "Bare")
+	end)
+
+	-- In a crowd each aura of a player started a scan of everyone.
+	for _, case in ipairs({
+		{ what = "none for a buff that is not yours to give", info = { addedAuras = { { spellId = 774, auraInstanceID = 5 } } }, scans = 0 },
+		{ what = "one for a buff of yours", info = { addedAuras = { { spellId = MARK, auraInstanceID = 5 } } }, scans = 1 },
+		{ what = "one for a full update", info = { isFullUpdate = true }, scans = 1 },
+	}) do
+		it("runs scans for a player's aura: " .. case.what, function()
+			reset()
+			start()
+			world.units.nameplate1 = { guid = "Player-1-0003", name = "Bare", level = 40, auras = {} }
+			macro()
+			local next, scans = ns.NextNeed, 0
+			ns.NextNeed = function(...) scans = scans + 1 return next(...) end
+			client.Fire("UNIT_AURA", "nameplate1", case.info)
+			later(0)
+			assert.are.equal(case.scans, scans)
+		end)
+	end
+
+	-- An aura update that names no buff of yours started no scan, so a death or a return went unseen.
+	it("offers a group member with no buffs as they come back to life", function()
+		reset()
+		start()
+		world.units.party1 = { guid = "Player-1-0002", name = "Friend", level = 40, auras = {}, party = true, dead = true }
+		client.Fire("GROUP_ROSTER_UPDATE")
+		assert.are.equal("none", macro())
+		world.units.party1.dead = false
+		client.Fire("UNIT_AURA", "party1", { removedAuraInstanceIDs = { 99 } })
+		later(0)
+		assert.is_truthy((_G.BuffulatorBuffNext:GetAttribute("macrotext") or ""):find("@party1", 1, true))
+	end)
+
+	it("drops the player on the line who dies wearing no buff of yours", function()
+		reset()
+		start()
+		world.units.nameplate1 = { guid = "Player-1-0003", name = "Bare", level = 40, auras = {} }
+		assert.is_truthy(macro():find("Bare", 1, true))
+		world.units.nameplate1.dead = true
+		client.Fire("UNIT_AURA", "nameplate1", { removedAuraInstanceIDs = { 99 } })
+		later(0)
+		assert.is_nil(_G.BuffulatorBuffNext:GetAttribute("macrotext"))
+	end)
+
+	-- A group member's nameplate is never read, so each of its auras started a scan.
+	it("runs no scan for an aura on a group member's nameplate, and reads that plate afresh once it is used", function()
+		reset()
+		start()
+		local friend = { guid = "Player-1-0002", name = "Friend", level = 40, auras = {} }
+		world.units.nameplate1 = friend
+		macro()
+		world.units.target = friend
+		client.Fire("PLAYER_TARGET_CHANGED")
+		later(0)
+		local next, scans = ns.NextNeed, 0
+		ns.NextNeed = function(...) scans = scans + 1 return next(...) end
+		friend.auras = { MARK_3 }
+		client.Fire("UNIT_AURA", "nameplate1", { addedAuras = { { spellId = MARK_3, auraInstanceID = 5 } } })
+		later(0)
+		assert.are.equal(0, scans)
+		world.units.target = nil
+		client.Fire("PLAYER_TARGET_CHANGED")
+		later(0)
+		assert.is_nil(_G.BuffulatorBuffNext:GetAttribute("macrotext"))
+	end)
+
+	-- Each of these names a player the scan reads under another token, and started a scan at every aura.
+	for _, case in ipairs({ { second = "mouseover", first = "nameplate1" }, { second = "party1", first = "raid1", raid = true } }) do
+		it("runs no scan for an aura on " .. case.second .. " while " .. case.first .. " is the one read", function()
+			reset()
+			start()
+			local friend = { guid = "Player-1-0002", name = "Friend", level = 40, auras = {}, party = case.raid }
+			world.raid = case.raid == true
+			world.units[case.first], world.units[case.second] = friend, friend
+			macro()
+			local next, scans = ns.NextNeed, 0
+			ns.NextNeed = function(...) scans = scans + 1 return next(...) end
+			local info = { addedAuras = { { spellId = MARK, auraInstanceID = 5 } } }
+			client.Fire("UNIT_AURA", case.second, info)
+			later(0)
+			assert.are.equal(0, scans)
+			client.Fire("UNIT_AURA", case.first, info)
+			later(0)
+			assert.are.equal(1, scans)
+		end)
+	end
+
+	-- Kept from the last scan, a death or a return stayed unseen as the cursor crossed the player.
+	for _, dead in ipairs({ true, false }) do
+		it("looks again at a hovered group member who " .. (dead and "died" or "came back") .. " since the last scan", function()
+			reset()
+			start()
+			local friend = { guid = "Player-1-0002", name = "Friend", level = 40, auras = {}, party = true, dead = not dead }
+			world.units.party1 = friend
+			client.Fire("GROUP_ROSTER_UPDATE")
+			macro()
+			friend.dead = dead
+			world.units.mouseover = friend
+			client.Fire("UPDATE_MOUSEOVER_UNIT")
+			later(0)
+			local text = _G.BuffulatorBuffNext:GetAttribute("macrotext") or ""
+			assert.are.equal(not dead, text:find("@party1", 1, true) ~= nil)
+		end)
+	end
+
+	-- A class that loaded late started no scan, so a druid stayed offered Mark.
+	it("reads a player again as their class loads", function()
+		reset()
+		start()
+		local friend = { guid = "Player-1-0002", name = "Friend", level = 40, auras = {}, party = true, class = "DRUID" }
+		world.units.party1 = friend
+		local baseClass = UnitClass
+		UnitClass = function(unit) if world.units[unit] == friend and not friend.loaded then return nil end return baseClass(unit) end
+		local before = macro()
+		friend.loaded = true
+		client.Fire("UNIT_NAME_UPDATE", "party1")
+		later(0)
+		UnitClass = baseClass
+		assert.is_truthy(before:find("@party1", 1, true))
+		assert.is_nil(_G.BuffulatorBuffNext:GetAttribute("macrotext"))
+	end)
+
+	-- Read as no friend for a moment, a group member stayed off the line once you could buff them again.
+	it("offers a group member again as their flags say you can buff them again", function()
+		reset()
+		start()
+		world.units.party1 = { guid = "Player-1-0002", name = "Friend", level = 40, auras = {}, party = true }
+		local baseAssist, able = UnitCanAssist, true
+		UnitCanAssist = function(from, unit)
+			if unit == "party1" then return able end
+			return baseAssist(from, unit)
+		end
+		macro()
+		able = false
+		client.Fire("UNIT_FLAGS", "party1")
+		later(0)
+		local between = _G.BuffulatorBuffNext:GetAttribute("macrotext")
+		able = true
+		client.Fire("UNIT_FLAGS", "party1")
+		later(0)
+		UnitCanAssist = baseAssist
+		assert.is_nil(between)
+		assert.is_truthy((_G.BuffulatorBuffNext:GetAttribute("macrotext") or ""):find("@party1", 1, true))
+	end)
+
+	-- The token of a member who left kept its last answer, so each change of your flags started a scan.
+	it("runs no scan for your flags after a group member left", function()
+		reset()
+		start()
+		world.units.party1 = { guid = "Player-1-0002", name = "Friend", level = 40, auras = {}, party = true }
+		macro()
+		world.units.party1 = nil
+		client.Fire("GROUP_ROSTER_UPDATE")
+		later(0)
+		local next, scans = ns.NextNeed, 0
+		ns.NextNeed = function(...) scans = scans + 1 return next(...) end
+		client.Fire("UNIT_FLAGS", "player")
+		later(0)
+		assert.are.equal(0, scans)
+	end)
+
+	-- Kept as first read, whom you can buff stood through a change of your flags or theirs.
+	for _, case in ipairs({
+		{ event = "UNIT_FLAGS", unit = "player" }, { event = "UNIT_FLAGS", unit = "nameplate1" },
+		{ event = "UNIT_FACTION", unit = "player" },
+	}) do
+		for _, can in ipairs({ true, false }) do
+			it(("%s a player as %s on %s says you %s buff them"):format(can and "offers" or "drops", case.event, case.unit,
+				can and "can" or "cannot"), function()
+				reset()
+				start()
+				local them = { guid = "Player-1-0003", name = "Bare", level = 40, auras = {} }
+				world.units.nameplate1 = them
+				local baseAssist, able = UnitCanAssist, not can
+				UnitCanAssist = function(from, unit)
+					if world.units[unit] == them then return able end
+					return baseAssist(from, unit)
+				end
+				macro()
+				able = can
+				client.Fire(case.event, case.unit)
+				later(0)
+				UnitCanAssist = baseAssist
+				local text = _G.BuffulatorBuffNext:GetAttribute("macrotext") or ""
+				assert.are.equal(can, text:find("Bare", 1, true) ~= nil)
+			end)
+		end
+	end
+
+	-- Hovered after the scan, the player's mouseover auras started a scan each.
+	it("runs no scan for a mouseover aura of a player hovered since the last scan", function()
+		reset()
+		start()
+		local friend = { guid = "Player-1-0002", name = "Friend", level = 40, auras = {} }
+		world.units.nameplate1 = friend
+		macro()
+		world.units.mouseover = friend
+		client.Fire("UPDATE_MOUSEOVER_UNIT")
+		local next, scans = ns.NextNeed, 0
+		ns.NextNeed = function(...) scans = scans + 1 return next(...) end
+		client.Fire("UNIT_AURA", "mouseover", { addedAuras = { { spellId = MARK, auraInstanceID = 5 } } })
+		later(0)
+		assert.are.equal(0, scans)
+	end)
+
+	-- A plate addons may not touch has its own events, and its token kept the answer of the last plate.
+	it("reads a plate that comes as a forbidden one", function()
+		reset()
+		start()
+		macro()
+		world.units.nameplate1 = { guid = "Player-1-0003", name = "Bare", level = 40, auras = {} }
+		client.Fire("FORBIDDEN_NAME_PLATE_UNIT_ADDED", "nameplate1")
+		later(0)
+		assert.is_truthy((_G.BuffulatorBuffNext:GetAttribute("macrotext") or ""):find("Bare", 1, true))
+	end)
+
+	-- Their buff is none of yours to give, so its aura update alone starts no scan.
+	it("looks at once for a player who buffs you from off screen", function()
+		reset()
+		start()
+		macro()
+		world.offscreen = { ["Player-1-0007"] = { class = "MAGE", name = "Agon", surname = "Eilli", level = 38 } }
+		aura(1, 774, "Player-1-0007")
+		later(0)
+		assert.is_truthy((_G.BuffulatorBuffNext:GetAttribute("macrotext") or ""):find("Agon Eilli", 1, true))
+	end)
+
+	-- Kept as first read, a player whose name had not loaded could never be targeted.
+	it("reads a player again whose name had not loaded", function()
+		reset()
+		start()
+		world.units.nameplate1 = { guid = "Player-1-0003", name = UNKNOWNOBJECT, level = 40, auras = {} }
+		macro()
+		world.units.nameplate1.name = "Bare"
+		ns.RequestRefresh()
+		later(0)
+		assert.is_truthy(_G.BuffulatorBuffNext:GetAttribute("macrotext"):find("/targetexact Bare\n", 1, true))
 	end)
 end)

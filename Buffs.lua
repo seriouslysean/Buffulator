@@ -148,7 +148,8 @@ local function Mine(unit, aura)
 	return caster == UnitGUID("player")
 end
 
--- One pass over a unit's buffs into has: which of ours it wears, each as its strongest rank (GROUP for a group version)
+-- One pass over a unit's buffs, read in one call as Blizzard's nameplates read them (Blizzard_NamePlateAuras.lua), into
+-- ids, the instances of ours and of a tank's stance, and has: which of ours it wears, each as its strongest rank (GROUP for a group version)
 -- and when it runs out (nil when it never does or the time is hidden, which counts as plenty left). False when the
 -- client hides any of them, since a hidden one may be yours; else true, and how many had their time left hidden.
 local pool = {}
@@ -156,8 +157,6 @@ local pool = {}
 -- it, no top-up is ever offered (counted as plenty left), and the log is how that shows.
 local timeHidden = 0
 --@debug@
--- Where a scan's time goes, for the working log's timing lines: reading buffs, checking range and reading names.
-local spent = { auras = 0, range = 0, names = 0 }
 -- Each camp benefit is "mutually exclusive with" one of our buffs (spell text, client 1.60.1.71139), so a cast would
 -- wipe it. Whether a player's camp benefits read by spell ID is unmeasured (docs/design.md, "Blessings"): the working
 -- log says once per spell ID that one was read, and decides nothing.
@@ -172,17 +171,14 @@ local campRead = {}
 -- inspect, which the server drops when flooded (Blizzard_InspectUI/Camelot/Blizzard_InspectUI.lua). The spells taught to
 -- players under these names (SpellName and SkillLineAbility, build 1.60.1.71139).
 local TANK_AURAS = { [71] = true, [5487] = true, [9634] = true, [25780] = true, [407627] = true }
-local function ReadBuffs(unit, has)
+local function ReadBuffs(unit, has, ids)
+	wipe(ids)
 	for buff, worn in pairs(has) do
 		pool[#pool + 1] = worn
 		has[buff] = nil
 	end
 	local hidden, tank = 0, false
-	for index = 1, MAX_BUFFS do
-		local aura = C_UnitAuras.GetBuffDataByIndex(unit, index)
-		if aura == nil then
-			return true, hidden, tank
-		end
+	for _, aura in ipairs(C_UnitAuras.GetUnitAuras(unit, "HELPFUL", MAX_BUFFS)) do
 		if not (Readable(aura) and Readable(aura.spellId)) then
 			return false, 0, false
 		end
@@ -194,6 +190,9 @@ local function ReadBuffs(unit, has)
 		end
 		--@end-debug@
 		local buff = coveredBy[aura.spellId]
+		if (buff or TANK_AURAS[aura.spellId]) and Readable(aura.auraInstanceID) then
+			ids[aura.auraInstanceID] = true
+		end
 		if buff then
 			local worn = has[buff]
 			if not worn then
@@ -229,29 +228,28 @@ end
 -- the same way, only once marked dirty (Blizzard_UnitFrame/Shared/CompactUnitFrame.lua, CompactUnitFrame_CheckNeedsUpdate);
 -- reading every player's buffs on every scan cost 4 ms a scan on the Deck, often 5 to 8 as plates came and went.
 -- The mouseover is read each time and kept apart: it names whoever the cursor crosses.
-local wearingOf, hovered = {}, { has = {} }
+local wearingOf, hovered = {}, { has = {}, ids = {} }
 local function Wearing(unit, key)
 	local entry = unit == "mouseover" and hovered or wearingOf[unit]
 	if not entry or entry.key ~= key or entry == hovered then
-		entry = entry or { has = {} }
+		entry = entry or { has = {}, ids = {} }
 		entry.key = key
-		--@debug@
-		local started = debugprofilestop()
-		--@end-debug@
-		entry.readable, entry.hidden, entry.tank = ReadBuffs(unit, entry.has)
-		--@debug@
-		spent.auras = spent.auras + debugprofilestop() - started
-		--@end-debug@
+		entry.readable, entry.hidden, entry.tank = ReadBuffs(unit, entry.has, entry.ids)
 		wearingOf[unit] = entry ~= hovered and entry or nil
 	end
 	timeHidden = timeHidden + entry.hidden
 	return entry.readable and entry.has or nil, entry.tank
 end
 
--- A token's buffs are read again at its next scan; its tables are kept for that read. True if it held a player's.
+-- Who each token names, as last read (Facts).
+local factsOf = {}
+-- A token's player and buffs are read again at its next scan; its tables are kept for that read. True if it held a player's.
 local function Forget(unit)
 	local entry = unit == "mouseover" and hovered or wearingOf[unit]
 	local held = entry ~= nil and entry.key ~= nil
+	if factsOf[unit] then
+		factsOf[unit].kept = false
+	end
 	if entry then
 		entry.key = nil
 	end
@@ -261,6 +259,10 @@ end
 local function ForgetAll()
 	for unit in pairs(wearingOf) do
 		Forget(unit)
+	end
+	-- The next scan asks who is there again. A token your group no longer fills is not read, so it names nobody.
+	for _, facts in pairs(factsOf) do
+		facts.kept, facts.exists = false, false
 	end
 end
 
@@ -308,8 +310,82 @@ local function InGroup(unit)
 	return (Readable(party) and party) or (Readable(raid) and raid ~= nil) or false
 end
 
--- What a scan learns of one player before choosing their buff, read once and reused for each player: unit, class (nil
--- when hidden), grouped (in your party or raid) and tank (wearing a tank's form or stance).
+-- The nameplate tokens the game hands out (nameplate1 to nameplate40, UnitTokenRestrictedForAddOns in
+-- Blizzard_APIDocumentationGenerated).
+local MAX_PLATES = 40
+-- Blizzard's MAX_PARTY_MEMBERS (Blizzard_UnitFrame/Shared/PartyFrame.lua) and MAX_RAID_MEMBERS
+-- (Blizzard_FrameXMLBase/Shared/Constants.lua).
+local MAX_PARTY, MAX_RAID = 4, 40
+-- Every token the scan reads, built once: true, "party" for a party member's, or "plate" for a nameplate.
+local PARTY_UNITS, RAID_UNITS, PLATE_UNITS = {}, {}, {}
+local SCANNED = { player = true, target = true, mouseover = true }
+local function Tokens(list, prefix, count, kind)
+	for index = 1, count do
+		list[index] = prefix .. index
+		SCANNED[list[index]] = kind
+	end
+end
+Tokens(PARTY_UNITS, "party", MAX_PARTY, "party")
+Tokens(RAID_UNITS, "raid", MAX_RAID, true)
+Tokens(PLATE_UNITS, "nameplate", MAX_PLATES, "plate")
+
+-- Who a token names, kept with their buffs until the same events clear both (Forget): unit, exists, guid, name, key,
+-- friend (a player you can buff), why not, and for one: class (nil when hidden), grouped, pvp, level. tank is set as their
+-- buffs are read. In a crowd most tokens have not changed since the last scan. Each scan sets three more: gone, whether a
+-- player who needs a buff was dead or offline (nil when not asked), needs, whether they can take one now, and second,
+-- whether an earlier token named them.
+local function Facts(unit)
+	local facts = factsOf[unit]
+	if facts and facts.kept then
+		return facts
+	end
+	facts = facts or { unit = unit }
+	factsOf[unit] = facts
+	facts.guid, facts.name, facts.key, facts.friend, facts.why, facts.kept, facts.isYou, facts.tank =
+		nil, nil, nil, false, nil, false, false, false
+	local plate = SCANNED[unit] == "plate"
+	local exists = UnitExists(unit)
+	facts.exists = Readable(exists) and exists
+	if not facts.exists then
+		-- A plate event comes as one is filled; a group token can fill with none.
+		facts.kept = plate
+		return facts
+	end
+	-- A nameplate player's GUID can be hidden from addons while their name, buffs and range are not, so a player is told
+	-- apart by GUID when it reads and by name when it does not. The name also finds a failed cast; a mob's is never needed.
+	local guid = UnitGUID(unit)
+	facts.guid = Readable(guid) and guid or nil
+	local isPlayer, canAssist = UnitIsPlayer(unit), UnitCanAssist("player", unit)
+	local told = Readable(isPlayer) and Readable(canAssist)
+	facts.friend = told and isPlayer and canAssist or false
+	facts.why = not told and "secret_unit" or not facts.friend and "not_friendly_player" or nil
+	if not facts.guid or not told or facts.friend then
+		local ok, read = pcall(FullName, unit)
+		facts.name = ok and Readable(read) and read or nil
+	end
+	facts.key = facts.guid or facts.name
+	if unit == "target" then
+		local isYou = UnitIsUnit("target", "player")
+		facts.isYou = Readable(isYou) and isYou
+	end
+	if not facts.friend then
+		-- A group member out of view can read as no friend, and no event says they came back.
+		facts.kept = told and facts.guid ~= nil and (plate or unit == "target")
+		return facts
+	end
+	local class, pvp, level = select(2, UnitClass(unit)), UnitIsPVP(unit), UnitLevel(unit)
+	facts.class, facts.grouped = Readable(class) and class or nil, InGroup(unit)
+	facts.pvp, facts.level = nil, Readable(level) and level or nil
+	if Readable(pvp) then
+		facts.pvp = pvp
+	end
+	-- Kept once complete: what the client has not told yet is asked for again at the next scan.
+	facts.kept = unit ~= "mouseover" and facts.guid ~= nil and facts.name ~= nil and facts.name ~= UNKNOWNOBJECT
+		and facts.class ~= nil and facts.level ~= nil and facts.level ~= 0
+	return facts
+end
+
+-- The parts of Facts a buff is chosen by, for you as a fight starts and for a player off screen.
 local learned = {}
 local function Learn(unit)
 	local class = select(2, UnitClass(unit))
@@ -381,15 +457,6 @@ local function BlessingFor(them, level, wearing)
 	return fallback
 end
 
--- Buffing a player whose PvP is on flags you when yours is off; group members are always buffed.
-local function FlagsYou(unit, grouped)
-	if unit == "player" or grouped then
-		return false
-	end
-	local theirs, yours = UnitIsPVP(unit), UnitIsPVP("player")
-	return Readable(theirs) and Readable(yours) and theirs == true and not yours
-end
-
 -- Whether others of this need's group, or of the strangers, come before it: a warrior or rogue for a buff that goes to
 -- casters first.
 local function CanWait(need)
@@ -432,42 +499,40 @@ local function PickRank(buff, why)
 	return why ~= "missing" and 2 or buff.short and 1 or 0
 end
 
+local function Gone(unit)
+	return UnitIsDeadOrGhost(unit) or not UnitIsConnected(unit)
+end
+
 -- The first buff this unit needs from you, as { unit, guid, name, buff, spellID }, or nil and why not, with the spell
--- for a player out of its range. fullName is the scan's own read of it. The client can hide who a unit is even out of combat
+-- for a player out of its range. The client can hide who a unit is even out of combat
 -- (RestrictedActionsConstantsDocumentation.lua), so a hidden one is passed over.
-local function NeedFor(unit, guid, key, fullName)
-	local isPlayer, canAssist = UnitIsPlayer(unit), UnitCanAssist("player", unit)
-	if not (Readable(isPlayer) and Readable(canAssist)) then
-		return nil, "secret_unit"
+local function NeedFor(facts)
+	if not facts.friend then
+		return nil, facts.why
 	end
-	if not (isPlayer and canAssist) then
-		return nil, "not_friendly_player"
-	end
-	if UnitIsDeadOrGhost(unit) or not UnitIsConnected(unit) then
-		return nil, "dead_or_offline"
-	end
-	local them = Learn(unit)
-	local flagsYou = FlagsYou(unit, them.grouped)
+	local unit = facts.unit
+	-- Buffing a player whose PvP is on flags you when yours is off; group members are always buffed.
+	local flagsYou = unit ~= "player" and not facts.grouped and facts.pvp == true and factsOf.player.pvp == false
 	if flagsYou and not ns.db.buffFlagged then
 		return nil, "flagged"
 	end
 	local wearing
-	wearing, them.tank = Wearing(unit, key)
+	wearing, facts.tank = Wearing(unit, facts.key)
 	if not wearing then
 		return nil, "secret_auras"
 	end
-	local level = UnitLevel(unit)
-	if not Readable(level) then
+	local level = facts.level
+	if not level then
 		return nil, "secret_level"
 	end
-	local close = unit == "player" or them.grouped
+	local close = unit == "player" or facts.grouped
 	-- On one player a missing buff comes before a missing short one, and both before a top-up.
 	local pick, pickSpell, pickWhy, refused
-	local blessing = BlessingFor(them, level, wearing)
+	local blessing = BlessingFor(facts, level, wearing)
 	for _, entry in ipairs(known) do
 		local buff = entry.buff
 		local offered = not buff.blessing or buff == blessing
-		local allowed = offered and Allowed(buff, them)
+		local allowed = offered and Allowed(buff, facts)
 		refused = refused or (offered and not allowed and not wearing[buff])
 		local spellID = allowed and RankFor(entry.ranks, level)
 		local why = spellID and Wants(wearing[buff], rankOf[spellID], close)
@@ -479,16 +544,15 @@ local function NeedFor(unit, guid, key, fullName)
 	if not pick then
 		return nil, level ~= LEVEL_TOO_HIGH and level < 1 and "level_unknown" or refused and "not_allowed" or "has_buffs"
 	end
+	-- No event says these for every token, so they are asked each scan, only of a player who needs a buff.
+	facts.gone = Gone(unit)
+	if facts.gone then
+		return nil, "dead_or_offline"
+	end
 	-- Nil means the game could not check (Blizzard's API docs), as for a group member too far away to see, so only
 	-- you count as in reach without an answer.
 	-- Its answer is never hidden (IsSpellInRange, SpellDocumentation.lua: no secret return).
-	--@debug@
-	local started = debugprofilestop()
-	--@end-debug@
 	local inRange = unit == "player" or C_Spell.IsSpellInRange(pickSpell, unit)
-	--@debug@
-	spent.range = spent.range + debugprofilestop() - started
-	--@end-debug@
 	if inRange == nil then
 		return nil, "no_range_answer"
 	end
@@ -497,21 +561,15 @@ local function NeedFor(unit, guid, key, fullName)
 	end
 	-- A macro names you, your target and your group in the cast; anyone else is reached by /targetexact and back
 	-- (docs/design.md, "Buff Next").
-	local direct = unit == "player" or unit == "target" or them.grouped
-	--@debug@
-	started = debugprofilestop()
-	--@end-debug@
-	local name = direct and GetUnitName(unit, true) or fullName
-	--@debug@
-	spent.names = spent.names + debugprofilestop() - started
-	--@end-debug@
+	local direct = unit == "player" or unit == "target" or facts.grouped
+	local name = direct and GetUnitName(unit, true) or facts.name
 	if not Readable(name) then
 		return nil, "secret_name"
 	end
 	local worn = wearing[pick]
 	local left = worn and worn.expires and math.floor(worn.expires - GetTime())
-	return { unit = unit, guid = guid, name = name, buff = pick, spellID = pickSpell, flagsYou = flagsYou, why = pickWhy,
-		left = left, class = them.class, grouped = them.grouped, direct = direct }
+	return { unit = unit, guid = facts.guid, name = name, buff = pick, spellID = pickSpell, flagsYou = flagsYou, why = pickWhy,
+		left = left, class = facts.class, grouped = facts.grouped, direct = direct }
 end
 
 -- The fight's list, set as a fight starts: every buff you can give, by pass (a long buff before a short one), then in
@@ -546,25 +604,6 @@ function ns.FightSpells()
 	end)
 	return list
 end
-
--- The nameplate tokens the game hands out (nameplate1 to nameplate40, UnitTokenRestrictedForAddOns in
--- Blizzard_APIDocumentationGenerated).
-local MAX_PLATES = 40
--- Blizzard's MAX_PARTY_MEMBERS (Blizzard_UnitFrame/Shared/PartyFrame.lua) and MAX_RAID_MEMBERS
--- (Blizzard_FrameXMLBase/Shared/Constants.lua).
-local MAX_PARTY, MAX_RAID = 4, 40
--- Every token the scan reads, built once: true, or "plate" for a nameplate.
-local PARTY_UNITS, RAID_UNITS, PLATE_UNITS = {}, {}, {}
-local SCANNED = { player = true, target = true, mouseover = true }
-local function Tokens(list, prefix, count, kind)
-	for index = 1, count do
-		list[index] = prefix .. index
-		SCANNED[list[index]] = kind
-	end
-end
-Tokens(PARTY_UNITS, "party", MAX_PARTY, true)
-Tokens(RAID_UNITS, "raid", MAX_RAID, true)
-Tokens(PLATE_UNITS, "nameplate", MAX_PLATES, "plate")
 
 -- Whether a unit may be a player you can buff; a hidden answer may be.
 local function MaybeFriend(unit)
@@ -796,7 +835,6 @@ end
 function ns.NextNeed(shown)
 	--@debug@
 	local scanStarted = debugprofilestop()
-	spent.auras, spent.range, spent.names = 0, 0, 0
 	--@end-debug@
 	local now = GetTime()
 	for guid, entry in pairs(ns.buffedBy) do
@@ -823,28 +861,10 @@ function ns.NextNeed(shown)
 	local best, retry, retryAt
 	local waiting = 0
 	for _, unit in ipairs(Units()) do
-		-- A nameplate player's GUID can be hidden from addons while their name, buffs and range are not, so a
-		-- player is told apart by GUID when it reads and by name when it does not.
-		local exists = UnitExists(unit)
-		exists = Readable(exists) and exists
-		local guid = exists and UnitGUID(unit)
-		guid = Readable(guid) and guid or nil
-		-- The name keys a player whose GUID is hidden and finds a failed cast by name; a mob's is never needed.
-		local name
-		if exists and (not guid or MaybeFriend(unit)) then
-			--@debug@
-			local started = debugprofilestop()
-			--@end-debug@
-			local ok, read = pcall(FullName, unit)
-			name = ok and Readable(read) and read or nil
-			--@debug@
-			spent.names = spent.names + debugprofilestop() - started
-			--@end-debug@
-		end
-		local key = guid or name
+		local facts = Facts(unit)
+		local exists, guid, name, key = facts.exists, facts.guid, facts.name, facts.key
 		local plate = SCANNED[unit] == "plate"
-		local isYou = unit == "target" and UnitIsUnit("target", "player")
-		if unit == "target" and not (Readable(isYou) and isYou) then
+		if unit == "target" and not facts.isYou then
 			targetKey, targetName, targetHidden = key, name, exists and not key
 		end
 		if counts and exists then
@@ -854,10 +874,11 @@ function ns.NextNeed(shown)
 				skipped.secret_identity = (skipped.secret_identity or 0) + 1
 			end
 		end
-		if key and not seen[key] then
-			seen[key] = true
+		facts.gone, facts.needs, facts.second = nil, false, key ~= nil and seen[key] ~= nil
+		if key and not facts.second then
+			seen[key] = facts
 			local failure = Failure(guid, name)
-			local need, why, farSpell = NeedFor(unit, guid, key, name)
+			local need, why, farSpell = NeedFor(facts)
 			if unit ~= "player" and unit ~= "mouseover" then
 				near[unit], far[unit] = need and need.spellID, farSpell
 			end
@@ -916,7 +937,7 @@ function ns.NextNeed(shown)
 			end
 			if need and not failure then
 				need.counted, waiting = true, waiting + 1
-				seen[key] = "needs"
+				facts.needs = true
 				reachedAt[key] = reachedAt[key] or now
 				need.tier = TierOf(need)
 				need.band = BandOf(need)
@@ -947,7 +968,7 @@ function ns.NextNeed(shown)
 		end
 	end
 	for key in pairs(reachedAt) do
-		if seen[key] ~= "needs" then
+		if not (seen[key] and seen[key].needs) then
 			reachedAt[key] = nil
 		end
 	end
@@ -956,11 +977,7 @@ function ns.NextNeed(shown)
 		answer.others = waiting - (answer.counted and 1 or 0)
 	end
 	--@debug@
-	-- The rest of "scan" is the other per-unit reads: who the unit is, and the checks in NeedFor.
 	ns.toolkit:TimeMs(ns.module, "scan", debugprofilestop() - scanStarted)
-	ns.toolkit:TimeMs(ns.module, "scan auras", spent.auras)
-	ns.toolkit:TimeMs(ns.module, "scan range", spent.range)
-	ns.toolkit:TimeMs(ns.module, "scan names", spent.names)
 	--@end-debug@
 	if counts and not (ns.TESTER and answer) then
 		TraceScan(counts)
@@ -1208,11 +1225,16 @@ end
 -- ours, as Blizzard keeps costly events off while they cannot matter (Blizzard_UnitFrame/Shared/CompactUnitFrame.lua).
 -- UNIT_IN_RANGE_UPDATE is a group member walking into or out of range; strangers have no such event.
 -- PLAYER_FLAGS_CHANGED is a player going away or coming back.
--- UNIT_FACTION is a player's PvP flag changing.
+-- UNIT_FACTION is a player's PvP flag changing. It and UNIT_FLAGS, yours or theirs, can change whom you can buff
+-- (Blizzard_AuraContainer/Blizzard_AuraContainerUtil.lua, AppendCandidateFilterUnitEvents).
+-- UNIT_NAME_UPDATE brings a class or name not loaded before (Blizzard_UnitFrame/Shared/CompactUnitFrame.lua).
+-- A plate addons may not touch has its own two events (Blizzard_NamePlates/Blizzard_NamePlates.lua).
 -- PLAYER_ALIVE comes at a release or a resurrection, PLAYER_UNGHOST as a ghost takes its body back.
 local SCAN_EVENTS = { "UNIT_AURA", "UPDATE_MOUSEOVER_UNIT", "UNIT_IN_RANGE_UPDATE", "GROUP_ROSTER_UPDATE",
 	"PLAYER_TARGET_CHANGED", "UNIT_LEVEL", "PLAYER_ROLES_ASSIGNED", "NAME_PLATE_UNIT_ADDED",
-	"NAME_PLATE_UNIT_REMOVED", "PLAYER_FLAGS_CHANGED", "UNIT_FACTION", "PLAYER_DEAD", "PLAYER_ALIVE", "PLAYER_UNGHOST" }
+	"NAME_PLATE_UNIT_REMOVED", "FORBIDDEN_NAME_PLATE_UNIT_ADDED", "FORBIDDEN_NAME_PLATE_UNIT_REMOVED",
+	"UNIT_NAME_UPDATE", "PLAYER_FLAGS_CHANGED", "UNIT_FACTION", "UNIT_FLAGS", "PLAYER_DEAD", "PLAYER_ALIVE",
+	"PLAYER_UNGHOST" }
 
 local frame
 local listening = false
@@ -1246,17 +1268,121 @@ local function Changed(unit)
 	end
 end
 
+-- Flags change often, so only a changed answer to whether you can buff them starts a scan.
+local function AssistChanged(unit)
+	if not (Readable(unit) and SCANNED[unit]) then
+		return
+	end
+	local changed = false
+	-- Yours count for everyone. A group member who reads as no friend is not kept, so the last answer is asked of all.
+	for token, facts in pairs(unit == "player" and factsOf or { [unit] = factsOf[unit] }) do
+		if facts.exists and MaybeFriend(token) ~= facts.friend then
+			Forget(token)
+			changed = true
+		end
+	end
+	if changed then
+		ns.RequestRefresh()
+	end
+end
+
+-- A value the client keeps from addons; nil is none.
+local function Hidden(value)
+	return value ~= nil and not Readable(value)
+end
+
+-- Whether a list of aura instances names one of these, or hides one.
+local function NamesOurs(list, ids)
+	for _, id in ipairs(list or {}) do
+		if not Readable(id) or ids[id] then
+			return true
+		end
+	end
+	return false
+end
+
+-- Whether an aura update can change what a player wears of ours: Blizzard reads the same three lists
+-- (Blizzard_UnitFrame/Shared/PartyMemberFrame.lua, UpdateAurasInternal).
+local function TouchesOurs(unit, info)
+	local entry = wearingOf[unit]
+	if not (Readable(info) and entry and entry.key and entry.readable) then
+		return true
+	end
+	-- In a fight, or as one starts, the fields are hidden.
+	if Hidden(info.isFullUpdate) or Hidden(info.addedAuras) or Hidden(info.removedAuraInstanceIDs)
+		or Hidden(info.updatedAuraInstanceIDs) then
+		return true
+	end
+	-- An update that names no aura says nothing about them.
+	if info.addedAuras == nil and info.removedAuraInstanceIDs == nil and info.updatedAuraInstanceIDs == nil then
+		return true
+	end
+	if info.isFullUpdate then
+		return true
+	end
+	if NamesOurs(info.removedAuraInstanceIDs, entry.ids) or NamesOurs(info.updatedAuraInstanceIDs, entry.ids) then
+		return true
+	end
+	for _, aura in ipairs(info.addedAuras or {}) do
+		if not Readable(aura.spellId) or coveredBy[aura.spellId] or TANK_AURAS[aura.spellId] then
+			return true
+		end
+	end
+	return false
+end
+
 function ns.InitBuffs()
 	ns.InitNeedFrame()
 	local handlers, later = {}, {}
 	for _, event in ipairs(SCAN_EVENTS) do
 		handlers[event], later[event] = ns.RequestRefresh, true
 	end
-	handlers.UNIT_AURA = Changed
+	handlers.UNIT_AURA = function(unit, info)
+		if not (Readable(unit) and SCANNED[unit]) then
+			return
+		end
+		-- An aura on a mob or a hostile player says nothing of who they are.
+		local facts = factsOf[unit]
+		if facts and facts.kept and facts.exists and not facts.friend then
+			return
+		end
+		-- The token the scan reads this player under has its own update. This one's buffs are read again if it is used.
+		-- The mouseover is never kept, and in a raid a party token is never read.
+		if SCANNED[unit] == "party" and IsInRaid() then
+			return
+		end
+		if facts and facts.second and (facts.kept or unit == "mouseover") then
+			if wearingOf[unit] then
+				wearingOf[unit].key = nil
+			end
+			return
+		end
+		if TouchesOurs(unit, info) then
+			Changed(unit)
+		-- Who they are and what they wear stand, but a death or a return changes who is next.
+		elseif facts and facts.gone ~= nil and Gone(unit) ~= facts.gone then
+			ns.RequestRefresh()
+		end
+	end
+	handlers.UNIT_LEVEL = Changed
+	handlers.UNIT_NAME_UPDATE = Changed
 	handlers.PLAYER_FLAGS_CHANGED = Changed
 	-- A player's PvP flag (Blizzard_NamePlateUnitFrame.lua).
-	handlers.UNIT_FACTION = Changed
+	handlers.UNIT_FACTION = function(unit)
+		AssistChanged(unit)
+		Changed(unit)
+	end
+	handlers.UNIT_FLAGS = AssistChanged
 	handlers.UPDATE_MOUSEOVER_UNIT = function()
+		local guid = UnitGUID("mouseover")
+		local first = Readable(guid) and seen[guid]
+		-- The last scan read this player whole under another token, they lack nothing or can still take it, and no scan
+		-- stands on the cursor.
+		if first and first.kept and hovered.key == nil and not (current and current.unit == "mouseover")
+			and (first.gone == nil or first.needs and not Gone(first.unit)) then
+			factsOf.mouseover.second = true
+			return
+		end
 		Changed("mouseover")
 	end
 	handlers.PLAYER_TARGET_CHANGED = function()
@@ -1271,6 +1397,8 @@ function ns.InitBuffs()
 	-- A plate coming or going can change who is next.
 	handlers.NAME_PLATE_UNIT_ADDED = Changed
 	handlers.NAME_PLATE_UNIT_REMOVED = Changed
+	handlers.FORBIDDEN_NAME_PLATE_UNIT_ADDED = Changed
+	handlers.FORBIDDEN_NAME_PLATE_UNIT_REMOVED = Changed
 	-- Well after login, so the game has read its macros and a duplicate is not made. From then on, whatever kept the macro
 	-- from being made (a fight, no buff known yet) is asked about again as it ends.
 	local macrosRead = false
