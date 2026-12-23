@@ -227,6 +227,27 @@ EditMacro = function(index, name, icon, body)
 	end
 end
 client.unset.MacroFrame = true -- Blizzard_MacroUI loads as its window first opens.
+-- The name and unit a macro's button shows, apart from its text and icon.
+SetMacroSpell = function(index, name, unit)
+	world.faces = (world.faces or 0) + ((world.macros[index].face or {})[1] ~= name and 1 or 0)
+	world.macros[index].face = { name, unit }
+end
+-- Two bar buttons: one holds the macro, one another action. Each keeps the color its icon was last given.
+local function barButton(slot)
+	local bar = { action = slot, icon = { SetVertexColor = function(self, ...) self.color = { ... } end } }
+	function bar:UpdateUsable() self.icon:SetVertexColor(1, 1, 1) end
+	return bar
+end
+local BAR, OTHER_BAR = barButton(1), barButton(2)
+ActionBarButtonEventsFrame = { frames = { BAR, OTHER_BAR, barButton(nil) } }
+C_ActionBar = { GetActionText = function(slot) return slot == BAR.action and "Buffulator" or "Other" end,
+	GetActionTexture = function() end, IsUsableAction = function() return true, false end, IsActionInRange = function() end }
+hooksecurefunc = function(object, name, after)
+	if type(object) ~= "table" then return end
+	local before = object[name]
+	object[name] = function(...) before(...) after(...) end
+end
+GetMacroSpell = function() end
 GetMacroBody = function(index) return world.macros[index] and world.macros[index].body end
 
 -- Nothing shows under the portrait.
@@ -544,6 +565,7 @@ describe("Buff Next macro", function()
 	end)
 
 	local REST = "/click BuffulatorMacro"
+	local RESTED = REST .. "\n/castsequence [combat,@target,help,nodead][combat,@player] reset=target/combat Mark of the Wild, Thorns"
 	local function run()
 		local button = _G.BuffulatorMacro
 		button.scripts.OnClick(button, "LeftButton", false)
@@ -551,13 +573,38 @@ describe("Buff Next macro", function()
 
 	-- The macro at rest held the next player's cast, rewritten for each, and read as a one-off for one player; with
 	-- nobody to buff it kept your buff's icon and looked ready to cast.
-	it("keeps one fixed line in the macro at rest, with the next buff's icon or the minus icon", function()
+	it("keeps one fixed line in the macro at rest, showing the next buff, darkened while nobody needs one", function()
 		world.units.nameplate1 = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }
 		macro()
-		assert.are.same({ REST, MARK_2 }, { world.macros[1].body, world.macros[1].icon })
+		assert.are.same({ RESTED, 134400, { "Mark of the Wild", "nameplate1" } }, { world.macros[1].body, world.macros[1].icon, world.macros[1].face })
 		world.units.nameplate1 = nil
 		macro()
-		assert.are.same({ REST, 135768 }, { world.macros[1].body, world.macros[1].icon })
+		assert.are.same({ RESTED, 134400, { "Mark of the Wild" } }, { world.macros[1].body, world.macros[1].icon, world.macros[1].face })
+		assert.are.same({ 0.4, 0.4, 0.4 }, BAR.icon.color)
+		assert.are_not.same({ 0.4, 0.4, 0.4 }, OTHER_BAR.icon.color)
+	end)
+
+	-- Each change of the icon to or from the question mark took the game about 5 ms.
+	it("changes the icon's color, never the icon, as the last player who needs a buff leaves and one comes", function()
+		local lowbie = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }
+		world.units.nameplate1 = lowbie
+		macro()
+		local before = world.faces
+		world.units.nameplate1 = nil
+		macro()
+		BAR:UpdateUsable()
+		assert.are.same({ 0.4, 0.4, 0.4 }, BAR.icon.color)
+		world.units.nameplate1 = lowbie
+		macro()
+		assert.are.same({ 1, 1, 1 }, BAR.icon.color)
+		assert.are.equal(before, world.faces)
+	end)
+
+	it("lights the icon through a fight, when a press casts from the list", function()
+		macro()
+		assert.are.same({ 0.4, 0.4, 0.4 }, BAR.icon.color)
+		client.Fire("PLAYER_REGEN_DISABLED")
+		assert.are.same({ 1, 1, 1 }, BAR.icon.color)
 	end)
 
 	it("writes the cast below the fixed line as the macro runs, and takes it out on the next frame", function()
@@ -574,7 +621,7 @@ describe("Buff Next macro", function()
 		assert.are.equal(REST .. "\n/stopmacro [combat]\n/targetexact Lowbie\n/cast [help,nodead] Mark of the Wild(Rank 2)\n/cleartarget",
 			world.macros[1].body)
 		later(0)
-		assert.are.equal(REST, world.macros[1].body)
+		assert.are.equal(RESTED, world.macros[1].body)
 	end)
 
 	-- A press that could only fail as not ready edited the macro twice, 3 to 6 ms each.
@@ -583,7 +630,7 @@ describe("Buff Next macro", function()
 		macro()
 		world.gcdUntil = world.now + 0.5
 		run()
-		assert.are.equal(REST, world.macros[1].body)
+		assert.are.equal(RESTED, world.macros[1].body)
 		world.gcdUntil = world.now + 0.3
 		run()
 		assert.is_truthy(world.macros[1].body:find("/targetexact Lowbie", 1, true))
@@ -606,7 +653,7 @@ describe("Buff Next macro", function()
 		end
 		run()
 		EditMacro = edit
-		assert.are.equal(REST, world.macros[1].body)
+		assert.are.equal(RESTED, world.macros[1].body)
 	end)
 
 	-- A fully buffed player gets the whole list in a fight, so a friend they target can take any buff.
@@ -621,8 +668,8 @@ describe("Buff Next macro", function()
 			client.Fire("PLAYER_REGEN_DISABLED")
 			world.combat = true
 			assert.are.equal(FIGHT .. case.list, world.macros[1].body)
-			-- The fight macro takes the question mark, never the first buff's icon.
-			assert.are.equal(134400, world.macros[1].icon)
+			-- Left to the game, the icon was the question mark all fight, as for a macro in error.
+			assert.are.same({ "Mark of the Wild" }, world.macros[1].face)
 			assert.are.equal("#showtooltip\n" .. FIGHT:sub(#REST + 2) .. case.list,
 				_G.BuffulatorBuffNext:GetAttribute("macrotext"))
 		end)
@@ -680,7 +727,7 @@ describe("Buff Next macro", function()
 		EditMacro = edit
 		assert.is_truthy(world.macros[1].body:find("/cast", 1, true))
 		later(0)
-		assert.are.equal(REST, world.macros[1].body)
+		assert.are.equal(RESTED, world.macros[1].body)
 	end)
 
 	-- A fight starting before that frame left the cast in the macro for good: a press with nobody to buff then cast it.
@@ -693,7 +740,7 @@ describe("Buff Next macro", function()
 		world.combat = false
 		client.Fire("PLAYER_REGEN_ENABLED")
 		later(0)
-		assert.are.equal(REST, world.macros[1].body)
+		assert.are.equal(RESTED, world.macros[1].body)
 	end)
 
 	for _, case in ipairs({
@@ -705,7 +752,7 @@ describe("Buff Next macro", function()
 			macro()
 			case.setup()
 			run()
-			assert.are.equal(REST, world.macros[1].body)
+			assert.are.equal(RESTED, world.macros[1].body)
 		end)
 	end
 
@@ -745,13 +792,15 @@ describe("Buff Next macro", function()
 		world.units.nameplate1 = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }
 		local open = true
 		MacroFrame = { IsShown = function() return open end }
-		local before = world.macros[1].icon
+		local before = world.macros[1].face
 		macro()
-		local during = world.macros[1].icon
+		local during = world.macros[1].face
+		assert.are.same({ 1, 1, 1 }, BAR.icon.color)
 		open = false
 		macro()
 		MacroFrame = nil
-		assert.are.same({ before, MARK_2 }, { during, world.macros[1].icon })
+		assert.are.equal(before, during)
+		assert.are.same({ "Mark of the Wild", "nameplate1" }, world.macros[1].face)
 	end)
 
 	-- Dead, you were offered the players around you.
@@ -770,7 +819,7 @@ describe("Buff Next macro", function()
 		for _, edit in ipairs({ "/dance\n" .. REST, REST .. " LeftButton", (REST:gsub(" ", "  ")) }) do
 			world.macros[1].body = edit
 			client.Fire("UPDATE_MACROS")
-			assert.are.equal(REST, world.macros[1].body)
+			assert.are.equal(RESTED, world.macros[1].body)
 		end
 	end)
 
@@ -800,7 +849,7 @@ describe("Buff Next macro", function()
 		assert.are.equal("/wave", world.macros[1].body)
 		assert.are.equal("/dance", world.macros[121].body)
 		assert.are.equal("#showtooltip\n/stopmacro [combat]\n/cast Heal", world.macros[122].body)
-		assert.are.equal("/click BuffulatorMacro", world.macros[2].body)
+		assert.is_truthy(world.macros[2].body:find("^/click BuffulatorMacro\n/castsequence"))
 	end)
 end)
 

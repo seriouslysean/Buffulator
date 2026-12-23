@@ -34,13 +34,20 @@ local function FightCastResult(result)
 	end
 end
 
+local fightSucceeded = FightCastResult("succeeded")
 ns.workingEvents = {
 	CVAR_UPDATE = function(cvar, value)
 		if STATE_CVARS[cvar] then
 			ns.module.log.working("game setting changed", "cvar", cvar, "value", value)
 		end
 	end,
-	UNIT_SPELLCAST_SUCCEEDED = FightCastResult("succeeded"),
+	UNIT_SPELLCAST_SUCCEEDED = function(unit, castGUID, spellID)
+		-- The press has its answer, so a later error is not its own.
+		if unit == "player" then
+			pressedAt = nil
+		end
+		fightSucceeded(unit, castGUID, spellID)
+	end,
 	UNIT_SPELLCAST_FAILED = FightCastResult("failed"),
 	UNIT_SPELLCAST_FAILED_QUIET = FightCastResult("failed_quiet"),
 	-- Your own emote as chat shows it: whom the game aimed a thanks at.

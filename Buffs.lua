@@ -106,12 +106,9 @@ local function LearnRanks()
 	return #known > 0
 end
 
--- The macro's icon while nobody needs a buff, once you know one: the game's minus charge (Spell_ChargeNegative), which
--- reads as none and sits on no player's bar (only a raid boss's charge uses it), so a slot
--- with nothing to cast does not look like one ready to cast your buff.
-local IDLE_ICON = 135768
-function ns.IdleIcon()
-	return known[1] and IDLE_ICON
+-- Whether you know any buff to give.
+function ns.KnowsBuff()
+	return known[1] ~= nil
 end
 
 -- The game's level for a player too far above you to show (the "??" on their portrait).
@@ -1396,7 +1393,7 @@ function ns.InitBuffs()
 	end
 	handlers.PLAYER_REGEN_DISABLED = function()
 		-- While lockdown has not started (toolkit docs/game.md).
-		ns.FightCast(ns.FightSpells())
+		ns.FightCast()
 		Listen(true)
 		ns.RequestRefresh()
 	end

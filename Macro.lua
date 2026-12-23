@@ -26,9 +26,9 @@ button:SetAttribute("type", "macro")
 -- key binding both cast (SecureActionButton_OnClick, Blizzard_FrameXML/SecureTemplates.lua).
 button:SetAttribute("useOnKeyDown", false)
 
--- The macro text and icon last asked for, and per macro the text the game held right after. A different held text
+-- The macro text last asked for, and per macro the text the game held right after. A different held text
 -- later means the player changed the macro, and it is written again.
-local wantedText, wantedIcon
+local wantedText
 -- The spell the text casts. The text outlasts the need through a fight, so it is kept with the text.
 local wantedSpell
 local held = {}
@@ -65,8 +65,9 @@ end
 
 -- Writes body into our macros where it is not there already. EditMacro fires UPDATE_MACROS inside the call, whose handler
 -- comes back to UpdateMacro; held is set first, so that call matches and stops.
+-- True when it edited one.
 local function Write(body, icon, force)
-	local was = writing
+	local was, edited = writing, false
 	writing = true
 	-- Each index is checked before its edit, so a list gone stale never writes over a macro of the player's; a stale
 	-- list is read again once and the write repeated.
@@ -74,7 +75,8 @@ local function Write(body, icon, force)
 		for _, index in ipairs(Ours()) do
 			if not IsOurs(index) then
 				listed = false
-			elseif force or GetMacroBody(index) ~= held[index] then
+			elseif force or (GetMacroBody(index) ~= held[index] and GetMacroBody(index) ~= body) then
+				edited = true
 				held[index] = body
 				EditMacro(index, MACRO_NAME, icon, body)
 				held[index] = GetMacroBody(index)
@@ -85,9 +87,102 @@ local function Write(body, icon, force)
 		end
 	end
 	writing = was
+	return edited
 end
 
--- Sets the button's text, and the macro's icon to the spell it casts; nothing in combat, when the game refuses.
+-- While nobody needs a buff the macro keeps your buff's icon, and its bar button is darkened as Blizzard darkens an action
+-- that cannot be used (Blizzard_ActionBar/Shared/ActionButton.lua, UpdateUsable). A change of the icon itself takes the
+-- game about 5 ms on the Steam Deck, whatever the two icons are; a color takes none of that.
+local USABLE, NO_MANA, UNUSABLE = { 1, 1, 1 }, { 0.5, 0.5, 1 }, { 0.4, 0.4, 0.4 }
+local dark = false
+-- The bar buttons already followed. Nothing is written on a button of Blizzard's.
+local followed = setmetatable({}, { __mode = "k" })
+local function HoldsMacro(bar)
+	local slot = bar.action
+	if not slot then
+		return false
+	end
+	local text = C_ActionBar.GetActionText(slot)
+	return Readable(text) and text == MACRO_NAME
+end
+-- After Blizzard's own color, so a page turned or a macro moved while dark is right at once.
+local function Darken(bar)
+	if dark and HoldsMacro(bar) then
+		bar.icon:SetVertexColor(unpack(UNUSABLE))
+	end
+end
+local function Shade(on)
+	if on == dark then
+		return
+	end
+	dark = on
+	local count = 0
+	-- Every Blizzard bar button, mouse and gamepad, lists itself here as it loads.
+	for _, bar in pairs(ActionBarButtonEventsFrame.frames) do
+		-- Another addon's button may list itself without Blizzard's parts.
+		local whole = bar.icon and bar.UpdateUsable
+		if whole and not followed[bar] then
+			followed[bar] = true
+			hooksecurefunc(bar, "UpdateUsable", Darken)
+		end
+		if whole and HoldsMacro(bar) then
+			count = count + 1
+			local usable, noMana = C_ActionBar.IsUsableAction(bar.action)
+			bar.icon:SetVertexColor(unpack(on and UNUSABLE or usable and USABLE or noMana and NO_MANA or UNUSABLE))
+		end
+	end
+	ns.module.log.working("macro shade", "dark", on, "buttons", count)
+end
+
+-- What the macro's button shows, set apart from its text: SetMacroSpell only changes a macro's icon, range and cooldown
+-- (warcraft.wiki.gg, API SetMacroSpell), so no edit is made for a new buff.
+local faceSpell, faceUnit
+-- The last buff shown, kept while nobody needs one.
+local restSpell
+local function Face(spellID, unit, force)
+	if not force and spellID == faceSpell and unit == faceUnit then
+		return
+	end
+	faceSpell, faceUnit = spellID, unit
+	local name = spellID and C_Spell.GetSpellName(spellID) or ""
+	local was = writing
+	writing = true
+	for _, index in ipairs(Ours()) do
+		if IsOurs(index) then
+			SetMacroSpell(index, name, unit)
+		end
+	end
+	writing = was
+end
+
+-- The next buff, or with nobody to buff the last one, darkened; the first of your list before there was one.
+local function FaceNeed(need, force)
+	if need then
+		restSpell = need.spellID
+	elseif not restSpell then
+		restSpell = select(2, ns.FightLine())
+	end
+	Face(restSpell, need and need.unit, force)
+	Shade(need == nil)
+end
+
+-- The macro at rest: its /click line, and the fight's line, whose conditions fail out of a fight. Kept in it all the time,
+-- so no fight starts with an edit; it is written again only when the list of buffs changes.
+local restBody
+local function SetRest(force)
+	if restBody and (force or unread or leftover) then
+		unread, leftover = false, false
+		local started = not writing and debugprofilestop()
+		local edited = Write(restBody, EMPTY_ICON, force)
+		if started then
+			ns.toolkit:Time(ns.module, "macro write", started)
+		end
+		return edited
+	end
+	return false
+end
+
+-- Sets the button's text, the macro's text at rest and what its button shows; nothing in combat, when the game refuses.
 function ns.UpdateMacro(need)
 	if InCombatLockdown() or fightSet then
 		return
@@ -98,24 +193,26 @@ function ns.UpdateMacro(need)
 		button:SetAttribute("macrotext", text)
 		wantedText = text
 	end
-	local icon = text and C_Spell.GetSpellTexture(need.spellID) or ns.IdleIcon() or EMPTY_ICON
 	-- An edit makes Blizzard's macro window put its saved text back over what the player is typing (Blizzard_MacroUI.lua,
 	-- OnEvent). The first refresh after it closes writes the macro.
 	if MacroFrame and MacroFrame:IsShown() then
+		-- A color edits no macro.
+		Shade(text == nil)
 		return
 	end
-	local changed = icon ~= wantedIcon or leftover
-	wantedIcon = icon
-	if changed or unread then
-		unread, leftover = false, false
-		-- Whether the macro edit is what makes a refresh slow (docs/dev.md, "Log").
-		-- An edit fires UPDATE_MACROS, which comes back here: only the outer one counts.
-		local started = changed and not writing and debugprofilestop()
-		Write(REST_BODY, icon, changed)
-		if started then
-			ns.toolkit:Time(ns.module, "macro write", started)
+	local line = ns.FightLine()
+	local body = line and REST_BODY .. "\n" .. line or restBody
+	local force = leftover
+	if body ~= restBody then
+		-- The text saved from last time is compared, so a login with the same buffs makes no edit.
+		restBody = body
+		for _, index in ipairs(Ours()) do
+			force = force or GetMacroBody(index) ~= body
+			held[index] = GetMacroBody(index)
 		end
 	end
+	local wrote = SetRest(force)
+	FaceNeed(text and need or nil, wrote)
 end
 
 -- Whether a press has a cast to make; not while the spell's rank text is still loading.
@@ -125,8 +222,11 @@ end
 
 -- UPDATE_MACROS: the game reports every macro change, ours included.
 function ns.MacrosChanged(need)
-	unread = true
-	listed = listed and writing
+	-- Our own edits and faces come back here too, inside their calls.
+	if writing then
+		return
+	end
+	unread, listed = true, false
 	ns.UpdateMacro(need)
 end
 
@@ -154,29 +254,27 @@ pressed:SetScript("OnClick", function()
 	if not wantedText or TooEarly(wantedSpell) then
 		return
 	end
-	-- This press takes a fight's leftover cast out itself; left to UpdateMacro, the edit's UPDATE_MACROS would, mid-run.
-	leftover = false
-	Write(REST_BODY .. "\n" .. wantedText:gsub("^#showtooltip\n", ""), wantedIcon, true)
+	Write(REST_BODY .. "\n" .. wantedText:gsub("^#showtooltip\n", ""), EMPTY_ICON, true)
+	leftover = true
 	ns.module.log.working("macro run")
 	C_Timer.After(0, function()
-		leftover = InCombatLockdown()
-		if not leftover then
-			Write(REST_BODY, wantedIcon, true)
+		if not InCombatLockdown() then
+			leftover = false
+			Write(restBody or REST_BODY, EMPTY_ICON, true)
+			FaceNeed(ns.CurrentNeed(), true)
 		end
 	end)
 end)
 
--- As a fight starts, the button and our macros cast the fight's list in turn, one per press, on your friendly target or
--- on you. Set in PLAYER_REGEN_DISABLED, before lockdown (toolkit decision 0134). Changing target or leaving the fight
--- starts the list over, and so does its last step (CastSequenceManager.lua). The first refresh after the fight puts the
--- normal text back.
+-- The fight's line: the list in turn, one per press, on your friendly target or on you (toolkit decision 0134). Changing
+-- target or leaving the fight starts the list over, and so does its last step (CastSequenceManager.lua).
 local MACRO_CHARS = 255 -- Blizzard_MacroUI.xml, the macro text box's letters
 local FIGHT_HEAD = "/castsequence [combat,@target,help,nodead][combat,@player] reset=target/combat "
-function ns.FightCast(list)
+function ns.FightLine()
 	local names, first = {}, nil
 	wipe(fightNames)
 	-- A spell with no name is passed over. The list stops at the first name that does not fit.
-	for _, entry in ipairs(list) do
+	for _, entry in ipairs(ns.FightSpells()) do
 		local name = C_Spell.GetSpellName(entry.spellID)
 		if name then
 			local sep = #names > 0 and ", " or ""
@@ -188,24 +286,28 @@ function ns.FightCast(list)
 			first = first or entry.spellID
 		end
 	end
-	if #names == 0 then
-		ns.module.log.working("fight cast", "set", false)
+	return first and FIGHT_HEAD .. table.concat(names, ", ") or nil, first
+end
+
+-- As a fight starts, the button takes the line. Set in PLAYER_REGEN_DISABLED, before lockdown. The first refresh after the
+-- fight puts the normal text back.
+function ns.FightCast()
+	local line, first = ns.FightLine()
+	ns.module.log.working("fight cast", "set", line ~= nil, "text", line)
+	fightSet = false
+	if not line then
 		-- A fight right after another, before its refresh, keeps no list from the last one.
-		fightSet = false
 		ns.UpdateMacro(ns.CurrentNeed())
 		return
 	end
-	local line = FIGHT_HEAD .. table.concat(names, ", ")
-	-- Our edit's UPDATE_MACROS comes back to UpdateMacro inside the call, before lockdown.
+	-- A press's cast still in the macro goes, and so does a list grown old since the last refresh.
+	ns.UpdateMacro(ns.CurrentNeed())
 	fightSet = true
+	-- The list's first buff all fight: left to the game, the icon stayed the question mark (docs/design.md, "Buff Next").
+	Face(first)
+	Shade(false)
 	wantedText, wantedSpell = "#showtooltip\n" .. line, first
 	button:SetAttribute("macrotext", wantedText)
-	-- A spell's icon stays put all fight. The question mark may let the game draw the step the sequence is on.
-	local started = debugprofilestop()
-	Write(REST_BODY .. "\n" .. line, EMPTY_ICON, true)
-	wantedIcon, leftover = EMPTY_ICON, true
-	local ms = ("%.1f"):format(debugprofilestop() - started)
-	ns.module.log.working("fight cast", "set", true, "text", line, "edit_ms", ms)
 end
 
 -- Whether the fight's list is set.
@@ -244,7 +346,7 @@ local function Make()
 	-- Said so once made: a macro the player deletes stays deleted (ns.AutoMakeMacro).
 	ns.account.macroMade = true
 	ns.account.macroFullTold = nil
-	wantedIcon = nil
+	restBody = nil
 	listed = false
 	wipe(held)
 	ns.RequestRefresh()
@@ -271,7 +373,7 @@ function ns.AutoMakeMacro()
 	if #Ours() > 0 then
 		ns.account.macroMade = true
 	end
-	if InCombatLockdown() or ns.account.macroMade or not ns.IdleIcon() then
+	if InCombatLockdown() or ns.account.macroMade or not ns.KnowsBuff() then
 		return
 	end
 	if Full() then
