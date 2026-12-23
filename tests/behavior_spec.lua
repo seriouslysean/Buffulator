@@ -2784,6 +2784,52 @@ describe("Review findings", function()
 		end)
 	end
 
+	-- An aura update that names no buff of yours started no scan, so a death or a return went unseen.
+	it("offers a group member with no buffs as they come back to life", function()
+		reset()
+		start()
+		world.units.party1 = { guid = "Player-1-0002", name = "Friend", level = 40, auras = {}, party = true, dead = true }
+		client.Fire("GROUP_ROSTER_UPDATE")
+		assert.are.equal("none", macro())
+		world.units.party1.dead = false
+		client.Fire("UNIT_AURA", "party1", { removedAuraInstanceIDs = { 99 } })
+		later(0)
+		assert.is_truthy((_G.BuffulatorBuffNext:GetAttribute("macrotext") or ""):find("@party1", 1, true))
+	end)
+
+	it("drops the player on the line who dies wearing no buff of yours", function()
+		reset()
+		start()
+		world.units.nameplate1 = { guid = "Player-1-0003", name = "Bare", level = 40, auras = {} }
+		assert.is_truthy(macro():find("Bare", 1, true))
+		world.units.nameplate1.dead = true
+		client.Fire("UNIT_AURA", "nameplate1", { removedAuraInstanceIDs = { 99 } })
+		later(0)
+		assert.is_nil(_G.BuffulatorBuffNext:GetAttribute("macrotext"))
+	end)
+
+	-- A group member's nameplate is never read, so each of its auras started a scan.
+	it("runs no scan for an aura on a group member's nameplate, and reads that plate afresh once it is used", function()
+		reset()
+		start()
+		local friend = { guid = "Player-1-0002", name = "Friend", level = 40, auras = {} }
+		world.units.nameplate1 = friend
+		macro()
+		world.units.target = friend
+		client.Fire("PLAYER_TARGET_CHANGED")
+		later(0)
+		local next, scans = ns.NextNeed, 0
+		ns.NextNeed = function(...) scans = scans + 1 return next(...) end
+		friend.auras = { MARK_3 }
+		client.Fire("UNIT_AURA", "nameplate1", { addedAuras = { { spellId = MARK_3, auraInstanceID = 5 } } })
+		later(0)
+		assert.are.equal(0, scans)
+		world.units.target = nil
+		client.Fire("PLAYER_TARGET_CHANGED")
+		later(0)
+		assert.is_nil(_G.BuffulatorBuffNext:GetAttribute("macrotext"))
+	end)
+
 	-- Their buff is none of yours to give, so its aura update alone starts no scan.
 	it("looks at once for a player who buffs you from off screen", function()
 		reset()

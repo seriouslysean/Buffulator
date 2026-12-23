@@ -330,7 +330,8 @@ Tokens(PLATE_UNITS, "nameplate", MAX_PLATES, "plate")
 
 -- Who a token names, kept with their buffs until the same events clear both (Forget): unit, exists, guid, name, key,
 -- friend (a player you can buff), why not, and for one: class (nil when hidden), grouped, pvp, level. tank is set as their
--- buffs are read. In a crowd most tokens have not changed since the last scan.
+-- buffs are read. In a crowd most tokens have not changed since the last scan. Each scan sets two more: gone, whether a
+-- player who needs a buff was dead or offline (nil when not asked), and second, whether an earlier token named them.
 local function Facts(unit)
 	local facts = factsOf[unit]
 	if facts and facts.kept then
@@ -496,6 +497,10 @@ local function PickRank(buff, why)
 	return why ~= "missing" and 2 or buff.short and 1 or 0
 end
 
+local function Gone(unit)
+	return UnitIsDeadOrGhost(unit) or not UnitIsConnected(unit)
+end
+
 -- The first buff this unit needs from you, as { unit, guid, name, buff, spellID }, or nil and why not, with the spell
 -- for a player out of its range. The client can hide who a unit is even out of combat
 -- (RestrictedActionsConstantsDocumentation.lua), so a hidden one is passed over.
@@ -538,7 +543,8 @@ local function NeedFor(facts)
 		return nil, level ~= LEVEL_TOO_HIGH and level < 1 and "level_unknown" or refused and "not_allowed" or "has_buffs"
 	end
 	-- No event says these for every token, so they are asked each scan, only of a player who needs a buff.
-	if UnitIsDeadOrGhost(unit) or not UnitIsConnected(unit) then
+	facts.gone = Gone(unit)
+	if facts.gone then
 		return nil, "dead_or_offline"
 	end
 	-- Nil means the game could not check (Blizzard's API docs), as for a group member too far away to see, so only
@@ -866,7 +872,8 @@ function ns.NextNeed(shown)
 				skipped.secret_identity = (skipped.secret_identity or 0) + 1
 			end
 		end
-		if key and not seen[key] then
+		facts.gone, facts.second = nil, key ~= nil and seen[key] ~= nil
+		if key and not facts.second then
 			seen[key] = true
 			local failure = Failure(guid, name)
 			local need, why, farSpell = NeedFor(facts)
@@ -1311,8 +1318,21 @@ function ns.InitBuffs()
 		end
 		-- An aura on a mob or a hostile player says nothing of who they are.
 		local facts = factsOf[unit]
-		if not (facts and facts.kept and facts.exists and not facts.friend) and TouchesOurs(unit, info) then
+		if facts and facts.kept and facts.exists and not facts.friend then
+			return
+		end
+		-- The token the scan reads this player under has its own update. This one's buffs are read again if it is used.
+		if facts and facts.kept and facts.second then
+			if wearingOf[unit] then
+				wearingOf[unit].key = nil
+			end
+			return
+		end
+		if TouchesOurs(unit, info) then
 			Changed(unit)
+		-- Who they are and what they wear stand, but a death or a return changes who is next.
+		elseif facts and facts.gone ~= nil and Gone(unit) ~= facts.gone then
+			ns.RequestRefresh()
 		end
 	end
 	handlers.UNIT_LEVEL = Changed
