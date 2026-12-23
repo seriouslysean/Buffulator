@@ -207,7 +207,7 @@ function ns.UpdateMacro(need, fight)
 	local line = ns.FightLine()
 	-- With every buff off the macro keeps no list. One not known yet, as at login, leaves the text saved from last time, but
 	-- not for a fight: the macro serves every character, and the list may be another's.
-	local none = fight or ns.KnowsBuff() and #ns.FightSpells() == 0
+	local none = not line and (fight or ns.KnowsBuff() and #ns.FightSpells() == 0)
 	local body = line and REST_BODY .. "\n" .. line or none and REST_BODY or restBody
 	if body ~= restBody then
 		restBody, unread = body, true
