@@ -297,7 +297,7 @@ local MAX_PLATES = 40
 -- Blizzard's MAX_PARTY_MEMBERS (Blizzard_UnitFrame/Shared/PartyFrame.lua) and MAX_RAID_MEMBERS
 -- (Blizzard_FrameXMLBase/Shared/Constants.lua).
 local MAX_PARTY, MAX_RAID = 4, 40
--- Every token the scan reads, built once: true, or "plate" for a nameplate.
+-- Every token the scan reads, built once: true, "party" for a party member's, or "plate" for a nameplate.
 local PARTY_UNITS, RAID_UNITS, PLATE_UNITS = {}, {}, {}
 local SCANNED = { player = true, target = true, mouseover = true }
 local function Tokens(list, prefix, count, kind)
@@ -306,7 +306,7 @@ local function Tokens(list, prefix, count, kind)
 		SCANNED[list[index]] = kind
 	end
 end
-Tokens(PARTY_UNITS, "party", MAX_PARTY, true)
+Tokens(PARTY_UNITS, "party", MAX_PARTY, "party")
 Tokens(RAID_UNITS, "raid", MAX_RAID, true)
 Tokens(PLATE_UNITS, "nameplate", MAX_PLATES, "plate")
 
@@ -1297,7 +1297,11 @@ function ns.InitBuffs()
 			return
 		end
 		-- The token the scan reads this player under has its own update. This one's buffs are read again if it is used.
-		if facts and facts.kept and facts.second then
+		-- The mouseover is never kept, and in a raid a party token is never read.
+		if SCANNED[unit] == "party" and IsInRaid() then
+			return
+		end
+		if facts and facts.second and (facts.kept or unit == "mouseover") then
 			if wearingOf[unit] then
 				wearingOf[unit].key = nil
 			end
