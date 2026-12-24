@@ -193,7 +193,8 @@ The emotes offered, in options order, with what each shows at one player and at 
 
 ## TOC icon
 
-- `Interface\Icons\Spell_Holy_WordFortitude`, Power Word: Fortitude's icon, one of the buffs it casts: file 135987 in the community listfile (wowdev/wow-listfile). Not seen in the AddOns list.
+- `Art/Icon.tga`, the logo at 128 x 128 (toolkit decision 0104). Not seen in the AddOns list.
+- Rebuild both from the cleaned drawing with the toolkit's `tools/logo/logo.py`: `docs/logo-ink.png OUT --ink --open 400 600 --crop 407 520 1600`. The ring fills 0.62 of the square, as a small gadget sits (toolkit `docs/assets.md`).
 
 ## Departs from Blizzard
 
