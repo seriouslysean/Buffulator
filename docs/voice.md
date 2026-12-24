@@ -11,7 +11,7 @@ Every line lives in `Voice.lua`.
 
 ## Plain lines
 
-Not voiced: the kit's plain line, for what a press of Create did.
+Not voiced: the toolkit's plain line, for what a press of Create did.
 
 - "Buffulator macro created in General Macros. Drag it to an action bar."
 - "Your general macros are full. Delete one, then press Create in Options, AddOns, Jig Boltgrip's Toolkit, Buffulator.", with "Your general macros are full." in the error area: once when the macro is first made, and on every press of Create.

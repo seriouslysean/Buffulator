@@ -11,7 +11,7 @@ ns.BUTTON_NAME = addonName .. "BuffNext"
 ns.BINDING = "CLICK " .. ns.BUTTON_NAME .. ":LeftButton"
 _G["BINDING_NAME_" .. ns.BINDING] = L["Buff Next"]
 -- The macro's one line at rest. It clicks a plain button of ours, whose code writes the cast below it; the game runs
--- the rest of a macro edited while it runs in its new text (kit decision 0094).
+-- the rest of a macro edited while it runs in its new text (toolkit decision 0094).
 local REST_BODY = "/click " .. addonName .. "Macro"
 -- The line as a hand edit may leave it: more spaces or words after it, never a button with a longer name.
 local REST_PATTERN = "\n" .. REST_BODY:gsub(" ", " +") .. "%s"

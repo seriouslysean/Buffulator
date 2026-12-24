@@ -1,10 +1,10 @@
 -- One macro buffs the next player who needs a buff of yours; buffs other players put on you are thanked
 -- with an emote. The macro's text is rewritten out of combat; the player's press casts it.
 local addonName, ns = ...
--- Set by the kit's work file, which the TOC loads before this one.
+-- Set by the toolkit's work file, which the TOC loads before this one.
 local toolkit = ns.toolkit
 ns.L = LibStub("AceLocale-3.0"):GetLocale(addonName)
--- The buff tool's color in chat (kit docs/rules.md, "Delivery").
+-- The buff tool's color in chat (toolkit docs/rules.md, "Delivery").
 ns.module = toolkit:NewModule(addonName, "WARLOCK")
 ns.module.short = "buff" -- the build line's name; the title's capitals alone would be "b"
 
@@ -19,7 +19,7 @@ EventUtil.ContinueOnAddOnLoaded(addonName, function()
 	-- Every option is read here: the account's set, or this character's own once it has one.
 	ns.options = toolkit:CharacterSettings(ns.module, ns.account)
 	ns.InitSettings()
-	-- The working build's own events are set in Troubleshooting.lua, which no player's build loads.
+	-- The test build's own events are set in Troubleshooting.lua, which no player's build loads.
 	ns.toolkit:StartLog(ns.module, ns.account, { working = ns.workingEvents })
 end)
 
