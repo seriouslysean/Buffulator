@@ -19,9 +19,11 @@ Who in this crowd still needs a buff? Buffulator's scanners pick out the next on
 - Thanks players who buff you with an emote
 - Works with a controller
 
-Buff Next is a key under Keybindings, or the Buffulator macro in General Macros for any bar.
+Press Buff Next to buff the player shown under your portrait. Set a key for it under Keybindings, or drag the Buffulator macro from General Macros to any bar.
 
-Turn on Always Show Nameplates and Friendly Player Nameplates under Options, Nameplates to see everyone around you.
+Buffulator sees players outside your group by their nameplates. Turn on Always Show Nameplates and Friendly Player Nameplates under Options, Nameplates.
+
+Druids, mages, priests and paladins have buffs to give. Every class can thank.
 
 ## Settings
 
@@ -30,10 +32,10 @@ You'll find these under AddOns, in Jig Boltgrip's Toolkit.
 - **Character Specific Settings** lets one character keep its own settings
 - **Buffs** turns each buff your class casts on or off
 - **Primary Blessing** is the blessing to give first, or **Best for Class**
-- **Intellect for Warriors and Rogues** and **Spirit for Warriors and Rogues** buff them after players with mana
+- **Intellect for Warriors and Rogues** and **Spirit for Warriors and Rogues** also give them these buffs, once players with mana have theirs
 - **Buff PvP-Flagged Players** buffs strangers whose PvP is on, which turns yours on too
-- **Show Who Needs a Buff** shows the line under your portrait
-- **Buffulator Macro** has Create, which puts the macro back
+- **Show Who Needs a Buff** shows the next player to buff under your portrait
+- **Buffulator Macro** has Create, which makes the macro again if you deleted it
 - **Thank Players Who Buff You** sends a thanks emote when another player's buff lands on you, with your choice of emotes, delay, and party or raid
 
 ## Install

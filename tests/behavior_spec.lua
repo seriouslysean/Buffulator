@@ -2475,7 +2475,6 @@ end)
 -- Nobody outside the group showed, with Friendly Player Nameplates off and nothing said why.
 describe("Friendly nameplates line", function()
 	local LINE = "Scanners clouded! Only your group and your target in focus!"
-	local PLAIN = "Other players are only seen while their nameplates are shown."
 	local function told(text)
 		local n = 0
 		for _, line in ipairs(client.chat) do
@@ -2499,7 +2498,7 @@ describe("Friendly nameplates line", function()
 			macro()
 			macro()
 			assert.are.equal(case.times, told(LINE))
-			assert.are.equal(case.times, told(PLAIN))
+			assert.are.equal(case.times, told(ns.voice.plates.notice))
 		end)
 	end
 end)
