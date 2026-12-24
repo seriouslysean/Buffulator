@@ -8,7 +8,7 @@
 ## X-Website: https://github.com/seriouslysean/Buffulator
 ## SavedVariables: BuffulatorDB
 ## SavedVariablesPerCharacter: BuffulatorCharDB
-## IconTexture: Interface\Icons\Spell_Holy_WordFortitude
+## IconTexture: Interface\AddOns\Buffulator\Art\Icon
 ## AddonCompartmentFunc: JigBoltgripToolkit_OnAddonCompartmentClick
 ## AddonCompartmentFuncOnEnter: JigBoltgripToolkit_OnAddonCompartmentEnter
 ## AddonCompartmentFuncOnLeave: JigBoltgripToolkit_OnAddonCompartmentLeave
