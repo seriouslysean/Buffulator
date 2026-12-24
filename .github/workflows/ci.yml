@@ -9,6 +9,11 @@ on:
 permissions:
   contents: read
 
+# One run at a time on main, where only the newest one waits. A new push to a pull request replaces its run.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   test:
-    uses: seriouslysean/JigBoltgripToolkit/.github/workflows/module-ci.yml@9051529de45a576a2b46c4bb26d99d12c8ddcb6a
+    uses: seriouslysean/JigBoltgripToolkit/.github/workflows/module-ci.yml@daeceaaa81ce56b1bfe3d437e4a31e3bcd9dc56e
