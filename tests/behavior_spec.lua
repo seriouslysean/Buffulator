@@ -1579,17 +1579,23 @@ describe("Casters first", function()
 	end
 
 	it("skips warriors and rogues with Intellect for Warriors and Rogues off, even your target", function()
-		ns.options.buffNoMana = false
+		ns.options.buffNoManaARCANE_INTELLECT = false
 		assert.are.equal("none", who({ "party1", "WARRIOR" }, { "target", "ROGUE" }, { "nameplate1", "WARRIOR" }))
 	end)
 
 	it("still buffs a mage with Intellect for Warriors and Rogues off", function()
-		ns.options.buffNoMana = false
+		ns.options.buffNoManaARCANE_INTELLECT = false
 		assert.are.equal("MAGE", who({ "party1", "WARRIOR" }, { "nameplate1", "MAGE" }))
 	end)
 
+	-- One switch would let a priest's choice for Spirit stop a mage's Intellect, as every character shares the options.
+	it("still buffs a warrior with Spirit for Warriors and Rogues off", function()
+		ns.options.buffNoManaDIVINE_SPIRIT = false
+		assert.are.equal("WARRIOR", who({ "nameplate1", "WARRIOR" }))
+	end)
+
 	it("still gives a warrior Mark of the Wild with Intellect for Warriors and Rogues off", function()
-		ns.options.buffNoMana = false
+		ns.options.buffNoManaARCANE_INTELLECT = false
 		world.units.player.auras = { MARK_3, 1075, AI }
 		world.units.nameplate1 = { guid = "Player-1-0201", name = "Fighter", level = 40, class = "WARRIOR", auras = {} }
 		assert.is_truthy(macro():find("Mark of the Wild", 1, true))
@@ -1598,8 +1604,8 @@ describe("Casters first", function()
 	it("puts the row under Arcane Intellect for a mage", function()
 		world.units.player.class = "MAGE"
 		ns.InitSettings()
-		assert.is_truthy(ns.settings.buffNoMana)
-		assert.are.equal("Intellect for Warriors and Rogues", ns.settings.buffNoMana.label)
+		assert.is_truthy(ns.settings.buffNoManaARCANE_INTELLECT)
+		assert.are.equal("Intellect for Warriors and Rogues", ns.settings.buffNoManaARCANE_INTELLECT.label)
 	end)
 
 	-- A wrong string number left an emote's row with no label and passed every check.
@@ -1611,7 +1617,7 @@ describe("Casters first", function()
 	end)
 
 	it("shows no such row to a druid", function()
-		assert.is_nil(ns.settings.buffNoMana)
+		assert.is_nil(ns.settings.buffNoManaARCANE_INTELLECT)
 	end)
 
 	-- Only the caster buffs wait; everyone wants Mark of the Wild.

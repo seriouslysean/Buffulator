@@ -392,7 +392,7 @@ local function Allowed(buff, them)
 	if ns.options[buff.option] == false then
 		return false
 	end
-	if buff.castersFirst and not ns.options.buffNoMana and NoMana(them.class) then
+	if buff.castersFirst and ns.options["buffNoMana" .. buff.key] == false and NoMana(them.class) then
 		return false
 	end
 	if them.unit == "player" then
