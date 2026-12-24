@@ -12,15 +12,10 @@ Who in this crowd still needs a buff? Buffulator's scanners pick out the next on
 
 ## Features
 
-- Buffs the next player who needs one of yours, one press at a time
-- In a fight, Buff Next becomes a cast sequence of your buffs, on your target or on you
-- Picks the best rank each player can take
-- Buffs your target first, then you, your group, whoever just buffed you and players around you
-- Stays on each player until you buff them or they leave range
-- Sends a player your cast failed on to the back
-- Shows the next player's name under your portrait, out of combat
-- Gives each player the blessing that suits their class
-- Sees players outside your group through their nameplates
+- Buffs the next player who needs one of yours
+- Picks the best rank and blessing for each player
+- Casts your buffs sequentially during a fight
+- Shows who's next under your portrait
 - Thanks players who buff you with an emote
 - Works with a controller
 
