@@ -173,6 +173,8 @@ end
 -- The macro at rest: its /click line, and the fight's line, whose conditions fail out of a fight. Kept in it all the time,
 -- so a fight starts with no edit unless the list has just changed.
 local restBody
+-- Whether a refresh has set the macro since login.
+local refreshed = false
 local function SetRest(force)
 	if restBody and (force or unread or leftover) then
 		unread, leftover = false, false
@@ -192,6 +194,7 @@ function ns.UpdateMacro(need, fight)
 	if InCombatLockdown() or fightSet then
 		return
 	end
+	refreshed = true
 	local text = ns.MacroBody(need)
 	wantedSpell = need and need.spellID
 	if text ~= wantedText then
@@ -229,7 +232,11 @@ function ns.MacrosChanged(need)
 		return
 	end
 	unread, listed, faced = true, false, false
-	ns.UpdateMacro(need)
+	-- The first refresh writes. At the first login after the game starts, the list comes about a second in, when the edit
+	-- and the icon took 70 ms each on the Steam Deck. Logins that left them to the refresh took about 6 ms each.
+	if refreshed then
+		ns.UpdateMacro(need)
+	end
 end
 
 -- Whether a cast now would only fail as not ready: the cooldown left is longer than the game's queue, which keeps a press

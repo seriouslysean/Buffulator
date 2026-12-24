@@ -691,6 +691,16 @@ describe("Buff Next macro", function()
 		assert.are.same({ "Mark of the Wild" }, world.macros[1].face)
 	end)
 
+	-- Written as the game's list came, the macro froze the first login for 140 ms.
+	it("leaves the macro to the first refresh when the game's list comes before it", function()
+		world.macros[1] = { name = "Buffulator", body = REST }
+		start()
+		client.Fire("UPDATE_MACROS")
+		local before = world.macros[1].body
+		macro()
+		assert.are.same({ REST, RESTED, { "Mark of the Wild" } }, { before, world.macros[1].body, world.macros[1].face })
+	end)
+
 	it("lights the icon through a fight, when a press casts from the list", function()
 		macro()
 		assert.are.same({ 0.4, 0.4, 0.4 }, BAR.icon.color)
