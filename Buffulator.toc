@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: Buffulator
-## Notes: Ever lose a buff in a crowd, or forget who just buffed you? Buffulator finds who needs yours, buffs them one press at a time, and thanks whoever buffs you back.
+## Notes: Who in this crowd still needs a buff? Buffulator's scanners pick out the next one for you!
 ## Category: Jig Boltgrip's Toolkit
 ## Author: Jig Boltgrip
 ## Version: @project-version@

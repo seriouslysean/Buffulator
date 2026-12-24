@@ -158,12 +158,13 @@ local function Face(spellID, unit, force)
 	writing = was
 end
 
--- The next buff, or with nobody to buff the last one, darkened; the first of your list before there was one.
+-- The next buff, or with nobody to buff the last one, darkened; the first of your list before there was one, or once the
+-- last one is turned off.
 local function FaceNeed(need, force)
 	if need then
 		restSpell = need.spellID
-	elseif not restSpell then
-		restSpell = select(2, ns.FightLine())
+	elseif not (restSpell and ns.CanGive(restSpell)) then
+		restSpell = select(2, ns.FightLine()) or restSpell
 	end
 	Face(restSpell, need and need.unit, force)
 	Shade(need == nil)

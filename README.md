@@ -4,11 +4,11 @@
 [![Version](https://img.shields.io/github/v/tag/seriouslysean/Buffulator?label=version&sort=semver)](https://github.com/seriouslysean/Buffulator/releases)
 [![GitHub stars](https://img.shields.io/github/stars/seriouslysean/Buffulator?style=social)](https://github.com/seriouslysean/Buffulator)
 
-Ever lose a buff in a crowd, or forget who just buffed you? Buffulator finds who needs yours, buffs them one press at a time, and thanks whoever buffs you back.
+Who in this crowd still needs a buff? Buffulator's scanners pick out the next one for you!
 
-> The name's Jig Boltgrip! I make gadgets to make my life easier. Why, you ask? It's simple. I may be smart, but I'm a warrior at heart. Every second saved is another for smashing!
+> The name's Jig Boltgrip! When something bugs me, I make a gadget for it. Why, you ask? It's simple. I may be smart, but I'm a warrior at heart. Every second saved is another for smashing!
 
-> Corvus is a great friend, but buffing a crowd takes him forever, and I'm stuck waiting. So I fitted a ring with some junk I had lying around. Now his buffing goes much quicker, and it gives him a little zap when it's time to say thanks. We're out of town sooner, and I get to smash with all his buffs on!
+> Corvus is a great friend, but buffing a crowd takes him forever, and I'm stuck waiting. I fitted a ring with some junk I had lying around, and now his buffing goes much quicker. It even gives him a little zap when it's time to say thanks. We're out of town sooner, and I get to smash with all his buffs on!
 
 ## Features
 
