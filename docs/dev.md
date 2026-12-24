@@ -2,7 +2,7 @@
 
 ## Setup
 
-- `scripts/deploy-mac` copies the working build into the Mac's game (toolkit decision 0133). It refuses a linked `AddOns/Buffulator`.
+- `scripts/deploy-mac` copies the test build into the Mac's game (toolkit decision 0133). It refuses a linked `AddOns/Buffulator`.
 - `/reload` picks up a copied change.
 - Restart the game after adding or removing a file: the client keeps an addon's file list from launch and loads `Bindings.xml` by name, so a removed file warned "Couldn't open Interface/AddOns/Buffulator/Bindings.xml" at every `/reload` until a full restart (Steam Deck, 2026-11-26).
 - Turn the hook on: `git config core.hooksPath .githooks`.
@@ -15,7 +15,7 @@
 
 ## Steam Deck
 
-- `scripts/deploy-deck` copies the working build to the Deck (toolkit `docs/rules.md`, "Working build").
+- `scripts/deploy-deck` copies the test build to the Deck (toolkit `docs/rules.md`, "Working build").
 
 ## Commands
 
@@ -31,12 +31,12 @@ Each also works as `/boltgrip buffulator <command>`.
 
 | Level | Lines |
 |---|---|
-| Release | The kit's own, the options and Blizzard's nameplate settings, and that the range check stopped |
+| Release | The toolkit's own, the options and Blizzard's nameplate settings, and that the range check stopped |
 | Beta | Those, each line Buffulator says in chat without the names in it, each press out of a fight, each cast out of a fight that landed, who a press held back, a scan that found nobody (one a minute at most), why the macro was not made, and each thanks or why one was held |
 | Working | All of it, a scan at most every 10 seconds, the next buff, why your target is passed over, each darkening of the macro's icon, and what `Troubleshooting.lua` watches |
 
 - `Troubleshooting.lua` loads only in a checkout or a test copy. It names the question each of its lines answers.
-- The timing lines, written at logout by a working build, sum the scans (`scan`) and the refreshes (`refresh`: the scan, the line and the macro). `macro write` times each edit of the macro for a new list of buffs or a hand edit, most of them inside `refresh`. The two edits at a press are not in it.
+- The timing lines, written at logout by a test build, sum the scans (`scan`) and the refreshes (`refresh`: the scan, the line and the macro). `macro write` times each edit of the macro for a new list of buffs or a hand edit, most of them inside `refresh`. The two edits at a press are not in it.
 
 ## Seeding
 

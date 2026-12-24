@@ -20,7 +20,7 @@ local BUFFS = {
 ns.BUFFS = BUFFS
 -- Classes without mana; a druid in bear or cat form still has it.
 local NO_MANA = { WARRIOR = true, ROGUE = true }
--- A player keeps one blessing from each paladin, so one is picked for them, the first that can be given (kit decision
+-- A player keeps one blessing from each paladin, so one is picked for them, the first that can be given (toolkit decision
 -- 0095): your primary where it suits them, else their class's order, and Kings for a class that cannot be seen.
 -- Each order is what the class gains most outside a raid in Forever's sims; casters tie, and drinking favors Wisdom.
 local KINGS, MIGHT, WISDOM = "BLESSING_OF_KINGS", "BLESSING_OF_MIGHT", "BLESSING_OF_WISDOM"
@@ -71,7 +71,7 @@ for _, buff in ipairs(BUFFS) do
 end
 
 -- You and your group are offered a buff again in its last 2 minutes, or 5 while you are already buffing, so
--- top-ups come in one run; strangers only once it is gone. Late and few prompts work best (kit decision 0080).
+-- top-ups come in one run; strangers only once it is gone. Late and few prompts work best (toolkit decision 0080).
 local REBUFF_LEAD = 120
 local RUN_LEAD = 300
 local RUN_SECONDS = 30
@@ -695,8 +695,8 @@ local skipped, lastScan, lastScanAt = {}, nil, nil
 -- Why each player read this scan was passed over, by key, and the last line said about your target: the working log
 -- says once per target and reason why the player you target is not offered, so a missed player can be asked about.
 local whyByKey, tracedTarget = {}, nil
--- A crowd walking by changes the counts all the time: 381 lines in one minute in Stormwind on the working build.
--- A beta's log takes them a minute apart, a working build's 10 seconds.
+-- A crowd walking by changes the counts all the time: 381 lines in one minute in Stormwind on the test build.
+-- A beta's log takes them a minute apart, a test build's 10 seconds.
 local SCAN_SECONDS = ns.module.log.WORKING and 10 or 60
 -- Whether this scan's line could be written, so nothing is counted for one that is dropped; a release drops them all.
 local function Counting()
@@ -741,7 +741,7 @@ local function AnyCrossed()
 	end
 	return false
 end
--- A ticker's step runs in pcall, so an error ends the watch until the next scan (kit docs/rules.md, "Resilience").
+-- A ticker's step runs in pcall, so an error ends the watch until the next scan (toolkit docs/rules.md, "Resilience").
 local function CheckRange()
 	local ok, crossed = pcall(AnyCrossed)
 	if not ok then
@@ -749,7 +749,7 @@ local function CheckRange()
 		rangeTicker = nil
 		wipe(far)
 		wipe(near)
-		-- A player's log takes no free error text (kit docs/rules.md, "Builds for players").
+		-- A player's log takes no free error text (toolkit docs/rules.md, "Builds for players").
 		ns.module.log.release("range check failed", "error", ns.module.log.WORKING and crossed or nil)
 	elseif crossed then
 		ns.RequestRefresh()
@@ -775,7 +775,7 @@ local NOTHING_WORN = {}
 -- By GUID, for a player who buffed you: their name and buffs as the scan last read them.
 local lastSeen = {}
 -- By GUID: the buffs your presses landed on each player, each as { rank, expires, read }: when it runs out, and whether
--- a scan has read it on them since. Until its end is read, it counts for an hour, the longest any of these lasts (kit decision 0080).
+-- a scan has read it on them since. Until its end is read, it counts for an hour, the longest any of these lasts (toolkit decision 0080).
 local gaveTo = {}
 local LONGEST_BUFF = 3600
 local function UpdateGiven(given, has)

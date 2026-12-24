@@ -1,4 +1,4 @@
--- Offline specs: the addon's real files on the kit's stand-in client, plus a small world of players with
+-- Offline specs: the addon's real files on the toolkit's stand-in client, plus a small world of players with
 -- levels, buffs and range. Each case names the bug it guards; protected casts only run in the client.
 -- busted's own names are kept before this file switches to the client's real globals, which the addon
 -- files read and busted's private spec environment would hide.
@@ -300,7 +300,7 @@ local function load()
 end
 
 local ns
--- The kit's shared part, where a spec turns the log on: the module's own copy asks it.
+-- The toolkit's shared part, where a spec turns the log on: the module's own copy asks it.
 local core
 local function startWithoutMacro()
 	ns = load()
@@ -1117,7 +1117,7 @@ describe("A player's build", function()
 		reset()
 		world.version = version
 		start()
-		-- The kit outlives each load, and its log would keep the last build's lines.
+		-- The toolkit outlives each load, and its log would keep the last build's lines.
 		core.logs[ADDON] = nil
 	end
 
@@ -2475,7 +2475,6 @@ end)
 -- Nobody outside the group showed, with Friendly Player Nameplates off and nothing said why.
 describe("Friendly nameplates line", function()
 	local LINE = "Scanners clouded! Only your group and your target in focus!"
-	local PLAIN = "Other players are only seen while their nameplates are shown."
 	local function told(text)
 		local n = 0
 		for _, line in ipairs(client.chat) do
@@ -2499,7 +2498,7 @@ describe("Friendly nameplates line", function()
 			macro()
 			macro()
 			assert.are.equal(case.times, told(LINE))
-			assert.are.equal(case.times, told(PLAIN))
+			assert.are.equal(case.times, told(ns.voice.plates.notice))
 		end)
 	end
 end)

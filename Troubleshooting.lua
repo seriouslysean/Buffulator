@@ -1,6 +1,6 @@
 local _, ns = ...
 
--- Loaded by a checkout or a test copy only (kit docs/rules.md, "Working build").
+-- Loaded by a checkout or a test copy only (toolkit docs/rules.md, "Working build").
 -- question fight cast result: does a press in a fight buff a friendly target?
 -- question fight cast error: what stops a step of the fight's list?
 -- question emote shown: whom does the game aim a thanks at, by full name and at nobody?

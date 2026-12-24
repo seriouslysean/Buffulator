@@ -32,14 +32,14 @@ Buffulator's own rules and choices, each with the evidence behind it. What the g
 - Put a stranger who is away (`UnitIsAFK`) behind the others in tier 5. The game hides it in a dungeon or raid (`UnitDocumentation.lua`); count them as here then. Not seen: whether `PLAYER_FLAGS_CHANGED` comes for a nameplate's player; without it their place changes at the next scan.
 - Once the line is free, take a stranger on the move (`GetUnitSpeed` above 0) before one standing still, who is easier to reach later; among each, whoever has been in reach longest. Keep the player on the line when they stop or another starts to move. The game gave the speed of every friendly stranger in 22 of 22 scans that saw one (Steam Deck, open world, up to 2 strangers, 2026-12-13, 7baf16c). Count a hidden speed as standing. Not seen: a city crowd, a dungeon.
 - When your target is passed over, the working log says why once per target and reason (`target passed over ... reason=`): `out_of_range` is too far, `no_range_answer` is the game giving no range answer, `secret_identity` is a player whose GUID and name are both hidden, `level_unknown` is a level the game has not given yet, `not_allowed` is a buff they lack that an option or rule keeps from them (Thorns for a stranger, either druid buff for a druid), and `has_buffs` is every buff they may have from you worn. Target a player who is not offered to ask.
-- A press whose cast fails or casts nothing sends that player behind everyone who can take a buff; when only they are left, they come back after 5, 10, 20, 40, then 60 seconds. A working build's and a beta's log show `held back ... reason=failed` or `reason=no_cast`.
+- A press whose cast fails or casts nothing sends that player behind everyone who can take a buff; when only they are left, they come back after 5, 10, 20, 40, then 60 seconds. A test build's and a beta's log show `held back ... reason=failed` or `reason=no_cast`.
   - Hold nobody back for a press during the global cooldown, or without the mana (`C_Spell.IsSpellUsable`): two players went to the back for it (Steam Deck, 2026-12-14, 8f57b07).
   - Not seen: whether 1.5 seconds is long enough for a cast to report back, and whether `UNIT_SPELLCAST_SENT`'s target name matches the name the macro used, with or without the realm.
 - Arcane Intellect and Divine Spirit go to players with mana before warriors and rogues, within your group and within strangers; an option turns those two off for warriors and rogues.
 - A buff whose every effect is a damage shield (`SHIELDS`, `Data/Seed.lua`) adds threat and helps only whoever is hit, so it goes only to you and your group's tanks: a member whose role is TANK (`UnitGroupRolesAssigned`), or who wears a tank's form or stance (Defensive Stance 71, Bear Form 5487, Dire Bear Form 9634, Righteous Fury 25780 and 407627: the spells players are taught under those names, SpellName and SkillLineAbility, build 71139). Targeting a player gives them no damage shield. A role is set only through the group finder (`Blizzard_GroupFinder_VanillaStyle/Blizzard_LFGVanilla_Listing.lua`), so most parties have none. A shield or a spec would need an inspect per player, which the server drops when flooded (`Blizzard_InspectUI/Camelot/Blizzard_InspectUI.lua`), and the inspect frame has no talents. Not seen: whether another player's form or stance reads as an aura.
 - Offer no Mark of the Wild or Thorns to another druid, who casts their own. A paladin still gets a blessing they lack: their own blessing is one of the three, and another paladin's is a different one.
 - Buffing a PvP-flagged stranger flags you: allowed by default, said once in chat the first time, with an option to skip them.
-- Read every aura and unit field through the kit's `Readable` before use. In a fight `UNIT_AURA`'s update info has secret fields; a boolean test on `isFullUpdate` raised a Lua error (Steam Deck, 2026-11-26, build 1126.1655). Lua stand-ins cannot make a boolean test fail, so no offline spec guards it.
+- Read every aura and unit field through the toolkit's `Readable` before use. In a fight `UNIT_AURA`'s update info has secret fields; a boolean test on `isFullUpdate` raised a Lua error (Steam Deck, 2026-11-26, build 1126.1655). Lua stand-ins cannot make a boolean test fail, so no offline spec guards it.
 
 ### Players outside your group
 
@@ -55,7 +55,7 @@ Buffulator's own rules and choices, each with the evidence behind it. What the g
 
 ### Scan cost
 
-- Keep who each token names (name, class, level, group, PvP flag) with their buffs as last read, and read both again only on a `UNIT_AURA`, `UNIT_FACTION`, `UNIT_LEVEL`, `UNIT_NAME_UPDATE` or `PLAYER_FLAGS_CHANGED` for that token, a plate, target or roster change, or the token naming another player, as Blizzard's raid frames read a unit's auras only once marked dirty (`Blizzard_UnitFrame/Shared/CompactUnitFrame.lua`, `CompactUnitFrame_CheckNeedsUpdate`). Reading every player's buffs on every scan took 4.0 ms a scan on average over 67 scans, up to 24.3 ms, with frames of 5 to 8 ms as plates came and went (Steam Deck, 2026-12-08, working builds 35bf2b0 and 594bd1e).
+- Keep who each token names (name, class, level, group, PvP flag) with their buffs as last read, and read both again only on a `UNIT_AURA`, `UNIT_FACTION`, `UNIT_LEVEL`, `UNIT_NAME_UPDATE` or `PLAYER_FLAGS_CHANGED` for that token, a plate, target or roster change, or the token naming another player, as Blizzard's raid frames read a unit's auras only once marked dirty (`Blizzard_UnitFrame/Shared/CompactUnitFrame.lua`, `CompactUnitFrame_CheckNeedsUpdate`). Reading every player's buffs on every scan took 4.0 ms a scan on average over 67 scans, up to 24.3 ms, with frames of 5 to 8 ms as plates came and went (Steam Deck, 2026-12-08, test builds 35bf2b0 and 594bd1e).
 - Scan only for a change on a player you can buff: a mob's aura or plate starts none.
 - Read no name for a mob whose GUID reads.
 - Keep nothing incomplete: a hidden GUID, a class or level not known yet, or a name not loaded is read again at the next scan. So is a group token that names no friend, as no event says a member came back into view.
@@ -69,7 +69,7 @@ Buffulator's own rules and choices, each with the evidence behind it. What the g
 - Take the two forbidden nameplate events as the ordinary ones. Such a plate uses the same tokens (`Blizzard_NamePlates/Blizzard_NamePlates.lua`).
 - Draw the line again only when it was hidden, or its buff icon, return arrow, name, color or place changed. Set the count alone when only it changed.
 - Not seen: the scan's time with this in place, and whether `UNIT_AURA` comes for every nameplate token as its player's buffs change.
-- A crowd of about 40 plates took 5 to 14 ms in 33 frames (working build, Steam Deck, Stormwind, 2026-12-09, 0d47a9a). The working build's timing lines sum the scans ([dev.md](dev.md)).
+- A crowd of about 40 plates took 5 to 14 ms in 33 frames (test build, Steam Deck, Stormwind, 2026-12-09, 0d47a9a). The test build's timing lines sum the scans ([dev.md](dev.md)).
 - Offer no nearest first: `UnitDistanceSquared`, which Blizzard's raid frames read (`CompactUnitFrame.lua`), measured no stranger in 6890 scans (Steam Deck, working logs to 2026-12-13).
 
 ### Blessings
@@ -135,7 +135,7 @@ Buffulator's own rules and choices, each with the evidence behind it. What the g
 ## The line under the portrait
 
 - One line, out of combat only: your buff's icon and the next player's name, in class color while Use Class Color for Names is on (`nameplateUseClassColorForFriendlyPlayerUnitNames`). A tap, click or gamepad cursor press casts Buff Next once.
-- Count after the name how many others in range can take a buff (`Testa Player +2`), so a player who comes in reach shows while the name holds still. A player held back by a failed cast is not counted. Every scan reads everyone in view. That took 1.0 ms on average and 2.3 ms at most with up to 16 nameplates (working build, Steam Deck, Ironforge, 2026-12-13, 6b21b30). Not measured: a release, or a bigger crowd.
+- Count after the name how many others in range can take a buff (`Testa Player +2`), so a player who comes in reach shows while the name holds still. A player held back by a failed cast is not counted. Every scan reads everyone in view. That took 1.0 ms on average and 2.3 ms at most with up to 16 nameplates (test build, Steam Deck, Ironforge, 2026-12-13, 6b21b30). Not measured: a release, or a bigger crowd.
 - Put a small return arrow on the corner of your buff's icon on a player who buffed you, 2 minutes at most. It is `common-icon-undo`, which Blizzard lays over a merchant's buyback item (source, `Blizzard_UIPanels_Game/Mainline/MerchantFrame.xml`, `UndoFrame`). Not seen: the arrow in Forever, and whether 12 pixels reads on the Steam Deck.
 - Sit below a pet frame or a druid's combo points when they show.
 - Hide as a fight starts with a state driver; the specs cannot run one. Not seen: the line's placement on the Deck, its hiding in a fight with no blocked-action line, and `PlayerFrame` under the gamepad interface.
@@ -199,7 +199,7 @@ The emotes offered, in options order, with what each shows at one player and at 
 
 ## Departs from Blizzard
 
-The row is not approved.
+The row waits for the maintainer's approval.
 
 | Blizzard | Buffulator | Reason and measurement | Approved | Returns when |
 |---|---|---|---|---|

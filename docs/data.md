@@ -15,7 +15,7 @@ Both tables keep `schema`, the saved data's version.
 - `settings`: its own options, kept while that is off (toolkit decision 0144).
 - `character`: the character's number in the log.
 
-A working build's log names characters and players. A beta's and a release's write labels in place of them ([dev.md](dev.md), "Log").
+A test build's log names characters and players. A beta's and a release's write labels in place of them ([dev.md](dev.md), "Log").
 
 ## Wire
 

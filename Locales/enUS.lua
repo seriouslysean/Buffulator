@@ -48,4 +48,4 @@ L["Danger! %s is a target for the %s! Any aid makes you one too!"] = true
 L["Scanners clouded! Only your group and your target in focus!"] = true
 L["Your general macros are full. Delete one, then press Create in Options, AddOns, Jig Boltgrip's Toolkit, Buffulator."] = true
 L["Buffing flagged players will flag you for PvP."] = true
-L["Other players are only seen while their nameplates are shown."] = true
+L["Turn on Always Show Nameplates and Friendly Player Nameplates to see players outside your group."] = true

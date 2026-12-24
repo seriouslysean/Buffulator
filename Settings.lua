@@ -140,7 +140,7 @@ local function Logged(rows)
 	return rows
 end
 
--- Blizzard's settings that decide who the scan can see or how the line looks; the kit's state line gives them with every
+-- Blizzard's settings that decide who the scan can see or how the line looks; the toolkit's state line gives them with every
 -- option on the page, in its order. Nothing else in the saved data is an option.
 ns.module.stateCVars = { "nameplateShowAll", "nameplateShowFriendlyPlayers", "nameplateShowOnlyNameForFriendlyPlayerUnits",
 	"nameplateUseClassColorForFriendlyPlayerUnitNames", "nameplateMaxDistance", "UnitNameFriendlyPlayerName" }
@@ -161,13 +161,13 @@ end
 function ns.InitSettings()
 	local toolkit = ns.toolkit
 	local module = toolkit:RegisterModule(addonName)
-	-- The PvP line's flag is also set by the checkbox, so it is listed for the working build's reset before any line is said.
+	-- The PvP line's flag is also set by the checkbox, so it is listed for the test build's reset before any line is said.
 	toolkit:RememberOnce(ns.module, ns.account, "pvpAsked")
 	toolkit:RememberOnce(ns.module, ns.account, "plateSettingsTold")
 	toolkit:RememberOnce(ns.module, ns.account, "macroFullTold")
 	ns.settings = toolkit:BuildOptions(module, ns.options, {
 		{ heading = L["Buffs"], place = "features", rows = Logged(BuffSectionRows()) },
-		-- The switch, then its children, then its choice (kit docs/options.md, "Order and grouping").
+		-- The switch, then its children, then its choice (toolkit docs/options.md, "Order and grouping").
 		{ heading = L["Thanks"], place = "features", rows = Logged(ThanksRows()) },
 		{ heading = L["Thankful"], place = "features", rows = Logged(EmoteRows("thankful")) },
 		{ heading = L["Respectful"], place = "features", rows = Logged(EmoteRows("respectful")) },
