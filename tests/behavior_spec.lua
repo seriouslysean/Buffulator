@@ -216,6 +216,7 @@ EditMacro = function(index, name, icon, body)
 	local macro = world.macros[index]
 	local renamed = name and name ~= macro.name
 	macro.name, macro.icon, macro.body = name or macro.name, icon or macro.icon, body or macro.body
+	macro.face = nil -- an edit shows the macro's own icon until it is set again
 	if renamed and index <= 120 then
 		local general = {}
 		for slot = 1, 120 do
@@ -598,6 +599,35 @@ describe("Buff Next macro", function()
 		macro()
 		assert.are.same({ 1, 1, 1 }, BAR.icon.color)
 		assert.are.equal(before, world.faces)
+	end)
+
+	-- The dark icon stayed on a buff that no press could cast.
+	it("moves the dark icon to the first buff still on once the one shown is turned off", function()
+		macro()
+		assert.are.same({ "Mark of the Wild" }, world.macros[1].face)
+		ns.settings.buffMARK_OF_THE_WILD:SetValue(false)
+		macro()
+		assert.are.same({ "Thorns" }, world.macros[1].face)
+		assert.are.same({ 0.4, 0.4, 0.4 }, BAR.icon.color)
+	end)
+
+	it("shows the list's first buff in a fight that starts with another on the button", function()
+		world.units.player.auras = { MARK_3 }
+		macro()
+		assert.are.equal("Thorns", world.macros[1].face[1])
+		client.Fire("PLAYER_REGEN_DISABLED")
+		assert.are.same({ "Mark of the Wild" }, world.macros[1].face)
+	end)
+
+	it("sets the icon again after a press's edits and after a new list's", function()
+		world.units.nameplate1 = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }
+		macro()
+		run()
+		later(0)
+		assert.are.same({ "Mark of the Wild", "nameplate1" }, world.macros[1].face)
+		ns.settings.buffTHORNS:SetValue(false)
+		macro()
+		assert.are.same({ "Mark of the Wild", "nameplate1" }, world.macros[1].face)
 	end)
 
 	-- Each of these left an old list in the macro for a fight to cast from.

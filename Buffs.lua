@@ -111,6 +111,18 @@ function ns.KnowsBuff()
 	return known[1] ~= nil
 end
 
+-- Whether a spell is a rank you know of a buff that is on.
+function ns.CanGive(spellID)
+	for _, entry in ipairs(known) do
+		for _, rank in ipairs(entry.ranks) do
+			if rank.spellID == spellID then
+				return ns.db[entry.buff.option] ~= false
+			end
+		end
+	end
+	return false
+end
+
 -- The game's level for a player too far above you to show (the "??" on their portrait).
 local LEVEL_TOO_HIGH = -1
 
