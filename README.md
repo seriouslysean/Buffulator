@@ -27,6 +27,7 @@ Turn on Always Show Nameplates and Friendly Player Nameplates under Options, Nam
 
 You'll find these under AddOns, in Jig Boltgrip's Toolkit.
 
+- **Character Specific Settings** lets one character keep its own settings
 - **Buffs** turns each buff your class casts on or off
 - **Primary Blessing** is the blessing to give first, or **Best for Class**
 - **Intellect for Warriors and Rogues** and **Spirit for Warriors and Rogues** buff them after players with mana

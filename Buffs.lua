@@ -116,7 +116,7 @@ function ns.CanGive(spellID)
 	for _, entry in ipairs(known) do
 		for _, rank in ipairs(entry.ranks) do
 			if rank.spellID == spellID then
-				return ns.db[entry.buff.option] ~= false
+				return ns.options[entry.buff.option] ~= false
 			end
 		end
 	end
@@ -389,10 +389,10 @@ local function NoMana(class)
 end
 
 local function Allowed(buff, them)
-	if ns.db[buff.option] == false then
+	if ns.options[buff.option] == false then
 		return false
 	end
-	if buff.castersFirst and not ns.db.buffNoMana and NoMana(them.class) then
+	if buff.castersFirst and not ns.options.buffNoMana and NoMana(them.class) then
 		return false
 	end
 	if them.unit == "player" then
@@ -432,7 +432,7 @@ local function BlessingFor(them, level, wearing)
 	if Readable(role) and role == "HEALER" then
 		order = BLESSINGS_HEALER
 	end
-	local primary, fallback = ns.db.primaryBlessing, nil
+	local primary, fallback = ns.options.primaryBlessing, nil
 	for _, key in ipairs(order) do
 		for _, entry in ipairs(known) do
 			local buff = entry.buff
@@ -505,7 +505,7 @@ local function NeedFor(facts)
 	local unit = facts.unit
 	-- Buffing a player whose PvP is on flags you when yours is off; group members are always buffed.
 	local flagsYou = unit ~= "player" and not facts.grouped and facts.pvp == true and factsOf.player.pvp == false
-	if flagsYou and not ns.db.buffFlagged then
+	if flagsYou and not ns.options.buffFlagged then
 		return nil, "flagged"
 	end
 	local wearing
@@ -801,7 +801,7 @@ local function StillWorn(worn)
 	return worn ~= nil
 end
 local function OffScreenNeed(guid, buffer)
-	if ns.db.buffFlagged == false or GetTime() - buffer.at >= OFF_SCREEN_SECONDS then
+	if ns.options.buffFlagged == false or GetTime() - buffer.at >= OFF_SCREEN_SECONDS then
 		return nil
 	end
 	local _, class, _, _, _, name, surname, level = GetPlayerInfoByGUID(guid)
@@ -1099,7 +1099,7 @@ local function Refresh()
 	end
 	-- When the line began to name this player and buff, so the working log can tell how long a prompt waited
 	-- for its press: the data for tuning the rebuff lead.
-	if need and ns.db.showNeed then
+	if need and ns.options.showNeed then
 		local same = current and need.key == current.key and need.spellID == current.spellID
 		need.shownAt = same and current.shownAt or GetTime()
 	end

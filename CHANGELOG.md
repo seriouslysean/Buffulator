@@ -12,4 +12,3 @@ First beta.
 - A macro, Buffulator, made for you in General Macros
 - Buffs from druids, mages, priests and paladins
 - A thank you emote when another player buffs you
-- Options for each character

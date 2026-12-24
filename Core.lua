@@ -13,9 +13,11 @@ local SCHEMA = 5
 
 -- Saved data is read here only, once the game has loaded it; option defaults live with the options.
 EventUtil.ContinueOnAddOnLoaded(addonName, function()
-	-- ns.account keeps what is said once per account and the working log; ns.db is this character's options.
-	ns.account, ns.db = toolkit:LoadSaved(ns.module, addonName .. "DB", { schema = SCHEMA, oldest = SCHEMA,
-		defaults = {}, character = addonName .. "CharDB", characterDefaults = ns.DEFAULTS })
+	-- ns.account also keeps what is said once per account and the working log.
+	ns.account = toolkit:LoadSaved(ns.module, addonName .. "DB", { schema = SCHEMA, oldest = SCHEMA,
+		defaults = ns.DEFAULTS, character = addonName .. "CharDB" })
+	-- Every option is read here: the account's set, or this character's own once it has one.
+	ns.options = toolkit:CharacterSettings(ns.module, ns.account)
 	ns.InitSettings()
 	-- The working build's own events are set in Troubleshooting.lua, which no player's build loads.
 	ns.toolkit:StartLog(ns.module, ns.account, { working = ns.workingEvents })

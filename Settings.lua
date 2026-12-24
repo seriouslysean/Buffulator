@@ -152,7 +152,7 @@ function ns.module.state()
 	local fields = {}
 	for _, name in ipairs(ns.optionKeys) do
 		fields[#fields + 1] = LogKey(name)
-		fields[#fields + 1] = tostring(ns.db[name])
+		fields[#fields + 1] = tostring(ns.options[name])
 	end
 	return unpack(fields)
 end
@@ -165,7 +165,7 @@ function ns.InitSettings()
 	toolkit:RememberOnce(ns.module, ns.account, "pvpAsked")
 	toolkit:RememberOnce(ns.module, ns.account, "plateSettingsTold")
 	toolkit:RememberOnce(ns.module, ns.account, "macroFullTold")
-	ns.settings = toolkit:BuildOptions(module, ns.db, {
+	ns.settings = toolkit:BuildOptions(module, ns.options, {
 		{ heading = L["Buffs"], place = "features", rows = Logged(BuffSectionRows()) },
 		-- The switch, then its children, then its choice (kit docs/options.md, "Order and grouping").
 		{ heading = L["Thanks"], place = "features", rows = Logged(ThanksRows()) },
