@@ -32,7 +32,7 @@ Each also works as `/boltgrip buffulator <command>`.
 | Level | Lines |
 |---|---|
 | Release | The kit's own, the options and Blizzard's nameplate settings, and that the range check stopped |
-| Beta | Those, each press out of a fight, each cast out of a fight that landed, who a press held back, a scan that found nobody (one a minute at most), why the macro was not made, and each thanks or why one was held |
+| Beta | Those, each line Buffulator says in chat without the names in it, each press out of a fight, each cast out of a fight that landed, who a press held back, a scan that found nobody (one a minute at most), why the macro was not made, and each thanks or why one was held |
 | Working | All of it, a scan at most every 10 seconds, the next buff, why your target is passed over, each darkening of the macro's icon, and what `Troubleshooting.lua` watches |
 
 - `Troubleshooting.lua` loads only in a checkout or a test copy. It names the question each of its lines answers.

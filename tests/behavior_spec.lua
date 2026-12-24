@@ -2409,7 +2409,7 @@ describe("PvP-flagged strangers", function()
 	local BUFF_FLAGGED = HEAD .. "/cleartarget\n/targetexact Flagged\n/cast [help,nodead] Mark of the Wild(Rank 3)\n/cleartarget"
 
 	-- Buffing is allowed by default, and the first time it would flag you a chat line says so once. The side is the
-	-- one opposite yours, and a plain line follows.
+	-- one opposite yours, and the notice ends the line.
 	local WARNING = "Danger! Flagged is a target for the Horde! Any aid makes you one too!"
 	local function warnings()
 		local n = 0
@@ -2423,7 +2423,7 @@ describe("PvP-flagged strangers", function()
 		assert.are.equal(BUFF_FLAGGED, macro())
 		macro()
 		assert.are.equal(1, warnings())
-		assert.is_truthy(client.chat[#client.chat]:find("Buffing flagged players will flag you for PvP.", 1, true))
+		assert.is_truthy(client.chat[#client.chat]:find(WARNING .. ".*%(Buffing flagged players will flag you for PvP%.%)"))
 	end)
 
 	it("passes over flagged strangers once the setting is turned off", function()
