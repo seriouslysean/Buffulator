@@ -51,24 +51,24 @@ local function Away()
 end
 
 local function Quiet()
-	local db = ns.db
-	if not db.thank then
+	local options = ns.options
+	if not options.thank then
 		return true
 	end
 	if Away() then
 		return true
 	end
 	if IsInRaid() then
-		return not db.thankInRaid
+		return not options.thankInRaid
 	end
-	return IsInGroup() and not db.thankInParty
+	return IsInGroup() and not options.thankInParty
 end
 
 -- One of the checked emotes at random, never the same one twice in a row when there is a choice.
 local function PickEmote()
 	local checked, last = {}, nil
 	for _, emote in ipairs(ns.EMOTES) do
-		if ns.db["emote" .. emote.token] then
+		if ns.options["emote" .. emote.token] then
 			if emote.token == lastEmote then
 				last = emote.token
 			else
@@ -90,7 +90,7 @@ local function Emote(name, token)
 end
 
 local function Delay()
-	local range = ns.DELAYS[ns.db.thankDelay] or ns.DELAYS.quick
+	local range = ns.DELAYS[ns.options.thankDelay] or ns.DELAYS.quick
 	return range[1] + math.random() * (range[2] - range[1])
 end
 

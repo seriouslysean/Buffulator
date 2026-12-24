@@ -69,7 +69,7 @@ function ns.ShowNeed(need)
 	if InCombatLockdown() then
 		return
 	end
-	if not (need and ns.db.showNeed) then
+	if not (need and ns.options.showNeed) then
 		frame:Hide()
 		return
 	end

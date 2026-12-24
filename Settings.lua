@@ -9,7 +9,7 @@ ns.commands = {
 -- Filled into saved data at load (Core.lua): a choice's slider leaves the saved value unset until changed.
 -- Thanks start on with /thank alone: the thanks most players would send (docs/design.md, "Emotes").
 local DEFAULTS = { showNeed = true, buffFlagged = true, thank = true, emoteTHANK = true, thankDelay = "quick", thankInParty = false,
-	thankInRaid = false, buffNoMana = true, primaryBlessing = "class" }
+	thankInRaid = false, primaryBlessing = "class" }
 ns.DEFAULTS = DEFAULTS
 
 -- About how long a player takes to notice a buff and type a thanks, quick or unhurried (docs/design.md, "Thanks").
@@ -87,8 +87,8 @@ local function BuffRows()
 			if buff.castersFirst then
 				-- The stat, not the buff's name: a child repeats its parent's noun, in five words at most.
 				local stat = buff.key == "ARCANE_INTELLECT" and SPELL_STAT4_NAME or SPELL_STAT5_NAME
-				rows[#rows + 1] = { kind = "checkbox", key = "buffNoMana", label = L["%s for Warriors and Rogues"]:format(stat),
-					default = DEFAULTS.buffNoMana, under = "buff" .. buff.key,
+				rows[#rows + 1] = { kind = "checkbox", key = "buffNoMana" .. buff.key, label = L["%s for Warriors and Rogues"]:format(stat),
+					default = true, under = "buff" .. buff.key,
 					tooltip = L["Offer this buff to Warriors and Rogues, after players with mana."],
 					onChange = Refresh }
 			end
@@ -152,7 +152,7 @@ function ns.module.state()
 	local fields = {}
 	for _, name in ipairs(ns.optionKeys) do
 		fields[#fields + 1] = LogKey(name)
-		fields[#fields + 1] = tostring(ns.db[name])
+		fields[#fields + 1] = tostring(ns.options[name])
 	end
 	return unpack(fields)
 end
@@ -165,7 +165,7 @@ function ns.InitSettings()
 	toolkit:RememberOnce(ns.module, ns.account, "pvpAsked")
 	toolkit:RememberOnce(ns.module, ns.account, "plateSettingsTold")
 	toolkit:RememberOnce(ns.module, ns.account, "macroFullTold")
-	ns.settings = toolkit:BuildOptions(module, ns.db, {
+	ns.settings = toolkit:BuildOptions(module, ns.options, {
 		{ heading = L["Buffs"], place = "features", rows = Logged(BuffSectionRows()) },
 		-- The switch, then its children, then its choice (kit docs/options.md, "Order and grouping").
 		{ heading = L["Thanks"], place = "features", rows = Logged(ThanksRows()) },

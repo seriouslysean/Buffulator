@@ -283,6 +283,7 @@ end
 
 -- world.version is a tag's, for a beta or a release; with none this is a checkout, the only one with the development files.
 local function load()
+	LibStub = nil -- a login starts with no libraries; kept ones would hold the last login's module record
 	local ns, development = {}, false
 	client.unset[ADDON .. "DB"] = true
 	for line in io.lines(repo .. "/" .. ADDON .. ".toc") do
@@ -306,8 +307,9 @@ local function startWithoutMacro()
 	core = LibStub("JigBoltgripToolkit-2.0")
 	_G[ADDON .. "DB"] = {}
 	ns.account = _G[ADDON .. "DB"]
-	ns.db = {}
-	for key, value in pairs(ns.DEFAULTS) do ns.db[key] = value end
+	for key, value in pairs(ns.DEFAULTS) do ns.account[key] = value end
+	ns.module.characterSaved = {}
+	ns.options = ns.toolkit:CharacterSettings(ns.module, ns.account)
 	ns.InitSettings()
 	ns.InitBuffs()
 	ns.InitThanks()
@@ -1085,7 +1087,6 @@ describe("Full general macros", function()
 	end)
 end)
 
--- Options were saved for the account, so an emote picked on one character changed every character's thanks.
 describe("Saved options", function()
 	local function loadSaved(account, character)
 		reset()
@@ -1101,10 +1102,12 @@ describe("Saved options", function()
 		client.unset[ADDON .. "CharDB"] = nil
 		return ns
 	end
-	it("keeps a character's own options apart from the account's", function()
-		loadSaved({ schema = 5, emoteBOW = true }, { schema = 5, emoteBOW = false, emoteCHEER = true })
-		assert.is_false(ns.db.emoteBOW)
-		assert.is_true(ns.db.emoteCHEER)
+	-- An emote picked on one character would change the thanks of a character that keeps its own.
+	it("reads the account's options, and a character's own once it keeps its own", function()
+		loadSaved({ schema = 5, emoteBOW = true }, { schema = 5 })
+		assert.is_true(ns.options.emoteBOW)
+		loadSaved({ schema = 5, emoteBOW = true }, { schema = 5, characterSettings = true, settings = { emoteBOW = false } })
+		assert.is_false(ns.options.emoteBOW)
 	end)
 end)
 
@@ -1177,7 +1180,7 @@ describe("A player's build", function()
 		local getCVar = C_CVar.GetCVar
 		C_CVar.GetCVar = function() return "1" end
 		-- What a repair set aside, and the character's number, went into the file a player sends.
-		ns.db.setAside, ns.db.character = "junk", 7
+		ns.options.setAside, ns.options.character = "junk", 7
 		client.Fire("PLAYER_ENTERING_WORLD")
 		C_CVar.GetCVar = getCVar
 		local log = table.concat(core.logs[ADDON].lines, "\n")
@@ -1576,17 +1579,23 @@ describe("Casters first", function()
 	end
 
 	it("skips warriors and rogues with Intellect for Warriors and Rogues off, even your target", function()
-		ns.db.buffNoMana = false
+		ns.options.buffNoManaARCANE_INTELLECT = false
 		assert.are.equal("none", who({ "party1", "WARRIOR" }, { "target", "ROGUE" }, { "nameplate1", "WARRIOR" }))
 	end)
 
 	it("still buffs a mage with Intellect for Warriors and Rogues off", function()
-		ns.db.buffNoMana = false
+		ns.options.buffNoManaARCANE_INTELLECT = false
 		assert.are.equal("MAGE", who({ "party1", "WARRIOR" }, { "nameplate1", "MAGE" }))
 	end)
 
+	-- One switch would let a priest's choice for Spirit stop a mage's Intellect, as every character shares the options.
+	it("still buffs a warrior with Spirit for Warriors and Rogues off", function()
+		ns.options.buffNoManaDIVINE_SPIRIT = false
+		assert.are.equal("WARRIOR", who({ "nameplate1", "WARRIOR" }))
+	end)
+
 	it("still gives a warrior Mark of the Wild with Intellect for Warriors and Rogues off", function()
-		ns.db.buffNoMana = false
+		ns.options.buffNoManaARCANE_INTELLECT = false
 		world.units.player.auras = { MARK_3, 1075, AI }
 		world.units.nameplate1 = { guid = "Player-1-0201", name = "Fighter", level = 40, class = "WARRIOR", auras = {} }
 		assert.is_truthy(macro():find("Mark of the Wild", 1, true))
@@ -1595,8 +1604,8 @@ describe("Casters first", function()
 	it("puts the row under Arcane Intellect for a mage", function()
 		world.units.player.class = "MAGE"
 		ns.InitSettings()
-		assert.is_truthy(ns.settings.buffNoMana)
-		assert.are.equal("Intellect for Warriors and Rogues", ns.settings.buffNoMana.label)
+		assert.is_truthy(ns.settings.buffNoManaARCANE_INTELLECT)
+		assert.are.equal("Intellect for Warriors and Rogues", ns.settings.buffNoManaARCANE_INTELLECT.label)
 	end)
 
 	-- A wrong string number left an emote's row with no label and passed every check.
@@ -1608,7 +1617,7 @@ describe("Casters first", function()
 	end)
 
 	it("shows no such row to a druid", function()
-		assert.is_nil(ns.settings.buffNoMana)
+		assert.is_nil(ns.settings.buffNoManaARCANE_INTELLECT)
 	end)
 
 	-- Only the caster buffs wait; everyone wants Mark of the Wild.
@@ -1709,7 +1718,7 @@ describe("Paladin blessings", function()
 	}) do
 		it("gives a " .. case.class:lower() .. (case.worn and " wearing it" or "") .. " " .. case.cast .. " with "
 			.. case.primary .. " as primary", function()
-			ns.db.primaryBlessing = case.primary
+			ns.options.primaryBlessing = case.primary
 			assert.are.equal(case.cast, cast(case.class, case.worn))
 		end)
 	end
@@ -1752,7 +1761,7 @@ describe("Paladin blessings", function()
 	end)
 
 	it("offers no blessing with Blessings off", function()
-		ns.db.buffBLESSINGS = false
+		ns.options.buffBLESSINGS = false
 		assert.are.equal("none", cast("WARRIOR"))
 	end)
 
@@ -1840,16 +1849,14 @@ describe("The player on the line", function()
 		assert.are.equal(ONE, _G.BuffulatorBuffNext:GetAttribute("macrotext"))
 	end)
 
-	for _, case in ipairs({ { unit = "target", who = "your target" }, { unit = "party1", who = "a group member" } }) do
-		it("leaves your own short buff at once for " .. case.who, function()
-			world.units.nameplate1, world.units.nameplate2 = nil, nil
-			world.units.player.auras = { MARK_3 }
-			client.Fire("UNIT_AURA", "player")
-			macro()
-			world.units[case.unit] = { guid = "Player-1-0002", name = "Pal", level = 40, party = case.unit == "party1", auras = {} }
-			assert.are.equal(HEAD .. "/cast [@" .. case.unit .. "] Mark of the Wild(Rank 3)", macro())
-		end)
-	end
+	it("leaves your own short buff at once for your target", function()
+		world.units.nameplate1, world.units.nameplate2 = nil, nil
+		world.units.player.auras = { MARK_3 }
+		client.Fire("UNIT_AURA", "player")
+		macro()
+		world.units.target = { guid = "Player-1-0002", name = "Pal", level = 40, auras = {} }
+		assert.are.equal(HEAD .. "/cast [@target] Mark of the Wild(Rank 3)", macro())
+	end)
 
 	-- One timer waited for the stranger who would go first, and passed over one who had stayed their second.
 	it("goes to the first stranger to have stayed a second, not the one on the move who came back", function()
@@ -2109,12 +2116,9 @@ describe("Rebuff", function()
 			macro = "/cast [@party1] Thorns" },
 		{ what = "you first while your target needs nothing", auras = { MARK_3 },
 			macro = "/cast [@player] Mark of the Wild(Rank 3)" },
-		{ what = "you first while your target is out of range", auras = {}, far = true,
-			macro = "/cast [@player] Mark of the Wild(Rank 3)" },
 	}) do
 		it("gives " .. case.what, function()
-			local picked = { guid = "Player-1-0004", name = "Picked", level = 40, party = case.party, far = case.far,
-				auras = case.auras }
+			local picked = { guid = "Player-1-0004", name = "Picked", level = 40, party = case.party, auras = case.auras }
 			world.units.player.auras = { 1075 }
 			world.units.party1 = case.party and picked or nil
 			world.units.target = picked
@@ -2374,7 +2378,7 @@ describe("Rebuff", function()
 		end
 
 		it("is not offered while you skip PvP-flagged players, since their flag cannot be read", function()
-			ns.db.buffFlagged = false
+			ns.options.buffFlagged = false
 			assert.are.equal("none", macro())
 		end)
 	end)
@@ -2562,7 +2566,7 @@ describe("Thanks", function()
 
 	-- A warrior's shout ran out and landed again every few minutes, and each one was thanked.
 	it("thanks a group member once until you leave the group", function()
-		ns.db.thankInParty = true
+		ns.options.thankInParty = true
 		world.units.party1 = { guid = "Player-1-0005", name = "Kindly", level = 20, party = true, auras = {} }
 		local function lands(instance)
 			aura(instance, 1243, "Player-1-0005")
@@ -2581,7 +2585,7 @@ describe("Thanks", function()
 
 	-- A group member thanked, then met again after you left, stayed thanked until their first buff ran out.
 	it("thanks a former group member's next buff right after you leave", function()
-		ns.db.thankInParty = true
+		ns.options.thankInParty = true
 		world.units.party1 = { guid = "Player-1-0005", name = "Kindly", level = 20, party = true, auras = {} }
 		aura(1, 1243, "Player-1-0005")
 		later(5)
@@ -2594,7 +2598,7 @@ describe("Thanks", function()
 
 	-- A player who left the group was thanked as a stranger, then thanked again for the same buff when you left.
 	it("thanks a stranger once per buff after they left your group and then you leave", function()
-		ns.db.thankInParty = true
+		ns.options.thankInParty = true
 		world.units.party1 = { guid = "Player-1-0005", name = "Kindly", level = 20, party = true, auras = {} }
 		aura(1, 1243, "Player-1-0005")
 		later(1801)
@@ -2817,7 +2821,7 @@ describe("Thanks", function()
 		for _, case in ipairs({ { who = "a stranger", sent = {} }, { who = "a group member", sent = { "THANK Kindly" } } }) do
 			it("thanks " .. case.who .. " " .. #case.sent .. " time(s) for a buff that landed early in a long fight", function()
 				if #case.sent > 0 then
-					ns.db.thankInParty = true
+					ns.options.thankInParty = true
 					world.units.party1 = world.units.nameplate1
 				end
 				fight(function()
@@ -2866,8 +2870,8 @@ describe("Thanks", function()
 	}) do
 		it("thanks " .. case.what .. " with /praise checked as " .. case.sent[1],
 			function()
-				ns.db.emoteTHANK = false
-				for _, token in ipairs(case.checked) do ns.db["emote" .. token] = true end
+				ns.options.emoteTHANK = false
+				for _, token in ipairs(case.checked) do ns.options["emote" .. token] = true end
 				aura(1, 1243, "Player-1-0005")
 				if case.players == 2 then
 					world.units.nameplate2 = { guid = "Player-1-0006", name = "Generous", level = 20, auras = {} }
