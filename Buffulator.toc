@@ -6,6 +6,7 @@
 ## Version: @project-version@
 ## X-License: GPL-3.0
 ## X-Website: https://github.com/seriouslysean/Buffulator
+## X-Curse-Project-ID: 1899124
 ## SavedVariables: BuffulatorDB
 ## SavedVariablesPerCharacter: BuffulatorCharDB
 ## IconTexture: Interface\AddOns\Buffulator\Art\Icon
