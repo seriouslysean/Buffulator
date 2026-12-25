@@ -562,10 +562,13 @@ describe("Buff Next macro", function()
 	end)
 
 	-- A player whose level had not arrived was offered the top rank, which a low-level player cannot take.
-	it("passes over a player whose level is not known yet", function()
-		world.units.nameplate1 = { guid = "Player-1-0009", name = "Unknown", level = 0, auras = {} }
-		assert.are.equal("none", macro())
-	end)
+	-- One whose name had not loaded was looked for as Unknown, so the press missed and they were held back.
+	for what, unread in pairs({ level = { "Lowbie", 0 }, name = { UNKNOWNOBJECT, 40 } }) do
+		it("passes over a player whose " .. what .. " is not known yet", function()
+			world.units.nameplate1 = { guid = "Player-1-0009", name = unread[1], level = unread[2], auras = {} }
+			assert.are.equal("none", macro())
+		end)
+	end
 
 	local REST = "/click BuffulatorMacro"
 	local RESTED = REST .. "\n/castsequence [combat,@target,help,nodead][combat,@player] reset=target/combat Mark of the Wild, Thorns"
@@ -1224,6 +1227,23 @@ describe("Your target passed over", function()
 	it("says nothing about a target who is offered", function()
 		world.units.target = { guid = "Player-1-0003", name = "Rogue", level = 40, auras = {} }
 		assert.are.equal(0, #said(macro))
+	end)
+
+	-- The log said they were passed over while Buff Next offered them again.
+	it("says nothing about a target offered again after a failed cast", function()
+		local rogue = { guid = "Player-1-0003", name = "Rogue", level = 40, auras = {} }
+		world.units.nameplate1 = rogue
+		macro()
+		local button = _G.BuffulatorBuffNext
+		button.scripts.OnClick(button, "LeftButton", false)
+		client.Fire("UNIT_SPELLCAST_SENT", "player", "Rogue", "Cast-1", MARK_3)
+		client.Fire("UNIT_SPELLCAST_FAILED", "player", "Cast-1", MARK_3)
+		assert.are.equal("none", macro())
+		later(5)
+		world.units.target = rogue
+		local lines = said(macro)
+		assert.are.equal("Rogue", ns.CurrentNeed().name)
+		assert.are.equal(0, #lines)
 	end)
 
 	-- A target picked inside the scan line's 10 second gap still gets its line.
