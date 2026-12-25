@@ -352,7 +352,8 @@ local function Facts(unit)
 	facts.why = not told and "secret_unit" or not facts.friend and "not_friendly_player" or nil
 	if not facts.guid or not told or facts.friend then
 		local ok, read = pcall(FullName, unit)
-		facts.name = ok and Readable(read) and read or nil
+		-- A name not loaded yet reads as Unknown, which /targetexact would look for.
+		facts.name = ok and Readable(read) and read ~= UNKNOWNOBJECT and read or nil
 	end
 	facts.key = facts.guid or facts.name
 	if unit == "target" then
@@ -371,7 +372,7 @@ local function Facts(unit)
 		facts.pvp = pvp
 	end
 	-- Kept once complete: what the client has not told yet is asked for again at the next scan.
-	facts.kept = unit ~= "mouseover" and facts.guid ~= nil and facts.name ~= nil and facts.name ~= UNKNOWNOBJECT
+	facts.kept = unit ~= "mouseover" and facts.guid ~= nil and facts.name ~= nil
 		and facts.class ~= nil and facts.level ~= nil and facts.level ~= 0
 	return facts
 end

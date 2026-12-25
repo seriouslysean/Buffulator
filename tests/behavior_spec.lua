@@ -562,10 +562,13 @@ describe("Buff Next macro", function()
 	end)
 
 	-- A player whose level had not arrived was offered the top rank, which a low-level player cannot take.
-	it("passes over a player whose level is not known yet", function()
-		world.units.nameplate1 = { guid = "Player-1-0009", name = "Unknown", level = 0, auras = {} }
-		assert.are.equal("none", macro())
-	end)
+	-- One whose name had not loaded was looked for as Unknown, so the press missed and they were held back.
+	for what, unread in pairs({ level = { "Lowbie", 0 }, name = { UNKNOWNOBJECT, 40 } }) do
+		it("passes over a player whose " .. what .. " is not known yet", function()
+			world.units.nameplate1 = { guid = "Player-1-0009", name = unread[1], level = unread[2], auras = {} }
+			assert.are.equal("none", macro())
+		end)
+	end
 
 	local REST = "/click BuffulatorMacro"
 	local RESTED = REST .. "\n/castsequence [combat,@target,help,nodead][combat,@player] reset=target/combat Mark of the Wild, Thorns"
