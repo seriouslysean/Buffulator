@@ -556,7 +556,8 @@ local function NeedFor(facts)
 	-- (docs/design.md, "Buff Next").
 	local direct = unit == "player" or unit == "target" or facts.grouped
 	local name = direct and GetUnitName(unit, true) or facts.name
-	if not Readable(name) then
+	-- Your target's or group member's name not loaded yet would put Unknown on the line.
+	if not Readable(name) or name == UNKNOWNOBJECT then
 		return nil, "secret_name"
 	end
 	local worn = wearing[pick]

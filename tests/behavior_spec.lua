@@ -563,12 +563,15 @@ describe("Buff Next macro", function()
 	end)
 
 	-- A player whose level had not arrived was offered the top rank, which a low-level player cannot take.
-	-- One whose name had not loaded was looked for as Unknown, so the press missed and they were held back.
+	-- One whose name had not loaded was looked for as Unknown, so the press missed and they were held back. Your target
+	-- was named Unknown on the line.
 	for what, unread in pairs({ level = { "Lowbie", 0 }, name = { UNKNOWNOBJECT, 40 } }) do
-		it("passes over a player whose " .. what .. " is not known yet", function()
-			world.units.nameplate1 = { guid = "Player-1-0009", name = unread[1], level = unread[2], auras = {} }
-			assert.are.equal("none", macro())
-		end)
+		for _, unit in ipairs({ "nameplate1", "target" }) do
+			it("passes over a " .. unit .. " whose " .. what .. " is not known yet", function()
+				world.units[unit] = { guid = "Player-1-0009", name = unread[1], level = unread[2], auras = {} }
+				assert.are.equal("none", macro())
+			end)
+		end
 	end
 
 	local REST = "/click BuffulatorMacro"
