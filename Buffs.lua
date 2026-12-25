@@ -996,7 +996,9 @@ function ns.NextNeed(shown)
 		TraceScan(counts)
 	end
 	if logging then
-		local why = targetHidden and "secret_identity" or (targetKey and whyByKey[targetKey])
+		-- One whose failed cast is tried again is offered, not passed over.
+		local offered = answer and answer.key == targetKey
+		local why = targetHidden and "secret_identity" or (targetKey and not offered and whyByKey[targetKey])
 		local said = why and (targetKey or "?") .. why
 		if why and why ~= "not_friendly_player" and said ~= tracedTarget then
 			ns.module.log.working("target passed over", "name", targetName or "-", "reason", why)

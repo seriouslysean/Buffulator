@@ -1226,6 +1226,23 @@ describe("Your target passed over", function()
 		assert.are.equal(0, #said(macro))
 	end)
 
+	-- The log said they were passed over while Buff Next offered them again.
+	it("says nothing about a target offered again after a failed cast", function()
+		local rogue = { guid = "Player-1-0003", name = "Rogue", level = 40, auras = {} }
+		world.units.nameplate1 = rogue
+		macro()
+		local button = _G.BuffulatorBuffNext
+		button.scripts.OnClick(button, "LeftButton", false)
+		client.Fire("UNIT_SPELLCAST_SENT", "player", "Rogue", "Cast-1", MARK_3)
+		client.Fire("UNIT_SPELLCAST_FAILED", "player", "Cast-1", MARK_3)
+		assert.are.equal("none", macro())
+		later(5)
+		world.units.target = rogue
+		local lines = said(macro)
+		assert.are.equal("Rogue", ns.CurrentNeed().name)
+		assert.are.equal(0, #lines)
+	end)
+
 	-- A target picked inside the scan line's 10 second gap still gets its line.
 	it("says why for a target picked seconds after a scan line", function()
 		said(macro)
