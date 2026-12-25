@@ -136,23 +136,24 @@ local function Shade(on)
 end
 
 -- What the macro's button shows, set apart from its text: SetMacroSpell only changes a macro's icon, range and cooldown
--- (warcraft.wiki.gg, API SetMacroSpell), so no edit is made for a new buff.
-local faceSpell, faceUnit
+-- (warcraft.wiki.gg, API SetMacroSpell), so no edit is made for a new buff. It is given no unit: moving the same buff to or
+-- from you, your target or your mouseover takes the game about 5 ms on the Steam Deck.
+local faceSpell
 -- Whether the icon was set since the macros last changed: a macro made again has none.
 local faced = false
 -- The last buff shown, kept while nobody needs one.
 local restSpell
-local function Face(spellID, unit, force)
-	if faced and not force and spellID == faceSpell and unit == faceUnit then
+local function Face(spellID, force)
+	if faced and not force and spellID == faceSpell then
 		return
 	end
-	faced, faceSpell, faceUnit = true, spellID, unit
+	faced, faceSpell = true, spellID
 	local name = spellID and C_Spell.GetSpellName(spellID) or ""
 	local was = writing
 	writing = true
 	for _, index in ipairs(Ours()) do
 		if IsOurs(index) then
-			SetMacroSpell(index, name, unit)
+			SetMacroSpell(index, name)
 		end
 	end
 	writing = was
@@ -166,7 +167,7 @@ local function FaceNeed(need, force)
 	elseif not (restSpell and ns.CanGive(restSpell)) then
 		restSpell = select(2, ns.FightLine()) or restSpell
 	end
-	Face(restSpell, need and need.unit, force)
+	Face(restSpell, force)
 	Shade(need == nil)
 end
 

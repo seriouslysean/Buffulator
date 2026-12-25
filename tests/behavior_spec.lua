@@ -230,7 +230,8 @@ end
 client.unset.MacroFrame = true -- Blizzard_MacroUI loads as its window first opens.
 -- The name and unit a macro's button shows, apart from its text and icon.
 SetMacroSpell = function(index, name, unit)
-	world.faces = (world.faces or 0) + ((world.macros[index].face or {})[1] ~= name and 1 or 0)
+	local face = world.macros[index].face or {}
+	world.faces = (world.faces or 0) + ((face[1] ~= name or face[2] ~= unit) and 1 or 0)
 	world.macros[index].face = { name, unit }
 end
 -- Two bar buttons: one holds the macro, one another action. Each keeps the color its icon was last given.
@@ -579,7 +580,7 @@ describe("Buff Next macro", function()
 	it("keeps one fixed line in the macro at rest, showing the next buff, darkened while nobody needs one", function()
 		world.units.nameplate1 = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }
 		macro()
-		assert.are.same({ RESTED, 134400, { "Mark of the Wild", "nameplate1" } }, { world.macros[1].body, world.macros[1].icon, world.macros[1].face })
+		assert.are.same({ RESTED, 134400, { "Mark of the Wild" } }, { world.macros[1].body, world.macros[1].icon, world.macros[1].face })
 		world.units.nameplate1 = nil
 		macro()
 		assert.are.same({ RESTED, 134400, { "Mark of the Wild" } }, { world.macros[1].body, world.macros[1].icon, world.macros[1].face })
@@ -587,7 +588,7 @@ describe("Buff Next macro", function()
 		assert.are_not.same({ 0.4, 0.4, 0.4 }, OTHER_BAR.icon.color)
 	end)
 
-	-- Each change of the icon to or from the question mark took the game about 5 ms.
+	-- Each change of the icon took the game about 5 ms: to or from the question mark, or the same buff for you after them.
 	it("changes the icon's color, never the icon, as the last player who needs a buff leaves and one comes", function()
 		local lowbie = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }
 		world.units.nameplate1 = lowbie
@@ -600,6 +601,9 @@ describe("Buff Next macro", function()
 		world.units.nameplate1 = lowbie
 		macro()
 		assert.are.same({ 1, 1, 1 }, BAR.icon.color)
+		world.units.player.auras = {}
+		macro()
+		assert.are.equal("player", ns.CurrentNeed().unit)
 		assert.are.equal(before, world.faces)
 	end)
 
@@ -626,10 +630,10 @@ describe("Buff Next macro", function()
 		macro()
 		run()
 		later(0)
-		assert.are.same({ "Mark of the Wild", "nameplate1" }, world.macros[1].face)
+		assert.are.same({ "Mark of the Wild" }, world.macros[1].face)
 		ns.settings.buffTHORNS:SetValue(false)
 		macro()
-		assert.are.same({ "Mark of the Wild", "nameplate1" }, world.macros[1].face)
+		assert.are.same({ "Mark of the Wild" }, world.macros[1].face)
 	end)
 
 	-- Each of these left an old list in the macro for a fight to cast from.
@@ -901,7 +905,7 @@ describe("Buff Next macro", function()
 		macro()
 		MacroFrame = nil
 		assert.are.equal(before, during)
-		assert.are.same({ "Mark of the Wild", "nameplate1" }, world.macros[1].face)
+		assert.are.same({ "Mark of the Wild" }, world.macros[1].face)
 	end)
 
 	-- Dead, you were offered the players around you.
