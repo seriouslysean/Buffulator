@@ -121,20 +121,12 @@ function ns.FlaggedChanged()
 	ns.RequestRefresh()
 end
 
--- Each option on the page is listed for the log's state line (ns.module.state), and each change goes to the working
--- log, after the row's own change handler.
+-- Each option on the page is listed for the log's state line (ns.module.state).
 ns.optionKeys = {}
-local function Logged(rows)
+local function Listed(rows)
 	for _, row in ipairs(rows) do
-		local own, key = row.onChange, row.key
-		if key then
-			ns.optionKeys[#ns.optionKeys + 1] = key
-			row.onChange = function(value)
-				if own then
-					own(value)
-				end
-				ns.module.log.working("setting changed", "name", key, "value", value)
-			end
+		if row.key then
+			ns.optionKeys[#ns.optionKeys + 1] = row.key
 		end
 	end
 	return rows
@@ -166,13 +158,13 @@ function ns.InitSettings()
 	toolkit:RememberOnce(ns.module, ns.account, "plateSettingsTold")
 	toolkit:RememberOnce(ns.module, ns.account, "macroFullTold")
 	ns.settings = toolkit:BuildOptions(module, ns.options, {
-		{ heading = L["Buffs"], place = "features", rows = Logged(BuffSectionRows()) },
+		{ heading = L["Buffs"], place = "features", rows = Listed(BuffSectionRows()) },
 		-- The switch, then its children, then its choice (toolkit docs/options.md, "Order and grouping").
-		{ heading = L["Thanks"], place = "features", rows = Logged(ThanksRows()) },
-		{ heading = L["Thankful"], place = "features", rows = Logged(EmoteRows("thankful")) },
-		{ heading = L["Respectful"], place = "features", rows = Logged(EmoteRows("respectful")) },
-		{ heading = L["Friendly"], place = "features", rows = Logged(EmoteRows("friendly")) },
-		{ heading = L["Playful"], place = "features", rows = Logged(EmoteRows("playful")) },
+		{ heading = L["Thanks"], place = "features", rows = Listed(ThanksRows()) },
+		{ heading = L["Thankful"], place = "features", rows = Listed(EmoteRows("thankful")) },
+		{ heading = L["Respectful"], place = "features", rows = Listed(EmoteRows("respectful")) },
+		{ heading = L["Friendly"], place = "features", rows = Listed(EmoteRows("friendly")) },
+		{ heading = L["Playful"], place = "features", rows = Listed(EmoteRows("playful")) },
 	})
 	toolkit:RegisterCommands(module, ns.commands)
 	toolkit:FinishModule(module)
