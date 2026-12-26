@@ -2738,7 +2738,7 @@ describe("Thanks", function()
 			world.aurasHidden = true
 			later(1)
 			during()
-			later(11)
+			later(2)
 			world.combat, world.aurasHidden = false, false
 			client.Fire("PLAYER_REGEN_ENABLED")
 			later(11)
@@ -2759,7 +2759,7 @@ describe("Thanks", function()
 			assert.is_true(world.lineFrame.back.shown)
 			-- Past the off-screen limit first, whose own look would hide a late one.
 			later(20)
-			later(79)
+			later(88)
 			later(0)
 			assert.is_false(world.lineFrame.back.shown)
 		end)
@@ -2806,10 +2806,12 @@ describe("Thanks", function()
 
 		-- With buffs readable again but their times still hidden, the catch-up waits for the next update.
 		it("thanks them once their times read after the fight", function()
-			fight(function()
-				landsHidden()
-				world.timesHidden = SECRET
-			end)
+			world.combat = true
+			client.Fire("PLAYER_REGEN_DISABLED")
+			landsHidden()
+			world.combat, world.timesHidden = false, SECRET
+			client.Fire("PLAYER_REGEN_ENABLED")
+			later(4)
 			assert.are.same({}, world.emotes)
 			world.timesHidden = nil
 			client.Fire("UNIT_AURA", "player", { addedAuras = {} })
@@ -2835,7 +2837,7 @@ describe("Thanks", function()
 			landsHidden()
 			world.combat = false
 			client.Fire("PLAYER_REGEN_ENABLED")
-			later(5)
+			later(1)
 			fight(function() end)
 			assert.are.same({ "THANK Kindly" }, world.emotes)
 		end)
@@ -2861,6 +2863,8 @@ describe("Thanks", function()
 				client.Fire("UNIT_AURA", "player", { addedAuras = { { auraInstanceID = aura, spellId = 1243,
 					isHelpful = true, duration = 1800, expirationTime = aura.expires } } })
 				world.aurasHidden = true
+				-- Past the longest Quick wait, so the thanks is out before the fight ends.
+				later(2.6)
 			end)
 			later(60)
 			assert.are.same({ "THANK Kindly" }, world.emotes)
@@ -2873,22 +2877,26 @@ describe("Thanks", function()
 				hiddenUpdate()
 			end)
 			table.remove(world.units.player.auras)
-			later(40)
+			later(48)
 			aura(9, 1243, "Player-1-0005")
 			later(11)
 			assert.are.same({ "THANK Kindly", "THANK Kindly" }, world.emotes)
 		end)
 
-		-- A stranger was thanked ten minutes after their buff, long gone.
-		for _, case in ipairs({ { who = "a stranger", sent = {} }, { who = "a group member", sent = { "THANK Kindly" } } }) do
-			it("thanks " .. case.who .. " " .. #case.sent .. " time(s) for a buff that landed early in a long fight", function()
-				if #case.sent > 0 then
+		-- A nod went out up to 25 seconds after its buff, once the fight was over.
+		for _, case in ipairs({
+			{ who = "a stranger", age = 5, sent = {} },
+			{ who = "a group member", age = 5, sent = {}, party = true },
+			{ who = "a group member", age = 4, sent = { "THANK Kindly" }, party = true },
+		}) do
+			it("thanks " .. case.who .. " " .. #case.sent .. " time(s) when the fight ends " .. case.age .. " seconds after their buff", function()
+				if case.party then
 					ns.options.thankInParty = true
 					world.units.party1 = world.units.nameplate1
 				end
 				fight(function()
 					landsHidden()
-					later(30)
+					later(case.age - 2)
 				end)
 				assert.are.same(case.sent, world.emotes)
 			end)

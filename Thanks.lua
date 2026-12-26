@@ -6,6 +6,8 @@ local _, ns = ...
 local MIN_DURATION = 60
 -- Each further player's buff restarts the wait, but a thanks never waits longer than this.
 local MAX_WAIT = 10
+-- A buff read this long after it landed, as one from early in a fight is, gets no thanks: it would come out of nowhere.
+local LATE_SECONDS = 5
 
 -- The emotes offered, by their heading on the options page and in its order (docs/design.md, "Emotes"), each with the number
 -- of its game strings (EMOTEnn_CMD1 is its slash command in the player's language).
@@ -169,7 +171,7 @@ local function Landed(aura)
 			spellID = ns.toolkit.Readable(aura.spellId) and aura.spellId or nil }
 	end
 	ns.IncomingLanded(at)
-	ns.module.log.working("buffed by", "name", name, "spell", aura.spellId)
+	ns.module.log.working("buffed by", "name", name, "spell", aura.spellId, "age_s", now - at)
 	if Quiet() then
 		return Skip(aura, "quiet")
 	end
@@ -177,8 +179,7 @@ local function Landed(aura)
 		or (thankedInGroup[guid] and C_PartyInfo.IsGUIDInGroup(guid)) then
 		return Skip(aura, "thanked")
 	end
-	-- Landed early in a long fight: a player outside your group is likely gone, as for the offer by name.
-	if now - at >= ns.OFF_SCREEN_SECONDS and not C_PartyInfo.IsGUIDInGroup(guid) then
+	if now - at >= LATE_SECONDS then
 		return Skip(aura, "late")
 	end
 	-- A second buff from a player already waited for leaves the wait alone, so their thanks goes out while they are near.
@@ -226,7 +227,7 @@ end
 
 -- When the fight not yet caught up began, and the aura instances worn then. Blizzard's aura frames read every aura again
 -- as a fight starts and ends (Blizzard_AuraContainer/Blizzard_CustomAuraContainer.lua, FullAuraRefreshEvents). Once buffs
--- read again, a buff that began after this, by its end less its duration, landed in the fight and is thanked then, unless
+-- read again, a buff that began after this, by its end less its duration, landed in the fight and goes to Landed, unless
 -- its instance was worn as it began: a refresh in place moves its end but keeps its instance. The start alone decides
 -- when the instances could not be read as it began.
 local fightAt, wornAtFight
