@@ -1653,6 +1653,32 @@ describe("Casters first", function()
 		end
 	end)
 
+	-- All 16 tooltips were one sentence, so none said what its emote does. The lines are English only.
+	it("says in each emote's tooltip what the game prints for it, on an English client", function()
+		local SENTENCE = "Add this emote to the ones chosen at random for a thanks."
+		local function tooltips()
+			client.rows = {}
+			ns.InitSettings()
+			local found = {}
+			for _, row in ipairs(client.rows) do
+				if row.tooltip and row.tooltip:find(SENTENCE, 1, true) then
+					found[row.checkbox] = row.tooltip
+				end
+			end
+			return found
+		end
+		local shown = tooltips()
+		assert.are.equal(SENTENCE .. "\n\nTarget: You thank <Target>.\n\nNo target: You thank everyone around you.", shown[_G.EMOTE98_CMD1])
+		for _, emote in ipairs(ns.EMOTES) do
+			assert.are_not.equal(SENTENCE, shown[_G["EMOTE" .. emote.number .. "_CMD1"]])
+		end
+		local locale = GetLocale
+		GetLocale = function() return "deDE" end
+		shown = tooltips()
+		GetLocale = locale
+		assert.are.equal(SENTENCE, shown[_G.EMOTE98_CMD1])
+	end)
+
 	it("shows no such row to a druid", function()
 		assert.is_nil(ns.settings.buffNoManaARCANE_INTELLECT)
 	end)

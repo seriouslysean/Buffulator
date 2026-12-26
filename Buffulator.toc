@@ -21,6 +21,7 @@ Libs\JigBoltgripToolkit\Work.lua
 
 Locales\enUS.lua
 Data\Seed.lua
+Data\EmoteText.lua
 Core.lua
 Voice.lua
 Settings.lua

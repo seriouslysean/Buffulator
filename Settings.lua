@@ -18,6 +18,19 @@ local DELAY_CHOICES = {
 	{ value = "relaxed", label = L["Relaxed"], description = L["Send the emote about three seconds after the buff."] },
 }
 
+-- What the game prints for the emote at one player and at nobody, below the sentence as Blizzard lists a setting's options
+-- (Blizzard_Settings.lua, CreateOptionsInitTooltip). The shipped lines are English, so another language shows none.
+local function EmoteTooltip(token)
+	local tooltip = L["Add this emote to the ones chosen at random for a thanks."]
+	local text = GetLocale() == "enUS" and ns.EMOTE_TEXT[token]
+	if not text then
+		return tooltip
+	end
+	return ("%s\n\n%s: %s\n\n%s: %s"):format(tooltip,
+		HIGHLIGHT_FONT_COLOR:WrapTextInColorCode(TARGET), text.target:format("<" .. TARGET .. ">"),
+		HIGHLIGHT_FONT_COLOR:WrapTextInColorCode(RADIAL_LABEL_NO_TARGET), text.alone)
+end
+
 -- One checkbox per emote of a group, labeled with the game's own slash command in the player's language.
 local function EmoteRows(group)
 	local rows = {}
@@ -26,7 +39,7 @@ local function EmoteRows(group)
 			local key = "emote" .. emote.token
 			rows[#rows + 1] = { kind = "checkbox", key = key, label = _G["EMOTE" .. emote.number .. "_CMD1"],
 				default = DEFAULTS[key] or false, under = "thank",
-				tooltip = L["Add this emote to the ones chosen at random for a thanks."] }
+				tooltip = EmoteTooltip(emote.token) }
 		end
 	end
 	return rows

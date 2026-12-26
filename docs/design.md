@@ -186,6 +186,7 @@ The emotes offered, in options order, with what each shows at one player and at 
 | `/flex` | Jig flexes at you. Oooooh so strong! | Jig flexes his muscles. Oooooh so strong! | Yes |
 | `/roar` | Jig roars with bestial vigor at you. So fierce! | Jig roars with bestial vigor. So fierce! | Yes |
 
+- Say in each emote's tooltip what you read when it goes to one player and when it goes to nobody, below the sentence, in the shape of the game's own option tooltips (source, `Blizzard_Settings_Shared/Blizzard_Settings.lua`, `CreateOptionsInitTooltip`). `Target` and `No target` are the game's own words. The lines ship in `Data/EmoteText.lua`, as no game function gives them. They are English, so another language shows the sentence alone. Not seen in game.
 - Start with `/thank` alone checked, the game's default thank emote.
 - Pick one checked emote at random for each thanks. Skip the last one sent while another is checked.
 - Send only the emotes the player checked, at one player or at several.
