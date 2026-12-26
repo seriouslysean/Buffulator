@@ -1669,8 +1669,11 @@ describe("Casters first", function()
 		end
 		local shown = tooltips()
 		assert.are.equal(SENTENCE .. "\n\nTarget: You thank <Target>.\n\nNo target: You thank everyone around you.", shown[_G.EMOTE98_CMD1])
+		local seen = { [SENTENCE] = true }
 		for _, emote in ipairs(ns.EMOTES) do
-			assert.are_not.equal(SENTENCE, shown[_G["EMOTE" .. emote.number .. "_CMD1"]])
+			local tooltip = shown[_G["EMOTE" .. emote.number .. "_CMD1"]]
+			assert.is_nil(seen[tooltip])
+			seen[tooltip] = true
 		end
 		local locale = GetLocale
 		GetLocale = function() return "deDE" end
@@ -2764,8 +2767,9 @@ describe("Thanks", function()
 			assert.is_false(world.lineFrame.back.shown)
 		end)
 
+		-- Each worn a second only, or the limit on a late thanks would hide it.
 		it("thanks no buff worn before the fight", function()
-			blessing(60)
+			blessing(1)
 			fight(function() end)
 			assert.are.same({}, world.emotes)
 		end)
@@ -2777,7 +2781,7 @@ describe("Thanks", function()
 
 		-- Hidden buffs may read as none at all, which would take every buff worn for new.
 		it("thanks nothing worn before a fight when hidden buffs read as none as it starts", function()
-			blessing(60)
+			blessing(1)
 			world.secret = "none"
 			fight(function() end, true)
 			assert.are.same({}, world.emotes)
@@ -2785,7 +2789,7 @@ describe("Thanks", function()
 
 		-- An update may give every aura a new instance, so one worn before was taken as new.
 		it("thanks nothing worn before the fight when an update in it gives buffs new instances", function()
-			local worn = blessing(60)
+			local worn = blessing(1)
 			fight(function()
 				local auras = world.units.player.auras
 				auras[#auras] = { 1243, expires = worn.expires, duration = 1800, caster = "Player-1-0005" }
@@ -2865,6 +2869,7 @@ describe("Thanks", function()
 				world.aurasHidden = true
 				-- Past the longest Quick wait, so the thanks is out before the fight ends.
 				later(2.6)
+				assert.are.same({ "THANK Kindly" }, world.emotes)
 			end)
 			later(60)
 			assert.are.same({ "THANK Kindly" }, world.emotes)
