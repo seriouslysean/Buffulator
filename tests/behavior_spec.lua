@@ -384,6 +384,8 @@ local function macro()
 	tell()
 	ns.RequestRefresh()
 	later(0)
+	-- The macro's first icon comes a frame after its text.
+	later(0)
 	return _G.BuffulatorBuffNext:GetAttribute("macrotext") or "none"
 end
 local HEAD = "#showtooltip\n/stopmacro [combat]\n"
@@ -710,6 +712,30 @@ describe("Buff Next macro", function()
 		local before = world.macros[1].body
 		macro()
 		assert.are.same({ REST, RESTED, { "Mark of the Wild" } }, { before, world.macros[1].body, world.macros[1].face })
+	end)
+
+	-- Written and given its icon in one frame, the macro made the slowest frame of a login, 14 to 15 ms.
+	it("gives a macro written at login its icon a frame later", function()
+		reset()
+		world.macros[1] = { name = "Buffulator", body = REST }
+		start()
+		ns.RequestRefresh()
+		later(0)
+		local body, face = world.macros[1].body, world.macros[1].face
+		later(0)
+		assert.are.same({ RESTED, "none", { "Mark of the Wild" } }, { body, face or "none", world.macros[1].face })
+	end)
+
+	-- The game hands the text back with a line break at its end, so every session wrote the same text again.
+	it("writes nothing at login when the macro holds its text already", function()
+		reset()
+		world.macros[1] = { name = "Buffulator", body = RESTED .. "\n" }
+		start()
+		local edit, edits = EditMacro, 0
+		EditMacro = function(...) edits = edits + 1 edit(...) end
+		macro()
+		EditMacro = edit
+		assert.are.same({ 0, { "Mark of the Wild" } }, { edits, world.macros[1].face })
 	end)
 
 	it("lights the icon through a fight, when a press casts from the list", function()

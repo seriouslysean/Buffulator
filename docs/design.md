@@ -108,6 +108,8 @@ Buffulator's own rules and choices, each with the evidence behind it. What the g
   - `/targetexact First Surname` finds a stranger whose name has a space: five casts landed (Mac, 2026-12-23, build 5719fc8).
   - Not seen: `/cast [@mouseover]` on a stranger.
 - Find the macro by its name and `/click` line.
+- Compare the macro's text without the space at its end. The game hands it back with a line break added (seen by another toolkit module, 2026-11-29, client build 71139). Compared as it was, the macro was written once in each of the 48 sessions that wrote it, 5.2 ms on average, though the fight's list read the same in every fight of theirs (Steam Deck, 2026-12-25 to 2026-12-27). Not seen in game: a login that writes nothing.
+- Give a macro its first icon a frame after its text. Together they made 36 slow frames in those sessions, 14.0 ms in the middle and 16.5 at worst. Less the write they come to 8.0 and 10.1. Until then the icon is the question mark either way. Not seen in game.
 - Read the macro list again after a macro change Buffulator did not make, before making the macro, and when a listed macro no longer matches.
 - Check each listed macro just before its edit, so a stale list never writes over a macro of the player's.
 - Change no macro on a press too early to cast: one with more of the cooldown left than the game's queue (`C_Spell.GetSpellQueueWindow`) keeps. It read 400, so milliseconds (client build 71346, Steam Deck, 2026-12-14). Each press changes it twice, and a change took 3.3 ms on average over 177 with 7 action slots holding a macro, and about 6.5 ms with 14 (Steam Deck, 2026-12-13 and 2026-12-14). 26 of 95 presses in a crowd came too early.

@@ -26,12 +26,10 @@ button:SetAttribute("type", "macro")
 -- key binding both cast (SecureActionButton_OnClick, Blizzard_FrameXML/SecureTemplates.lua).
 button:SetAttribute("useOnKeyDown", false)
 
--- The button's text last asked for, and per macro the text asked for and what the game held right after. A different held text
--- later means the player changed the macro, and it is written again.
+-- The button's text last asked for.
 local wantedText
 -- The spell the text casts. The text outlasts the need through a fight, so it is kept with the text.
 local wantedSpell
-local asked, held = {}, {}
 -- The macros changed since they were last read, so they are read again; a scan runs far more often than that.
 local unread = true
 -- A press's cast was still in the macro when a fight began.
@@ -64,9 +62,13 @@ local function Ours()
 	return ours
 end
 
+-- The game hands a macro's text back with a line break added at the end.
+local function Holds(index, body)
+	return GetMacroBody(index):gsub("%s+$", "") == body
+end
+
 -- Writes body into our macros where it is not there already. EditMacro fires UPDATE_MACROS inside the call, whose handler
--- comes back to UpdateMacro; held is set first, so that call matches and stops.
--- True when it edited one.
+-- stops while writing is set. True when it edited one.
 local function Write(body, icon, force)
 	local was, edited = writing, false
 	writing = true
@@ -76,12 +78,9 @@ local function Write(body, icon, force)
 		for _, index in ipairs(Ours()) do
 			if not IsOurs(index) then
 				listed = false
-			elseif force or (GetMacroBody(index) ~= body
-				and not (asked[index] == body and held[index] == GetMacroBody(index))) then
+			elseif force or not Holds(index, body) then
 				edited = true
-				asked[index], held[index] = body, body
 				EditMacro(index, MACRO_NAME, icon, body)
-				held[index] = GetMacroBody(index)
 			end
 		end
 		if listed then
@@ -219,6 +218,12 @@ function ns.UpdateMacro(need, fight)
 		restBody, unread = body, true
 	end
 	local wrote = SetRest(leftover)
+	-- The text and the icon take the game about 6 ms each on the Steam Deck. With no icon set yet, as at login, it waits for
+	-- the next frame.
+	if wrote and not faced and not fight then
+		ns.RequestRefresh()
+		return
+	end
 	FaceNeed(text and need or nil, wrote)
 end
 
@@ -379,8 +384,6 @@ local function Make()
 	ns.account.macroFullTold = nil
 	restBody = nil
 	listed, faced = false, false
-	wipe(asked)
-	wipe(held)
 	ns.RequestRefresh()
 	ns.toolkit:Print(L["%s macro created in General Macros. Drag it to an action bar."]:format(addonName))
 end
