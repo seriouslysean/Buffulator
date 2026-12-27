@@ -128,12 +128,15 @@ Buffulator's own rules and choices, each with the evidence behind it. What the g
 - Set a fight's list as the fight starts, in `PLAYER_REGEN_DISABLED` (toolkit decision 0134): `/castsequence [combat,@target,help,nodead][combat,@player] reset=target/combat`, then every buff you can give.
   - Every buff in pass order, a long buff before a short one, whatever you wear. A blessing is the one of yours you wear as the fight starts, else the first for your class.
   - A press casts the next one on your friendly target, or on you. A new target or the fight's end starts the list over, and so does its last step (source, `Blizzard_ChatFrameBase/Shared/CastSequenceManager.lua:44-50`).
-  - A step moves on only when its cast lands. A target who cannot take a step, too low for its rank or wearing a stronger one, holds the list there until you change target. Known gap: the button does not show it, but the game says why in red. Four presses on a friendly target each said "Target is too low level" (Steam Deck, 2026-12-19, build 130fb4d).
+  - A step moves on only when its cast lands. A target who cannot take a step, too low for its rank or wearing a stronger one, holds the list there until you change target. The icon stays on that step, and the game says why in red. Four presses on a friendly target each said "Target is too low level" (Steam Deck, 2026-12-19, build 130fb4d).
   - Known gap: a paladin who unlearns the blessing they still wear gets no blessing in the list until it runs out.
   - It casts on a PvP-flagged target you picked, whatever Buff PvP-Flagged Players says. No macro condition reads the flag.
   - It casts every buff on whoever you target, past the rules for who may take one: Thorns on a non-tank, a druid buff on a druid, and Intellect or Spirit on a warrior or rogue. No macro condition reads them.
-  - A reload in a fight sets no list on the key, so it casts nothing until the next fight. Attributes cannot be set under lockdown. The macro still holds its list.
-  - Show the list's first buff through the fight, whatever step the list is on. Left to the game the icon was the question mark a second into each of 8 fights, with no press made (Mac, 2026-12-23, build 5719fc8), and an icon set to a spell stays on that spell (Steam Deck, 2026-12-18, build 130fb4d). Not seen: the first buff's icon in a fight.
+  - A reload in a fight sets no list on the key, so it casts nothing until the next fight. Attributes cannot be set under lockdown. The macro still holds its list, but its icon does not follow the steps.
+  - Show the buff the next press casts. After each cast that lands and each new target, read the step Blizzard is on (`QueryCastSequence`, source, `CastSequenceManager.lua:205`) and set the icon with `SetMacroSpell`. An icon set to a spell stays on that spell until it is set again (Steam Deck, 2026-12-18, build 130fb4d).
+    - Each change takes the game about 5 ms outside a fight on the Steam Deck. A fight has one for each cast that moves the list on, and never two in one frame.
+    - Not seen in game: the icon changing in a fight, and what that costs.
+    - Not used: the game's own `#showtooltip`. The icon was the question mark a second into each of 8 fights, with no press made (Mac, 2026-12-23, build 5719fc8). That build had just set the icon to no spell and had no `#showtooltip` in the macro, so the line alone is not tested.
   - With all your buffs on and no target, a press casts your buffs again.
   - The macro and the button kept a one-buff line through the fight, and the edit took 6.5 ms (Steam Deck, 2026-12-18, build de4adb8).
   - Mark and Thorns both landed on you in five fights (Steam Deck, 2026-12-21, build 59b7a5b). A press on a friendly target goes to them. Not seen: one that lands.

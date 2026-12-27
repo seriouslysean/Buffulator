@@ -38,8 +38,9 @@ local unread = true
 local leftover = false
 -- The fight's list is set, and holds until the fight ends.
 local fightSet = false
--- The fight list's spell names, and when Buff Next was last pressed in the fight.
-local fightNames, fightPressedAt = {}, nil
+-- The fight list's spells by step and by name, the text Blizzard counts its steps under, and when Buff Next was last pressed
+-- in the fight.
+local fightSpells, fightNames, fightSequence, fightPressedAt = {}, {}, nil, nil
 
 -- Ours are the general macros of this name holding our line; the player's own macro of this name is never edited.
 -- The list is read again only after a change Buffulator did not make: its own edit keeps the name, so no index moves.
@@ -281,7 +282,8 @@ end)
 local MACRO_CHARS = 255 -- Blizzard_MacroUI.xml, the macro text box's letters
 local FIGHT_HEAD = "/castsequence [combat,@target,help,nodead][combat,@player] reset=target/combat "
 function ns.FightLine()
-	local names, first = {}, nil
+	local names = {}
+	wipe(fightSpells)
 	wipe(fightNames)
 	-- A spell with no name is passed over. The list stops at the first name that does not fit.
 	for _, entry in ipairs(ns.FightSpells()) do
@@ -292,12 +294,27 @@ function ns.FightLine()
 				break
 			end
 			names[#names + 1] = name
+			fightSpells[#names] = entry.spellID
 			fightNames[name] = true
-			first = first or entry.spellID
 		end
 	end
-	return first and FIGHT_HEAD .. table.concat(names, ", ") or nil, first
+	return names[1] and FIGHT_HEAD .. table.concat(names, ", ") or nil, fightSpells[1]
 end
+
+-- In a fight the icon is the buff the next press casts: the step Blizzard's own count is on. It is set with SetMacroSpell,
+-- as the game refuses EditMacro in a fight.
+local FightFace = ns.toolkit:Coalesce(ns.module, function()
+	local step = fightSet and QueryCastSequence(fightSequence)
+	local spellID = step and fightSpells[step]
+	if spellID and spellID ~= faceSpell then
+		Face(spellID)
+		ns.module.log.working("fight face", "step", step, "spell", spellID)
+	end
+end, 0, "fight face")
+-- What moves the list on or starts it over (CastSequenceManager.lua). Asked for only in a fight, and read a frame later,
+-- once Blizzard has counted.
+local fightFrame = ns.toolkit:EventFrame(ns.module, { UNIT_SPELLCAST_SUCCEEDED = FightFace, PLAYER_TARGET_CHANGED = FightFace },
+	{ later = { UNIT_SPELLCAST_SUCCEEDED = true, PLAYER_TARGET_CHANGED = true } })
 
 -- As a fight starts, the button takes the line. Set in PLAYER_REGEN_DISABLED, before lockdown. The first refresh after the
 -- fight puts the normal text back.
@@ -312,8 +329,9 @@ function ns.FightCast()
 	end
 	-- A press's cast still in the macro goes, and so does a list grown old since the last refresh.
 	ns.UpdateMacro(ns.CurrentNeed(), true)
-	fightSet = true
-	-- The list's first buff all fight: left to the game, the icon stayed the question mark (docs/design.md, "Buff Next").
+	fightSet, fightSequence = true, line:match("reset=.*")
+	fightFrame:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
+	fightFrame:RegisterEvent("PLAYER_TARGET_CHANGED")
 	Face(first)
 	Shade(false)
 	wantedText, wantedSpell = "#showtooltip\n" .. line, first
@@ -340,6 +358,7 @@ end
 function ns.FightOver()
 	fightSet = false
 	fightPressedAt = nil
+	fightFrame:UnregisterAllEvents()
 end
 
 -- Each press in a fight, by path, for the working log.
