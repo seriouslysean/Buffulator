@@ -117,7 +117,7 @@ local function BuffSectionRows()
 			onChange = Refresh },
 		{ kind = "checkbox", key = "buffFlagged", label = L["Buff PvP-Flagged Players"], default = DEFAULTS.buffFlagged,
 			tooltip = L["Buff players outside your group who are flagged for PvP. Buffing them will flag you for PvP."],
-			onChange = function() ns.FlaggedChanged() end },
+			onChange = function(on) ns.FlaggedChanged(on) end },
 	}
 	for _, row in ipairs(BuffRows()) do
 		rows[#rows + 1] = row
@@ -125,9 +125,12 @@ local function BuffSectionRows()
 	return rows
 end
 
--- Any change here is the player's answer, so the first-time chat line is never said (Buffs.lua).
-function ns.FlaggedChanged()
-	ns.account.pvpAsked = true
+-- Turning it off is the player's answer, so the first-time chat line is never said (Buffs.lua). It starts on, and the page's
+-- Defaults calls this with on for a player who never touched it (Blizzard_Setting.lua, ApplyValue).
+function ns.FlaggedChanged(on)
+	if not on then
+		ns.account.pvpAsked = true
+	end
 	ns.RequestRefresh()
 end
 

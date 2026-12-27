@@ -2560,9 +2560,19 @@ describe("PvP-flagged strangers", function()
 	end)
 
 	it("never warns a player who chose on the options page", function()
+		ns.settings.buffFlagged:SetValue(false)
 		ns.settings.buffFlagged:SetValue(true)
 		assert.are.equal(BUFF_FLAGGED, macro())
 		assert.are.equal(0, warnings())
+	end)
+
+	-- Defaults used up the warning, so every character of the account was flagged with none.
+	it("still warns a player who pressed Defaults without choosing", function()
+		for _, setting in pairs(ns.settings) do
+			setting:SetValueToDefault()
+		end
+		macro()
+		assert.are.equal(1, warnings())
 	end)
 end)
 
