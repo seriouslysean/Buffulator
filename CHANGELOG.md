@@ -1,14 +1,12 @@
 # Changelog
 
-## Unreleased
-
-First beta.
+## v0.1.0-beta.1 (2026-12-27)
 
 ### Added
 
-- The next player near you who needs a buff, shown under your portrait
-- One button, from a key or a macro on any bar, that buffs them at the best rank they can take
-- In a fight, Buff Next casts your buffs sequentially, on your target or on you
-- A macro, Buffulator, made for you in General Macros
-- Buffs from druids, mages, priests and paladins
-- A thank you emote when another player buffs you
+- Buffs the next player who needs one of yours
+- Picks the best rank and blessing for each player
+- Casts your buffs sequentially during a fight
+- Shows who's next under your portrait
+- Thanks players who buff you with an emote
+- Works with a controller
