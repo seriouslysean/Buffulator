@@ -798,13 +798,13 @@ describe("Buff Next macro", function()
 		local shown = { world.macros[1].face[1] }
 		-- Blizzard counts the step after Buffulator hears the event.
 		for _, moved in ipairs({ { "UNIT_SPELLCAST_SUCCEEDED", 2 }, { "UNIT_SPELLCAST_SUCCEEDED", 1 },
-			{ "UNIT_SPELLCAST_SUCCEEDED", 2 }, { "PLAYER_TARGET_CHANGED", 1 } }) do
+			{ "UNIT_SPELLCAST_SUCCEEDED", 2 }, { "PLAYER_TARGET_CHANGED", 1 }, { "UNIT_SPELLCAST_SUCCEEDED", 2 }, { "PLAYER_DEAD", 1 } }) do
 			client.Fire(moved[1], "player", "Cast-1", THORNS)
 			step = moved[2]
 			later(0)
 			shown[#shown + 1] = world.macros[1].face[1]
 		end
-		assert.are.same({ "Mark of the Wild", "Thorns", "Mark of the Wild", "Thorns", "Mark of the Wild" }, shown)
+		assert.are.same({ "Mark of the Wild", "Thorns", "Mark of the Wild", "Thorns", "Mark of the Wild", "Thorns", "Mark of the Wild" }, shown)
 		-- A cast that lands as the fight ends changes no icon, where each change takes the game about 5 ms.
 		local changes = world.faces
 		client.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-2", THORNS)

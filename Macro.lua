@@ -313,8 +313,9 @@ local FightFace = ns.toolkit:Coalesce(ns.module, function()
 end, 0, "fight face")
 -- What moves the list on or starts it over (CastSequenceManager.lua). Asked for only in a fight, and read a frame later,
 -- once Blizzard has counted.
-local fightFrame = ns.toolkit:EventFrame(ns.module, { UNIT_SPELLCAST_SUCCEEDED = FightFace, PLAYER_TARGET_CHANGED = FightFace },
-	{ later = { UNIT_SPELLCAST_SUCCEEDED = true, PLAYER_TARGET_CHANGED = true } })
+local fightFrame = ns.toolkit:EventFrame(ns.module,
+	{ UNIT_SPELLCAST_SUCCEEDED = FightFace, PLAYER_TARGET_CHANGED = FightFace, PLAYER_DEAD = FightFace },
+	{ later = { UNIT_SPELLCAST_SUCCEEDED = true, PLAYER_TARGET_CHANGED = true, PLAYER_DEAD = true } })
 
 -- As a fight starts, the button takes the line. Set in PLAYER_REGEN_DISABLED, before lockdown. The first refresh after the
 -- fight puts the normal text back.
@@ -332,6 +333,7 @@ function ns.FightCast()
 	fightSet, fightSequence = true, line:match("reset=.*")
 	fightFrame:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
 	fightFrame:RegisterEvent("PLAYER_TARGET_CHANGED")
+	fightFrame:RegisterEvent("PLAYER_DEAD")
 	Face(first)
 	Shade(false)
 	wantedText, wantedSpell = "#showtooltip\n" .. line, first
