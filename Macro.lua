@@ -174,6 +174,8 @@ end
 local restBody
 -- Whether a refresh has set the macro since login.
 local refreshed = false
+-- Whether the macro window's closing asks for a refresh. The game loads the window as it first opens.
+local windowHooked = false
 local function SetRest(force)
 	if restBody and (force or unread or leftover) then
 		unread, leftover = false, false
@@ -201,8 +203,12 @@ function ns.UpdateMacro(need, fight)
 		wantedText = text
 	end
 	-- An edit makes Blizzard's macro window put its saved text back over what the player is typing (Blizzard_MacroUI.lua,
-	-- OnEvent). The first refresh after it closes writes the macro.
+	-- OnEvent). As it closes, a refresh writes the macro.
 	if not fight and MacroFrame and MacroFrame:IsShown() then
+		if not windowHooked then
+			windowHooked = true
+			MacroFrame:HookScript("OnHide", ns.RequestRefresh)
+		end
 		-- A color edits no macro.
 		Shade(text == nil)
 		return
@@ -217,7 +223,7 @@ function ns.UpdateMacro(need, fight)
 	end
 	local wrote = SetRest(leftover)
 	-- The text and the icon take the game about 6 ms each on the Steam Deck. With no icon set yet, as at login, it waits for
-	-- the next frame.
+	-- the next frame. A fight cannot wait, as the next refresh in it sets nothing.
 	if wrote and not faced and not fight then
 		ns.RequestRefresh()
 		return

@@ -686,7 +686,7 @@ describe("Buff Next macro", function()
 
 	it("writes a changed list as a fight starts while the macro window is open", function()
 		macro()
-		MacroFrame = { IsShown = function() return true end }
+		MacroFrame = { IsShown = function() return true end, HookScript = function() end }
 		ns.settings.buffMARK_OF_THE_WILD:SetValue(false)
 		macro()
 		local during = world.macros[1].body
@@ -999,21 +999,21 @@ describe("Buff Next macro", function()
 		end
 	end)
 
-	-- Each new icon put the macro window's saved text back over what the player was typing.
+	-- Each new icon put the macro window's saved text back over what the player was typing. Once it closed, the old icon
+	-- stayed until something else moved.
 	it("leaves the macro alone while Blizzard's macro window is open, and catches up once it closes", function()
 		macro()
-		world.units.nameplate1 = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }
-		local open = true
-		MacroFrame = { IsShown = function() return open end }
-		local before = world.macros[1].face
+		world.units.player.auras = { MARK_3 }
+		local open, closed = true, {}
+		MacroFrame = { IsShown = function() return open end, HookScript = function(_, _, run) table.insert(closed, run) end }
 		macro()
-		local during = world.macros[1].face
-		assert.are.same({ 1, 1, 1 }, BAR.icon.color)
+		macro()
+		assert.are.same({ { "Mark of the Wild" }, { 1, 1, 1 }, 1 }, { world.macros[1].face, BAR.icon.color, #closed })
 		open = false
-		macro()
+		closed[1](MacroFrame)
+		later(0)
 		MacroFrame = nil
-		assert.are.equal(before, during)
-		assert.are.same({ "Mark of the Wild" }, world.macros[1].face)
+		assert.are.same({ "Thorns" }, world.macros[1].face)
 	end)
 
 	-- Dead, you were offered the players around you.
