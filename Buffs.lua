@@ -175,13 +175,7 @@ local function ReadBuffs(unit, has, ids)
 		has[buff] = nil
 	end
 	local hidden, tank = 0, false
-	-- The call itself throws when the aura list is secret, as it is while Buffulator is tainted. An unreadable list
-	-- reads as no buffs read, the same as an unreadable aura in the loop.
-	local ok, auras = pcall(C_UnitAuras.GetUnitAuras, unit, "HELPFUL", MAX_BUFFS)
-	if not ok then
-		return false, 0, false
-	end
-	for _, aura in ipairs(auras) do
+	for _, aura in ipairs(C_UnitAuras.GetUnitAuras(unit, "HELPFUL", MAX_BUFFS)) do
 		if not (Readable(aura) and Readable(aura.spellId)) then
 			return false, 0, false
 		end
@@ -229,6 +223,11 @@ local wearingOf, hovered = {}, { has = {}, ids = {} }
 local function Wearing(unit, key)
 	local entry = unit == "mouseover" and hovered or wearingOf[unit]
 	if not entry or entry.key ~= key or entry == hovered then
+		-- Reading buffs while the game hides them raises an error (SecretPredicatesDocumentation.lua, RequiresUnitAuraAccess),
+		-- and a dungeon can hide them outside a fight. Nothing is kept, so the next look reads them.
+		if C_Secrets.ShouldAurasBeSecret() then
+			return nil
+		end
 		entry = entry or { has = {}, ids = {} }
 		entry.key = key
 		entry.readable, entry.hidden, entry.tank = ReadBuffs(unit, entry.has, entry.ids)
