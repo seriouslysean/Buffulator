@@ -175,7 +175,13 @@ local function ReadBuffs(unit, has, ids)
 		has[buff] = nil
 	end
 	local hidden, tank = 0, false
-	for _, aura in ipairs(C_UnitAuras.GetUnitAuras(unit, "HELPFUL", MAX_BUFFS)) do
+	-- The call itself throws when the aura list is secret, as it is while Buffulator is tainted. An unreadable list
+	-- reads as no buffs read, the same as an unreadable aura in the loop.
+	local ok, auras = pcall(C_UnitAuras.GetUnitAuras, unit, "HELPFUL", MAX_BUFFS)
+	if not ok then
+		return false, 0, false
+	end
+	for _, aura in ipairs(auras) do
 		if not (Readable(aura) and Readable(aura.spellId)) then
 			return false, 0, false
 		end
