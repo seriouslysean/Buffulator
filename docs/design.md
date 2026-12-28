@@ -44,7 +44,7 @@ Buffulator's own rules and choices, each with the evidence behind it. What the g
 
 ### Players outside your group
 
-- See them through friendly nameplates, your target and your mouseover; the frame says once when Friendly Player Nameplates are off. Not seen: how far away a nameplate shows their buffs.
+- See them through friendly nameplates, your target and your mouseover; chat says once when Always Show Nameplates or Friendly Player Nameplates is off. Not seen: how far away a nameplate shows their buffs.
 - Offer a player who buffed you by name even with no unit to read, as when they stand behind you with no nameplate (Steam Deck, 2026-12-09, 0d47a9a), for 30 seconds (a guess).
   - Name them as the scan last read them, or as their GUID gives (`GetPlayerInfoByGUID`, `PlayerScriptDocumentation.lua`, joined as `NameUtil.GetFullNameWithoutRealm` does); rank by the level it gives, or with none, the least level their own buff lands on. A failed cast holds them back until its retry, as for anyone.
   - Warn of their PvP flag as the scan last read it. Say nothing of a flag never read.
@@ -94,7 +94,7 @@ Buffulator's own rules and choices, each with the evidence behind it. What the g
   - Not seen: a blessing on another player reading as yours with `GetAuraCasterGUID`; Blessing of Kings, which has no rank, casting by name on a stranger and on you.
 - Camp benefits: each is "mutually exclusive with" one buff (spell text, build 71139), so a cast would wipe it: Fish Bowl 1230098 with Kings, Lodestone 1230164 with Might, Mana Well 1230587 with Wisdom, Incense Candle 1229513 with Arcane Intellect, First Aid Kit 1230124 with Fortitude, Faction Banner 1229718 with Divine Spirit, Enchanted Lute 1230653 with Mark of the Wild. The umbrella aura is Camp Benefits 1229741.
   - The umbrella aura reads by spell ID on you, a group member and strangers, and no single benefit was ever read: all 138 reads were 1229741 (Steam Deck, working logs, 2026-12-10 to 2026-12-21). It does not say which benefit a player wears, so it decides nothing.
-  - If a single benefit ever reads, a blessing whose camp benefit a player wears gives way to their next one.
+  - Not built: if a single benefit ever reads, a blessing whose camp benefit a player wears gives way to their next one.
 
 ## Buff Next
 
