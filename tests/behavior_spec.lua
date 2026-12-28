@@ -151,6 +151,7 @@ C_UnitAuras = {
 			isHelpful = true }
 	end,
 	GetUnitAuras = function(unit, _, most)
+		assert(not world.aurasHidden, "GetUnitAuras(): Auras cannot be accessed when secret")
 		local auras = {}
 		for index = 1, most do
 			auras[index] = C_UnitAuras.GetBuffDataByIndex(unit, index)
@@ -812,6 +813,29 @@ describe("Buff Next macro", function()
 		client.Fire("PLAYER_REGEN_ENABLED")
 		later(0)
 		assert.are.equal(changes, world.faces)
+	end)
+
+	-- In a dungeon the game can hide buffs before the fight starts. Reading them raised an error, so the key cast nothing.
+	it("sets the fight's list when your buffs are hidden as it starts", function()
+		macro()
+		client.Fire("UNIT_AURA", "player")
+		world.aurasHidden = true
+		client.Fire("PLAYER_REGEN_DISABLED")
+		assert.are.equal("#showtooltip\n" .. FIGHT:sub(#REST + 2) .. "Mark of the Wild, Thorns",
+			_G.BuffulatorBuffNext:GetAttribute("macrotext"))
+	end)
+
+	-- Buffs still hidden after a death raised an error, then read as an answer, so you were offered none once back.
+	it("offers you a buff once back from a death that hid your buffs", function()
+		macro()
+		client.Fire("PLAYER_REGEN_DISABLED")
+		world.aurasHidden, world.units.player.dead, world.units.player.auras = true, true, {}
+		client.Fire("PLAYER_REGEN_ENABLED")
+		later(0)
+		world.aurasHidden, world.units.player.dead = false, false
+		client.Fire("PLAYER_UNGHOST")
+		later(0)
+		assert.is_truthy(_G.BuffulatorBuffNext:GetAttribute("macrotext"):find("[@player] Mark of the Wild", 1, true))
 	end)
 
 	-- A hidden cooldown cannot be compared, and is no reason to drop a press.
