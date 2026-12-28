@@ -175,7 +175,13 @@ local function ReadBuffs(unit, has, ids)
 		has[buff] = nil
 	end
 	local hidden, tank = 0, false
-	for _, aura in ipairs(C_UnitAuras.GetUnitAuras(unit, "HELPFUL", MAX_BUFFS)) do
+	-- The call itself throws when the aura list is secret, as it is while Buffulator is tainted. An unreadable list
+	-- reads as no buffs read, the same as an unreadable aura in the loop.
+	local ok, auras = pcall(C_UnitAuras.GetUnitAuras, unit, "HELPFUL", MAX_BUFFS)
+	if not ok then
+		return false, 0, false
+	end
+	for _, aura in ipairs(auras) do
 		if not (Readable(aura) and Readable(aura.spellId)) then
 			return false, 0, false
 		end
@@ -556,7 +562,8 @@ local function NeedFor(facts)
 	-- (docs/design.md, "Buff Next").
 	local direct = unit == "player" or unit == "target" or facts.grouped
 	local name = direct and GetUnitName(unit, true) or facts.name
-	if not Readable(name) then
+	-- Your target's or group member's name not loaded yet would put Unknown on the line.
+	if not Readable(name) or name == UNKNOWNOBJECT then
 		return nil, "secret_name"
 	end
 	local worn = wearing[pick]

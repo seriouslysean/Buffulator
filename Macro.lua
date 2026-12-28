@@ -38,8 +38,9 @@ local unread = true
 local leftover = false
 -- The fight's list is set, and holds until the fight ends.
 local fightSet = false
--- The fight list's spell names, and when Buff Next was last pressed in the fight.
-local fightNames, fightPressedAt = {}, nil
+-- The fight list's spells by step and by name, the text Blizzard counts its steps under, and when Buff Next was last pressed
+-- in the fight.
+local fightSpells, fightNames, fightSequence, fightPressedAt = {}, {}, nil, nil
 
 -- Ours are the general macros of this name holding our line; the player's own macro of this name is never edited.
 -- The list is read again only after a change Buffulator did not make: its own edit keeps the name, so no index moves.
@@ -136,23 +137,24 @@ local function Shade(on)
 end
 
 -- What the macro's button shows, set apart from its text: SetMacroSpell only changes a macro's icon, range and cooldown
--- (warcraft.wiki.gg, API SetMacroSpell), so no edit is made for a new buff.
-local faceSpell, faceUnit
+-- (warcraft.wiki.gg, API SetMacroSpell), so no edit is made for a new buff. It is given no unit: moving the same buff to or
+-- from you, your target or your mouseover takes the game about 5 ms on the Steam Deck.
+local faceSpell
 -- Whether the icon was set since the macros last changed: a macro made again has none.
 local faced = false
 -- The last buff shown, kept while nobody needs one.
 local restSpell
-local function Face(spellID, unit, force)
-	if faced and not force and spellID == faceSpell and unit == faceUnit then
+local function Face(spellID, force)
+	if faced and not force and spellID == faceSpell then
 		return
 	end
-	faced, faceSpell, faceUnit = true, spellID, unit
+	faced, faceSpell = true, spellID
 	local name = spellID and C_Spell.GetSpellName(spellID) or ""
 	local was = writing
 	writing = true
 	for _, index in ipairs(Ours()) do
 		if IsOurs(index) then
-			SetMacroSpell(index, name, unit)
+			SetMacroSpell(index, name)
 		end
 	end
 	writing = was
@@ -166,13 +168,15 @@ local function FaceNeed(need, force)
 	elseif not (restSpell and ns.CanGive(restSpell)) then
 		restSpell = select(2, ns.FightLine()) or restSpell
 	end
-	Face(restSpell, need and need.unit, force)
+	Face(restSpell, force)
 	Shade(need == nil)
 end
 
 -- The macro at rest: its /click line, and the fight's line, whose conditions fail out of a fight. Kept in it all the time,
 -- so a fight starts with no edit unless the list has just changed.
 local restBody
+-- Whether a refresh has set the macro since login.
+local refreshed = false
 local function SetRest(force)
 	if restBody and (force or unread or leftover) then
 		unread, leftover = false, false
@@ -192,6 +196,7 @@ function ns.UpdateMacro(need, fight)
 	if InCombatLockdown() or fightSet then
 		return
 	end
+	refreshed = true
 	local text = ns.MacroBody(need)
 	wantedSpell = need and need.spellID
 	if text ~= wantedText then
@@ -229,7 +234,11 @@ function ns.MacrosChanged(need)
 		return
 	end
 	unread, listed, faced = true, false, false
-	ns.UpdateMacro(need)
+	-- The first refresh writes. At the first login after the game starts, the list comes about a second in, when the edit
+	-- and the icon took 70 ms each on the Steam Deck. Logins that left them to the refresh took about 6 ms each.
+	if refreshed then
+		ns.UpdateMacro(need)
+	end
 end
 
 -- Whether a cast now would only fail as not ready: the cooldown left is longer than the game's queue, which keeps a press
@@ -273,7 +282,8 @@ end)
 local MACRO_CHARS = 255 -- Blizzard_MacroUI.xml, the macro text box's letters
 local FIGHT_HEAD = "/castsequence [combat,@target,help,nodead][combat,@player] reset=target/combat "
 function ns.FightLine()
-	local names, first = {}, nil
+	local names = {}
+	wipe(fightSpells)
 	wipe(fightNames)
 	-- A spell with no name is passed over. The list stops at the first name that does not fit.
 	for _, entry in ipairs(ns.FightSpells()) do
@@ -284,12 +294,28 @@ function ns.FightLine()
 				break
 			end
 			names[#names + 1] = name
+			fightSpells[#names] = entry.spellID
 			fightNames[name] = true
-			first = first or entry.spellID
 		end
 	end
-	return first and FIGHT_HEAD .. table.concat(names, ", ") or nil, first
+	return names[1] and FIGHT_HEAD .. table.concat(names, ", ") or nil, fightSpells[1]
 end
+
+-- In a fight the icon is the buff the next press casts: the step Blizzard's own count is on. It is set with SetMacroSpell,
+-- as the game refuses EditMacro in a fight.
+local FightFace = ns.toolkit:Coalesce(ns.module, function()
+	local step = fightSet and QueryCastSequence(fightSequence)
+	local spellID = step and fightSpells[step]
+	if spellID and spellID ~= faceSpell then
+		Face(spellID)
+		ns.module.log.working("fight face", "step", step, "spell", spellID)
+	end
+end, 0, "fight face")
+-- What moves the list on or starts it over (CastSequenceManager.lua). Asked for only in a fight, and read a frame later,
+-- once Blizzard has counted.
+local fightFrame = ns.toolkit:EventFrame(ns.module,
+	{ UNIT_SPELLCAST_SUCCEEDED = FightFace, PLAYER_TARGET_CHANGED = FightFace, PLAYER_DEAD = FightFace },
+	{ later = { UNIT_SPELLCAST_SUCCEEDED = true, PLAYER_TARGET_CHANGED = true, PLAYER_DEAD = true } })
 
 -- As a fight starts, the button takes the line. Set in PLAYER_REGEN_DISABLED, before lockdown. The first refresh after the
 -- fight puts the normal text back.
@@ -304,8 +330,10 @@ function ns.FightCast()
 	end
 	-- A press's cast still in the macro goes, and so does a list grown old since the last refresh.
 	ns.UpdateMacro(ns.CurrentNeed(), true)
-	fightSet = true
-	-- The list's first buff all fight: left to the game, the icon stayed the question mark (docs/design.md, "Buff Next").
+	fightSet, fightSequence = true, line:match("reset=.*")
+	fightFrame:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player")
+	fightFrame:RegisterEvent("PLAYER_TARGET_CHANGED")
+	fightFrame:RegisterEvent("PLAYER_DEAD")
 	Face(first)
 	Shade(false)
 	wantedText, wantedSpell = "#showtooltip\n" .. line, first
@@ -332,6 +360,7 @@ end
 function ns.FightOver()
 	fightSet = false
 	fightPressedAt = nil
+	fightFrame:UnregisterAllEvents()
 end
 
 -- Each press in a fight, by path, for the working log.

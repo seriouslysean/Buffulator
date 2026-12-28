@@ -18,6 +18,16 @@ local DELAY_CHOICES = {
 	{ value = "relaxed", label = L["Relaxed"], description = L["Send the emote about three seconds after the buff."] },
 }
 
+-- What the game prints for the emote at one player and at nobody. The shipped lines are English, so another language shows
+-- none.
+local function EmoteLines(token)
+	local text = GetLocale() == "enUS" and ns.EMOTE_TEXT[token]
+	return text and {
+		{ label = TARGET, description = text.target:format("<" .. TARGET .. ">") },
+		{ label = RADIAL_LABEL_NO_TARGET, description = text.alone },
+	} or nil
+end
+
 -- One checkbox per emote of a group, labeled with the game's own slash command in the player's language.
 local function EmoteRows(group)
 	local rows = {}
@@ -26,7 +36,7 @@ local function EmoteRows(group)
 			local key = "emote" .. emote.token
 			rows[#rows + 1] = { kind = "checkbox", key = key, label = _G["EMOTE" .. emote.number .. "_CMD1"],
 				default = DEFAULTS[key] or false, under = "thank",
-				tooltip = L["Add this emote to the ones chosen at random for a thanks."] }
+				tooltip = L["Add this emote to the ones chosen at random for a thanks."], lines = EmoteLines(emote.token) }
 		end
 	end
 	return rows
@@ -107,7 +117,7 @@ local function BuffSectionRows()
 			onChange = Refresh },
 		{ kind = "checkbox", key = "buffFlagged", label = L["Buff PvP-Flagged Players"], default = DEFAULTS.buffFlagged,
 			tooltip = L["Buff players outside your group who are flagged for PvP. Buffing them will flag you for PvP."],
-			onChange = function() ns.FlaggedChanged() end },
+			onChange = function(on) ns.FlaggedChanged(on) end },
 	}
 	for _, row in ipairs(BuffRows()) do
 		rows[#rows + 1] = row
@@ -115,26 +125,21 @@ local function BuffSectionRows()
 	return rows
 end
 
--- Any change here is the player's answer, so the first-time chat line is never said (Buffs.lua).
-function ns.FlaggedChanged()
-	ns.account.pvpAsked = true
+-- Turning it off is the player's answer, so the first-time chat line is never said (Buffs.lua). It starts on, and the page's
+-- Defaults calls this with on for a player who never touched it (Blizzard_Setting.lua, ApplyValue).
+function ns.FlaggedChanged(on)
+	if not on then
+		ns.account.pvpAsked = true
+	end
 	ns.RequestRefresh()
 end
 
--- Each option on the page is listed for the log's state line (ns.module.state), and each change goes to the working
--- log, after the row's own change handler.
+-- Each option on the page is listed for the log's state line (ns.module.state).
 ns.optionKeys = {}
-local function Logged(rows)
+local function Listed(rows)
 	for _, row in ipairs(rows) do
-		local own, key = row.onChange, row.key
-		if key then
-			ns.optionKeys[#ns.optionKeys + 1] = key
-			row.onChange = function(value)
-				if own then
-					own(value)
-				end
-				ns.module.log.working("setting changed", "name", key, "value", value)
-			end
+		if row.key then
+			ns.optionKeys[#ns.optionKeys + 1] = row.key
 		end
 	end
 	return rows
@@ -166,13 +171,13 @@ function ns.InitSettings()
 	toolkit:RememberOnce(ns.module, ns.account, "plateSettingsTold")
 	toolkit:RememberOnce(ns.module, ns.account, "macroFullTold")
 	ns.settings = toolkit:BuildOptions(module, ns.options, {
-		{ heading = L["Buffs"], place = "features", rows = Logged(BuffSectionRows()) },
+		{ heading = L["Buffs"], place = "features", rows = Listed(BuffSectionRows()) },
 		-- The switch, then its children, then its choice (toolkit docs/options.md, "Order and grouping").
-		{ heading = L["Thanks"], place = "features", rows = Logged(ThanksRows()) },
-		{ heading = L["Thankful"], place = "features", rows = Logged(EmoteRows("thankful")) },
-		{ heading = L["Respectful"], place = "features", rows = Logged(EmoteRows("respectful")) },
-		{ heading = L["Friendly"], place = "features", rows = Logged(EmoteRows("friendly")) },
-		{ heading = L["Playful"], place = "features", rows = Logged(EmoteRows("playful")) },
+		{ heading = L["Thanks"], place = "features", rows = Listed(ThanksRows()) },
+		{ heading = L["Thankful"], place = "features", rows = Listed(EmoteRows("thankful")) },
+		{ heading = L["Respectful"], place = "features", rows = Listed(EmoteRows("respectful")) },
+		{ heading = L["Friendly"], place = "features", rows = Listed(EmoteRows("friendly")) },
+		{ heading = L["Playful"], place = "features", rows = Listed(EmoteRows("playful")) },
 	})
 	toolkit:RegisterCommands(module, ns.commands)
 	toolkit:FinishModule(module)

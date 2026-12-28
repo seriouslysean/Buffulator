@@ -186,6 +186,13 @@ function work.GUID(guid)
 	return kind, tonumber(id)
 end
 
+-- A game object's ID, nil for anything else.
+function work.ObjectID(guid)
+	local kind, id = work.GUID(guid)
+	return kind == "GameObject" and id or nil
+end
+work.BOBBER_ID = 35591 -- the fishing bobber's object ID, read in game
+
 -- What a build logs, read once from the TOC's Version. A tag that names an alpha or a beta is a beta, the packager's own rule
 -- for a pre-release (BigWigsMods/packager release.sh, file_type), and any other tag is a release. The packager's token unfilled,
 -- as in a checkout, and the commit a copy is stamped with (tests/deploy.sh) are a working build.
@@ -599,6 +606,36 @@ function work:StartLog(module, saved, handlers)
 	if module.savedHeld then module.log.release("saved held", "reason", module.savedHeld, "sharing", false) end
 end
 
+-- Which moment shows each test step, in a working build: rows of { "step", "event", key = value, ... }. The kit takes a
+-- picture named for the step, once a session, as the log writes that event with those values.
+work.pictureRows, work.pictured = {}, {}
+function work:PictureWhen(module, rows)
+	if module.log.WORKING then self.pictureRows[module.addon] = rows end
+end
+
+local function HoldsAll(row, ...)
+	for key, wanted in pairs(row) do
+		local found = type(key) == "number"
+		for index = 1, found and 0 or select("#", ...), 2 do
+			local name, value = select(index, ...)
+			if name == key and core.Readable(value) and value == wanted then found = true end
+		end
+		if not found then return false end
+	end
+	return true
+end
+
+-- A picture the kit holds back, as in a fight, leaves its row for the next time.
+function work:LookForPicture(module, event, ...)
+	local rows = self.pictureRows[module.addon]
+	if not rows then return end
+	for _, row in ipairs(rows) do
+		if row[2] == event and not self.pictured[row] and HoldsAll(row, ...) then
+			core:TakePicture(module, row[1], function() self.pictured[row] = true end)
+		end
+	end
+end
+
 -- One line in the module's log, for module.log's three calls.
 function work:Write(module, event, ...)
 	if not core:IsLogging(module) then
@@ -612,6 +649,7 @@ function work:Write(module, event, ...)
 	end
 	if module.tester then return core:Log(module, core.LogLine(event, Labelled(...))) end
 	core:Log(module, core.LogLine(event, ...))
+	self:LookForPicture(module, event, ...)
 end
 
 -- Counts by name in one value, sorted, as name:count,... (the form of slow frame's ran=); nil for none.
@@ -922,14 +960,15 @@ local function WithNote(text, note)
 	return (text and text .. "\n\n" or "") .. GREEN_FONT_COLOR:WrapTextInColorCode(note)
 end
 
--- Tooltip text of a row: its tooltip, one line per option for a choice, then its note. The tooltip is the
--- only place addon text can sit beside a Blizzard control without a row of the module's own.
+-- Tooltip text of a row: its tooltip, one line per option for a choice or per entry of a checkbox's lines ({ label,
+-- description }, the game's own text), then its note. The tooltip is the only place addon text can sit beside a Blizzard
+-- control without a row of the module's own.
 local function RowTooltip(row)
 	local lines = { row.tooltip }
-	for _, choice in ipairs(row.kind == "choice" and row.values or {}) do
-		-- Each option a blank line below the last, its name in white before its sentence, as the same function lists a dropdown's.
-		if choice.description then
-			lines[#lines + 1] = ("\n%s: %s"):format(HIGHLIGHT_FONT_COLOR:WrapTextInColorCode(choice.label), choice.description)
+	for _, named in ipairs(row.kind == "choice" and row.values or row.lines or {}) do
+		-- Each a blank line below the last, its name in white before its sentence, as the same function lists a dropdown's.
+		if named.description then
+			lines[#lines + 1] = ("\n%s: %s"):format(HIGHLIGHT_FONT_COLOR:WrapTextInColorCode(named.label), named.description)
 		end
 	end
 	return WithNote(#lines > 0 and table.concat(lines, "\n") or nil, row.note)
@@ -1138,9 +1177,15 @@ local function BuildRows(module, db, sections, settings, checkboxes)
 				initializer:AddEvaluateStateFrameEvent("CHAT_DISABLED_CHANGED")
 				initializer:AddEvaluateStateFrameEvent("CHAT_DISABLED_CHANGE_FAILED")
 			end
-			if setting and row.onChange then
+			if setting then
+				local was = setting:GetValue()
 				setting:SetValueChangedCallback(function(_, value)
-					row.onChange(row.kind == "choice" and row.values[value].value or value)
+					local changed = value ~= was -- the page's Defaults button calls this for every row
+					was = value
+					if row.kind == "choice" then value = row.values[value].value end
+					if row.onChange then row.onChange(value) end
+					-- The state line has the options at world entry only. A row with its own store writes its own line (CharacterRow).
+					if changed and not row.store then module.log.beta("setting changed", "key", row.key, "value", value) end
 				end)
 			end
 			if row.under then

@@ -53,6 +53,8 @@ Regenerate `Data/Seed.lua` with `tools/seed.py`; never edit it by hand. Its firs
 | `SHORT` | `SpellMisc`, `SpellDuration` | Each buff that lasts less than the longest one. It refuses a buff whose ranks last different times or grow with level |
 | `SHIELDS` | `SpellEffect` | Each buff whose every effect applies a damage shield (`Effect` 6, `EffectAura` 15). It refuses a rank with no effects |
 
+Regenerate `Data/EmoteText.lua` with `tools/emotetext.py` after a client update or a change to the emotes in `Thanks.lua`; never edit it by hand. Its docstring has the two exports to download (`EmotesText`, `EmotesTextData`).
+
 ## Release
 
 - CI runs `scripts/check`; a tag packages the addon with `.pkgmeta`, with `CHANGELOG.md` as the players' changelog.

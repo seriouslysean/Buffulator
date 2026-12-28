@@ -230,7 +230,8 @@ end
 client.unset.MacroFrame = true -- Blizzard_MacroUI loads as its window first opens.
 -- The name and unit a macro's button shows, apart from its text and icon.
 SetMacroSpell = function(index, name, unit)
-	world.faces = (world.faces or 0) + ((world.macros[index].face or {})[1] ~= name and 1 or 0)
+	local face = world.macros[index].face or {}
+	world.faces = (world.faces or 0) + ((face[1] ~= name or face[2] ~= unit) and 1 or 0)
 	world.macros[index].face = { name, unit }
 end
 -- Two bar buttons: one holds the macro, one another action. Each keeps the color its icon was last given.
@@ -562,12 +563,15 @@ describe("Buff Next macro", function()
 	end)
 
 	-- A player whose level had not arrived was offered the top rank, which a low-level player cannot take.
-	-- One whose name had not loaded was looked for as Unknown, so the press missed and they were held back.
+	-- One whose name had not loaded was looked for as Unknown, so the press missed and they were held back. Your target
+	-- was named Unknown on the line.
 	for what, unread in pairs({ level = { "Lowbie", 0 }, name = { UNKNOWNOBJECT, 40 } }) do
-		it("passes over a player whose " .. what .. " is not known yet", function()
-			world.units.nameplate1 = { guid = "Player-1-0009", name = unread[1], level = unread[2], auras = {} }
-			assert.are.equal("none", macro())
-		end)
+		for _, unit in ipairs({ "nameplate1", "target" }) do
+			it("passes over a " .. unit .. " whose " .. what .. " is not known yet", function()
+				world.units[unit] = { guid = "Player-1-0009", name = unread[1], level = unread[2], auras = {} }
+				assert.are.equal("none", macro())
+			end)
+		end
 	end
 
 	local REST = "/click BuffulatorMacro"
@@ -582,7 +586,7 @@ describe("Buff Next macro", function()
 	it("keeps one fixed line in the macro at rest, showing the next buff, darkened while nobody needs one", function()
 		world.units.nameplate1 = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }
 		macro()
-		assert.are.same({ RESTED, 134400, { "Mark of the Wild", "nameplate1" } }, { world.macros[1].body, world.macros[1].icon, world.macros[1].face })
+		assert.are.same({ RESTED, 134400, { "Mark of the Wild" } }, { world.macros[1].body, world.macros[1].icon, world.macros[1].face })
 		world.units.nameplate1 = nil
 		macro()
 		assert.are.same({ RESTED, 134400, { "Mark of the Wild" } }, { world.macros[1].body, world.macros[1].icon, world.macros[1].face })
@@ -590,7 +594,7 @@ describe("Buff Next macro", function()
 		assert.are_not.same({ 0.4, 0.4, 0.4 }, OTHER_BAR.icon.color)
 	end)
 
-	-- Each change of the icon to or from the question mark took the game about 5 ms.
+	-- Each change of the icon took the game about 5 ms: to or from the question mark, or the same buff for you after them.
 	it("changes the icon's color, never the icon, as the last player who needs a buff leaves and one comes", function()
 		local lowbie = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }
 		world.units.nameplate1 = lowbie
@@ -603,6 +607,9 @@ describe("Buff Next macro", function()
 		world.units.nameplate1 = lowbie
 		macro()
 		assert.are.same({ 1, 1, 1 }, BAR.icon.color)
+		world.units.player.auras = {}
+		macro()
+		assert.are.equal("player", ns.CurrentNeed().unit)
 		assert.are.equal(before, world.faces)
 	end)
 
@@ -629,10 +636,10 @@ describe("Buff Next macro", function()
 		macro()
 		run()
 		later(0)
-		assert.are.same({ "Mark of the Wild", "nameplate1" }, world.macros[1].face)
+		assert.are.same({ "Mark of the Wild" }, world.macros[1].face)
 		ns.settings.buffTHORNS:SetValue(false)
 		macro()
-		assert.are.same({ "Mark of the Wild", "nameplate1" }, world.macros[1].face)
+		assert.are.same({ "Mark of the Wild" }, world.macros[1].face)
 	end)
 
 	-- Each of these left an old list in the macro for a fight to cast from.
@@ -692,6 +699,16 @@ describe("Buff Next macro", function()
 		world.macros[1].face = nil
 		client.Fire("UPDATE_MACROS")
 		assert.are.same({ "Mark of the Wild" }, world.macros[1].face)
+	end)
+
+	-- Written as the game's list came, the macro froze the first login for 140 ms.
+	it("leaves the macro to the first refresh when the game's list comes before it", function()
+		world.macros[1] = { name = "Buffulator", body = REST }
+		start()
+		client.Fire("UPDATE_MACROS")
+		local before = world.macros[1].body
+		macro()
+		assert.are.same({ REST, RESTED, { "Mark of the Wild" } }, { before, world.macros[1].body, world.macros[1].face })
 	end)
 
 	it("lights the icon through a fight, when a press casts from the list", function()
@@ -768,6 +785,34 @@ describe("Buff Next macro", function()
 				_G.BuffulatorBuffNext:GetAttribute("macrotext"))
 		end)
 	end
+
+	-- Thorns was cast in a fight with the first buff's icon still on the macro.
+	it("shows the buff the next press casts as the fight's list moves on, starts over or ends", function()
+		local step = 1
+		QueryCastSequence = function(sequence)
+			return sequence == "reset=target/combat Mark of the Wild, Thorns" and step or 1
+		end
+		macro()
+		client.Fire("PLAYER_REGEN_DISABLED")
+		world.combat = true
+		local shown = { world.macros[1].face[1] }
+		-- Blizzard counts the step after Buffulator hears the event.
+		for _, moved in ipairs({ { "UNIT_SPELLCAST_SUCCEEDED", 2 }, { "UNIT_SPELLCAST_SUCCEEDED", 1 },
+			{ "UNIT_SPELLCAST_SUCCEEDED", 2 }, { "PLAYER_TARGET_CHANGED", 1 }, { "UNIT_SPELLCAST_SUCCEEDED", 2 }, { "PLAYER_DEAD", 1 } }) do
+			client.Fire(moved[1], "player", "Cast-1", THORNS)
+			step = moved[2]
+			later(0)
+			shown[#shown + 1] = world.macros[1].face[1]
+		end
+		assert.are.same({ "Mark of the Wild", "Thorns", "Mark of the Wild", "Thorns", "Mark of the Wild", "Thorns", "Mark of the Wild" }, shown)
+		-- A cast that lands as the fight ends changes no icon, where each change takes the game about 5 ms.
+		local changes = world.faces
+		client.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-2", THORNS)
+		step, world.combat = 2, false
+		client.Fire("PLAYER_REGEN_ENABLED")
+		later(0)
+		assert.are.equal(changes, world.faces)
+	end)
 
 	-- A hidden cooldown cannot be compared, and is no reason to drop a press.
 	it("takes a press when the cooldown is hidden", function()
@@ -894,7 +939,7 @@ describe("Buff Next macro", function()
 		macro()
 		MacroFrame = nil
 		assert.are.equal(before, during)
-		assert.are.same({ "Mark of the Wild", "nameplate1" }, world.macros[1].face)
+		assert.are.same({ "Mark of the Wild" }, world.macros[1].face)
 	end)
 
 	-- Dead, you were offered the players around you.
@@ -1634,6 +1679,35 @@ describe("Casters first", function()
 			assert.are.equal("/" .. emote.token:lower(), client.GlobalStrings()["EMOTE" .. emote.number .. "_CMD1"])
 			assert.are.equal(_G["EMOTE" .. emote.number .. "_CMD1"], ns.settings["emote" .. emote.token].label)
 		end
+	end)
+
+	-- All 16 tooltips were one sentence, so none said what its emote does. The lines are English only.
+	it("says in each emote's tooltip what the game prints for it, on an English client", function()
+		local SENTENCE = "Add this emote to the ones chosen at random for a thanks."
+		local function tooltips()
+			client.rows = {}
+			ns.InitSettings()
+			local found = {}
+			for _, row in ipairs(client.rows) do
+				if row.tooltip and row.tooltip:find(SENTENCE, 1, true) then
+					found[row.checkbox] = row.tooltip
+				end
+			end
+			return found
+		end
+		local shown = tooltips()
+		assert.are.equal(SENTENCE .. "\n\nTarget: You thank <Target>.\n\nNo target: You thank everyone around you.", shown[_G.EMOTE98_CMD1])
+		local seen = { [SENTENCE] = true }
+		for _, emote in ipairs(ns.EMOTES) do
+			local tooltip = shown[_G["EMOTE" .. emote.number .. "_CMD1"]]
+			assert.is_nil(seen[tooltip])
+			seen[tooltip] = true
+		end
+		local locale = GetLocale
+		GetLocale = function() return "deDE" end
+		shown = tooltips()
+		GetLocale = locale
+		assert.are.equal(SENTENCE, shown[_G.EMOTE98_CMD1])
 	end)
 
 	it("shows no such row to a druid", function()
@@ -2486,9 +2560,19 @@ describe("PvP-flagged strangers", function()
 	end)
 
 	it("never warns a player who chose on the options page", function()
+		ns.settings.buffFlagged:SetValue(false)
 		ns.settings.buffFlagged:SetValue(true)
 		assert.are.equal(BUFF_FLAGGED, macro())
 		assert.are.equal(0, warnings())
+	end)
+
+	-- Defaults used up the warning, so every character of the account was flagged with none.
+	it("still warns a player who pressed Defaults without choosing", function()
+		for _, setting in pairs(ns.settings) do
+			setting:SetValueToDefault()
+		end
+		macro()
+		assert.are.equal(1, warnings())
 	end)
 end)
 
@@ -2695,7 +2779,7 @@ describe("Thanks", function()
 			world.aurasHidden = true
 			later(1)
 			during()
-			later(11)
+			later(2)
 			world.combat, world.aurasHidden = false, false
 			client.Fire("PLAYER_REGEN_ENABLED")
 			later(11)
@@ -2716,13 +2800,14 @@ describe("Thanks", function()
 			assert.is_true(world.lineFrame.back.shown)
 			-- Past the off-screen limit first, whose own look would hide a late one.
 			later(20)
-			later(79)
+			later(88)
 			later(0)
 			assert.is_false(world.lineFrame.back.shown)
 		end)
 
+		-- Each worn a second only, or the limit on a late thanks would hide it.
 		it("thanks no buff worn before the fight", function()
-			blessing(60)
+			blessing(1)
 			fight(function() end)
 			assert.are.same({}, world.emotes)
 		end)
@@ -2734,7 +2819,7 @@ describe("Thanks", function()
 
 		-- Hidden buffs may read as none at all, which would take every buff worn for new.
 		it("thanks nothing worn before a fight when hidden buffs read as none as it starts", function()
-			blessing(60)
+			blessing(1)
 			world.secret = "none"
 			fight(function() end, true)
 			assert.are.same({}, world.emotes)
@@ -2742,7 +2827,7 @@ describe("Thanks", function()
 
 		-- An update may give every aura a new instance, so one worn before was taken as new.
 		it("thanks nothing worn before the fight when an update in it gives buffs new instances", function()
-			local worn = blessing(60)
+			local worn = blessing(1)
 			fight(function()
 				local auras = world.units.player.auras
 				auras[#auras] = { 1243, expires = worn.expires, duration = 1800, caster = "Player-1-0005" }
@@ -2763,10 +2848,12 @@ describe("Thanks", function()
 
 		-- With buffs readable again but their times still hidden, the catch-up waits for the next update.
 		it("thanks them once their times read after the fight", function()
-			fight(function()
-				landsHidden()
-				world.timesHidden = SECRET
-			end)
+			world.combat = true
+			client.Fire("PLAYER_REGEN_DISABLED")
+			landsHidden()
+			world.combat, world.timesHidden = false, SECRET
+			client.Fire("PLAYER_REGEN_ENABLED")
+			later(4)
 			assert.are.same({}, world.emotes)
 			world.timesHidden = nil
 			client.Fire("UNIT_AURA", "player", { addedAuras = {} })
@@ -2792,7 +2879,7 @@ describe("Thanks", function()
 			landsHidden()
 			world.combat = false
 			client.Fire("PLAYER_REGEN_ENABLED")
-			later(5)
+			later(1)
 			fight(function() end)
 			assert.are.same({ "THANK Kindly" }, world.emotes)
 		end)
@@ -2818,6 +2905,9 @@ describe("Thanks", function()
 				client.Fire("UNIT_AURA", "player", { addedAuras = { { auraInstanceID = aura, spellId = 1243,
 					isHelpful = true, duration = 1800, expirationTime = aura.expires } } })
 				world.aurasHidden = true
+				-- Past the longest Quick wait, so the thanks is out before the fight ends.
+				later(2.6)
+				assert.are.same({ "THANK Kindly" }, world.emotes)
 			end)
 			later(60)
 			assert.are.same({ "THANK Kindly" }, world.emotes)
@@ -2830,22 +2920,26 @@ describe("Thanks", function()
 				hiddenUpdate()
 			end)
 			table.remove(world.units.player.auras)
-			later(40)
+			later(48)
 			aura(9, 1243, "Player-1-0005")
 			later(11)
 			assert.are.same({ "THANK Kindly", "THANK Kindly" }, world.emotes)
 		end)
 
-		-- A stranger was thanked ten minutes after their buff, long gone.
-		for _, case in ipairs({ { who = "a stranger", sent = {} }, { who = "a group member", sent = { "THANK Kindly" } } }) do
-			it("thanks " .. case.who .. " " .. #case.sent .. " time(s) for a buff that landed early in a long fight", function()
-				if #case.sent > 0 then
+		-- A nod went out up to 25 seconds after its buff, once the fight was over.
+		for _, case in ipairs({
+			{ who = "a stranger", age = 5, sent = {} },
+			{ who = "a group member", age = 5, sent = {}, party = true },
+			{ who = "a group member", age = 4, sent = { "THANK Kindly" }, party = true },
+		}) do
+			it("thanks " .. case.who .. " " .. #case.sent .. " time(s) when the fight ends " .. case.age .. " seconds after their buff", function()
+				if case.party then
 					ns.options.thankInParty = true
 					world.units.party1 = world.units.nameplate1
 				end
 				fight(function()
 					landsHidden()
-					later(30)
+					later(case.age - 2)
 				end)
 				assert.are.same(case.sent, world.emotes)
 			end)
