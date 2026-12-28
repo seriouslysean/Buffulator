@@ -138,11 +138,10 @@ end
 -- What the macro's button shows, set apart from its text: SetMacroSpell only changes a macro's icon, range and cooldown
 -- (warcraft.wiki.gg, API SetMacroSpell), so no edit is made for a new buff. It is given no unit: moving the same buff to or
 -- from you, your target or your mouseover takes the game about 5 ms on the Steam Deck.
+-- The last one stays while nobody needs a buff.
 local faceSpell
 -- Whether the icon was set since the macros last changed: a macro made again has none.
 local faced = false
--- The last buff shown, kept while nobody needs one.
-local restSpell
 local function Face(spellID, force)
 	if faced and not force and spellID == faceSpell then
 		return
@@ -159,15 +158,14 @@ local function Face(spellID, force)
 	writing = was
 end
 
--- The next buff, or with nobody to buff the last one, darkened; the first of your list before there was one, or once the
--- last one is turned off.
+-- The next buff, or with nobody to buff the last one shown, a fight's too, darkened; the first of your list before there
+-- was one, or once the last one is turned off.
 local function FaceNeed(need, force)
-	if need then
-		restSpell = need.spellID
-	elseif not (restSpell and ns.CanGive(restSpell)) then
-		restSpell = select(2, ns.FightLine()) or restSpell
+	local spellID = need and need.spellID or faceSpell
+	if not need and not (spellID and ns.CanGive(spellID)) then
+		spellID = select(2, ns.FightLine()) or spellID
 	end
-	Face(restSpell, force)
+	Face(spellID, force)
 	Shade(need == nil)
 end
 

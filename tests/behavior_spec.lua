@@ -841,6 +841,30 @@ describe("Buff Next macro", function()
 		assert.are.equal(changes, world.faces)
 	end)
 
+	-- The icon went back to the buff shown before the fight, a change that said nothing.
+	it("keeps a fight's last icon, dark, until someone needs another buff or a new fight starts", function()
+		local step = 1
+		QueryCastSequence = function() return step end
+		local function fight()
+			client.Fire("PLAYER_REGEN_DISABLED")
+			world.combat = true
+			local first = world.macros[1].face[1]
+			step = 2
+			client.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-1", MARK_3)
+			later(0)
+			step, world.combat = 1, false
+			client.Fire("PLAYER_REGEN_ENABLED")
+			later(0)
+			return { first, world.macros[1].face[1], BAR.icon.color[1] }
+		end
+		macro()
+		assert.are.same({ "Mark of the Wild", "Thorns", 0.4 }, fight())
+		assert.are.same({ "Mark of the Wild", "Thorns", 0.4 }, fight())
+		world.units.nameplate1 = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }
+		macro()
+		assert.are.same({ "Mark of the Wild", 1 }, { world.macros[1].face[1], BAR.icon.color[1] })
+	end)
+
 	-- In a dungeon the game can hide buffs before the fight starts. Reading them raised an error, so the key cast nothing.
 	it("sets the fight's list when your buffs are hidden as it starts", function()
 		macro()
