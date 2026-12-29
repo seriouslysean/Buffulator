@@ -8,8 +8,8 @@ ns.commands = {
 
 -- Filled into saved data at load (Core.lua): a choice's slider leaves the saved value unset until changed.
 -- Thanks start on with /thank alone: the thanks most players would send (docs/design.md, "Emotes").
-local DEFAULTS = { showNeed = true, buffFlagged = true, thank = true, emoteTHANK = true, thankDelay = "quick", thankInParty = false,
-	thankInRaid = false, primaryBlessing = "class" }
+local DEFAULTS = { showNeed = true, buffFlagged = true, topOffBuffs = false, thank = true, emoteTHANK = true, thankDelay = "quick",
+	thankInParty = false, thankInRaid = false, primaryBlessing = "class" }
 ns.DEFAULTS = DEFAULTS
 
 -- About how long a player takes to notice a buff and type a thanks, quick or unhurried (docs/design.md, "Thanks").
@@ -118,6 +118,9 @@ local function BuffSectionRows()
 		{ kind = "checkbox", key = "buffFlagged", label = L["Buff PvP-Flagged Players"], default = DEFAULTS.buffFlagged,
 			tooltip = L["Buff players outside your group who are flagged for PvP. Buffing them will flag you for PvP."],
 			onChange = function(on) ns.FlaggedChanged(on) end },
+		{ kind = "checkbox", key = "topOffBuffs", label = L["Top Off Buffs"], default = DEFAULTS.topOffBuffs,
+			tooltip = L["Offer long buffs again once half their time is gone, after everyone who needs one."],
+			onChange = Refresh },
 	}
 	for _, row in ipairs(BuffRows()) do
 		rows[#rows + 1] = row

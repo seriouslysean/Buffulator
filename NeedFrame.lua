@@ -48,8 +48,46 @@ function ns.InitNeedFrame()
 	frame.name:SetPoint("LEFT", frame.icon, "RIGHT", GAP, 0)
 	frame.name:SetJustifyH("LEFT")
 	frame.name:SetWordWrap(false)
+	frame.time = frame:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+	frame.time:SetPoint("LEFT", frame.name, "RIGHT", GAP, 0)
+	frame.time:SetJustifyH("LEFT")
+	frame.time:SetWordWrap(false)
 	frame.count = frame:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
-	frame.count:SetPoint("LEFT", frame.name, "RIGHT", GAP, 0)
+	frame.count:SetPoint("LEFT", frame.time, "RIGHT", GAP, 0)
+end
+
+-- Time left on a top-off, in whole minutes, then seconds: "30m", then "45s".
+local function FormatLeft(expires)
+	local left = math.floor(expires - GetTime())
+	if left <= 0 then
+		return ""
+	end
+	if left >= 60 then
+		return math.floor(left / 60) .. "m"
+	end
+	return left .. "s"
+end
+
+-- The corner time counts down on its own, from the end the scan last read, without a scan. It stops when the line
+-- hides, a fight starts, or the end passes.
+local timeTicker, timeExpires
+local function StopTime()
+	if timeTicker then
+		timeTicker:Cancel()
+		timeTicker = nil
+	end
+	timeExpires = nil
+end
+local function StartTime(expires)
+	StopTime()
+	timeExpires = expires
+	timeTicker = C_Timer.NewTicker(1, function()
+		if InCombatLockdown() or not frame:IsShown() or not timeExpires or GetTime() >= timeExpires then
+			StopTime()
+			return
+		end
+		frame.time:SetText(FormatLeft(timeExpires))
+	end)
 end
 
 -- A player who buffed you stops being offered off screen, then stops coming first, with nothing else changing around
@@ -70,30 +108,42 @@ function ns.ShowNeed(need)
 		return
 	end
 	if not (need and ns.options.showNeed) then
+		StopTime()
+		frame.time:SetText("")
 		frame:Hide()
 		return
 	end
 	local back, others = need.buffedYou == true, need.others or 0
+	-- Only a top-off wears a time: a missing buff shows none.
+	local timeAt = need.why == "topoff" and need.expires or nil
 	-- The icon itself, not only the spell, since a texture may arrive after the spell's first read.
 	local icon = C_Spell.GetSpellTexture(need.spellID)
 	local color = GetCVarBool(CLASS_COLOR_CVAR) and need.class and RAID_CLASS_COLORS[need.class] or nil
 	-- Below whatever Blizzard shows under the portrait, read again each time, since a pet or form comes and goes.
 	local under = CONTAINER and CONTAINER:IsShown() and CONTAINER:GetHeight() > EMPTY_HEIGHT or false
 	local same = frame:IsShown() and shown.icon == icon and shown.name == need.name and shown.back == back
-		and shown.color == color and shown.under == under
+		and shown.color == color and shown.under == under and shown.timeAt == timeAt
 	if same and shown.others == others then
 		return
 	end
-	shown.icon, shown.name, shown.back, shown.others, shown.color, shown.under = icon, need.name, back, others, color, under
+	shown.icon, shown.name, shown.back, shown.others, shown.color, shown.under, shown.timeAt =
+		icon, need.name, back, others, color, under, timeAt
 	-- In a crowd the count changes far more often than the player.
 	if not same then
 		frame.back:SetShown(back)
 		frame.icon:SetTexture(icon)
 		frame.name:SetText(color and color:WrapTextInColorCode(need.name) or need.name)
+		frame.time:SetText(timeAt and FormatLeft(timeAt) or "")
+		if timeAt then
+			StartTime(timeAt)
+		else
+			StopTime()
+		end
 	end
 	frame.count:SetText(others > 0 and ("+%d"):format(others) or "")
 	-- One line within the frame, so a long name is cut short before its count or the frames beside it.
-	local room = WIDTH - ICON_SIZE - 2 * GAP - frame.count:GetUnboundedStringWidth()
+	local room = WIDTH - ICON_SIZE - 3 * GAP - frame.count:GetUnboundedStringWidth()
+		- frame.time:GetUnboundedStringWidth()
 	frame.name:SetWidth(math.min(math.ceil(frame.name:GetUnboundedStringWidth()), room))
 	if same then
 		return

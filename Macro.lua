@@ -135,6 +135,63 @@ local function Shade(on)
 	ns.module.log.working("macro shade", "dark", on, "buttons", count)
 end
 
+-- Time left on a top-off, in the corner of each bar button holding the macro, where an item count goes. Our own
+-- FontString on each button, so nothing is written on Blizzard's button text. It counts down on its own, from the end
+-- the scan last read, without a scan; it stops when the need is gone, a fight starts, or the macro moves off.
+local topoffTicker, topoffExpires
+local function TopoffText()
+	local left = math.floor(topoffExpires - GetTime())
+	if left <= 0 then
+		return ""
+	end
+	if left >= 60 then
+		return math.floor(left / 60) .. "m"
+	end
+	return left .. "s"
+end
+function ns.ClearTopoff()
+	if topoffTicker then
+		topoffTicker:Cancel()
+		topoffTicker = nil
+	end
+	topoffExpires = nil
+	for _, bar in pairs(ActionBarButtonEventsFrame.frames) do
+		if bar.topoff then
+			bar.topoff:SetText("")
+		end
+	end
+end
+local function TopoffFace(need)
+	if not (need and need.why == "topoff" and need.expires) then
+		ns.ClearTopoff()
+		return
+	end
+	topoffExpires = need.expires
+	for _, bar in pairs(ActionBarButtonEventsFrame.frames) do
+		if bar.icon and bar.UpdateUsable then
+			if not bar.topoff then
+				local text = bar:CreateFontString()
+				text:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", -2, 2)
+				bar.topoff = text
+			end
+			bar.topoff:SetText(HoldsMacro(bar) and TopoffText() or "")
+		end
+	end
+	if not topoffTicker then
+		topoffTicker = C_Timer.NewTicker(1, function()
+			if InCombatLockdown() or not topoffExpires or GetTime() >= topoffExpires then
+				ns.ClearTopoff()
+				return
+			end
+			for _, bar in pairs(ActionBarButtonEventsFrame.frames) do
+				if bar.topoff then
+					bar.topoff:SetText(HoldsMacro(bar) and TopoffText() or "")
+				end
+			end
+		end)
+	end
+end
+
 -- What the macro's button shows, set apart from its text: SetMacroSpell only changes a macro's icon, range and cooldown
 -- (warcraft.wiki.gg, API SetMacroSpell), so no edit is made for a new buff. It is given no unit: moving the same buff to or
 -- from you, your target or your mouseover takes the game about 5 ms on the Steam Deck.
@@ -202,6 +259,7 @@ function ns.UpdateMacro(need, fight)
 		button:SetAttribute("macrotext", text)
 		wantedText = text
 	end
+	TopoffFace(need)
 	-- An edit makes Blizzard's macro window put its saved text back over what the player is typing (Blizzard_MacroUI.lua,
 	-- OnEvent). As it closes, a refresh writes the macro.
 	if not fight and MacroFrame and MacroFrame:IsShown() then
