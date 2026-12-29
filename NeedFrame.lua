@@ -56,16 +56,15 @@ function ns.InitNeedFrame()
 	frame.count:SetPoint("LEFT", frame.time, "RIGHT", GAP, 0)
 end
 
--- Time left on a top-off, in whole minutes, then seconds: "30m", then "45s".
-local function FormatLeft(expires)
-	local left = math.floor(expires - GetTime())
+-- Time left, in the game's own abbreviation, with the space taken out: "30m", then "45s". The game rounds up, so
+-- a buff at half an hour still reads 30m a second later.
+function ns.LeftText(expires)
+	local left = math.ceil(expires - GetTime())
 	if left <= 0 then
 		return ""
 	end
-	if left >= 60 then
-		return math.floor(left / 60) .. "m"
-	end
-	return left .. "s"
+	local abbr, value = SecondsToTimeAbbrev(left)
+	return (abbr:format(value)):gsub(" ", "")
 end
 
 -- The corner time counts down on its own, from the end the scan last read, without a scan. It stops when the line
@@ -81,12 +80,17 @@ end
 local function StartTime(expires)
 	StopTime()
 	timeExpires = expires
+	local shown = ns.LeftText(expires)
 	timeTicker = C_Timer.NewTicker(1, function()
 		if InCombatLockdown() or not frame:IsShown() or not timeExpires or GetTime() >= timeExpires then
 			StopTime()
 			return
 		end
-		frame.time:SetText(FormatLeft(timeExpires))
+		local text = ns.LeftText(timeExpires)
+		if text ~= shown then
+			shown = text
+			frame.time:SetText(text)
+		end
 	end)
 end
 
@@ -114,8 +118,8 @@ function ns.ShowNeed(need)
 		return
 	end
 	local back, others = need.buffedYou == true, need.others or 0
-	-- Only a top-off wears a time: a missing buff shows none.
-	local timeAt = need.why == "topoff" and need.expires or nil
+	-- The time shows whenever the player offered still wears the buff; a missing buff has none.
+	local timeAt = need.expires
 	-- The icon itself, not only the spell, since a texture may arrive after the spell's first read.
 	local icon = C_Spell.GetSpellTexture(need.spellID)
 	local color = GetCVarBool(CLASS_COLOR_CVAR) and need.class and RAID_CLASS_COLORS[need.class] or nil
@@ -133,7 +137,7 @@ function ns.ShowNeed(need)
 		frame.back:SetShown(back)
 		frame.icon:SetTexture(icon)
 		frame.name:SetText(color and color:WrapTextInColorCode(need.name) or need.name)
-		frame.time:SetText(timeAt and FormatLeft(timeAt) or "")
+		frame.time:SetText(timeAt and ns.LeftText(timeAt) or "")
 		if timeAt then
 			StartTime(timeAt)
 		else
@@ -141,8 +145,14 @@ function ns.ShowNeed(need)
 		end
 	end
 	frame.count:SetText(others > 0 and ("+%d"):format(others) or "")
+	-- With no time shown the count goes straight after the name, as before the time was added.
+	if timeAt then
+		frame.count:SetPoint("LEFT", frame.time, "RIGHT", GAP, 0)
+	else
+		frame.count:SetPoint("LEFT", frame.name, "RIGHT", GAP, 0)
+	end
 	-- One line within the frame, so a long name is cut short before its count or the frames beside it.
-	local room = WIDTH - ICON_SIZE - 3 * GAP - frame.count:GetUnboundedStringWidth()
+	local room = WIDTH - ICON_SIZE - (timeAt and 3 or 2) * GAP - frame.count:GetUnboundedStringWidth()
 		- frame.time:GetUnboundedStringWidth()
 	frame.name:SetWidth(math.min(math.ceil(frame.name:GetUnboundedStringWidth()), room))
 	if same then

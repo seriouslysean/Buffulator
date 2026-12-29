@@ -1483,8 +1483,8 @@ function ns.InitBuffs()
 		ns.FightCast()
 		Listen(true)
 		ns.RequestRefresh()
-		-- A top-off's corner time does not run in a fight; the refresh above leaves it, so clear it here.
-		ns.ClearTopoff()
+		-- The corner time does not run in a fight; the refresh above leaves it, so clear it here.
+		ns.ClearTime()
 	end
 	handlers.PLAYER_REGEN_ENABLED = function()
 		ns.FightOver()
