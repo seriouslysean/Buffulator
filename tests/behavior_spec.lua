@@ -184,6 +184,13 @@ C_Timer = {
 		return ticker
 	end,
 }
+-- Blizzard_SharedXML/TimeUtil.lua: a threshold at 1.5x each unit, the last unit rounded up, a format string and a number.
+SecondsToTimeAbbrev = function(seconds)
+	if seconds >= 86400 * 1.5 then return "%d d", math.ceil(seconds / 86400) end
+	if seconds >= 3600 * 1.5 then return "%d h", math.ceil(seconds / 3600) end
+	if seconds >= 60 * 1.5 then return "%d m", math.ceil(seconds / 60) end
+	return "%d s", seconds
+end
 TOOLTIP_UPDATE_TIME = 0.2 -- Blizzard_SharedXML/SharedConstants.lua
 C_PlayerInfo = { GUIDIsPlayer = function(guid) return guid:sub(1, 7) == "Player-" end }
 C_ChatInfo = { PerformEmote = function(emote, name)
@@ -239,9 +246,18 @@ end
 local function barButton(slot)
 	local bar = { action = slot, icon = { SetVertexColor = function(self, ...) self.color = { ... } end } }
 	function bar:UpdateUsable() self.icon:SetVertexColor(1, 1, 1) end
-	function bar:CreateFontString()
-		local text = {}
-		function text.SetText(fontString, value) fontString.text = value end
+	function bar:CreateFontString(_, _, font)
+		bar.fontStringCount = (bar.fontStringCount or 0) + 1
+		local text = { font = font }
+		-- The client refuses text on a string with no font ("Font not set").
+		function text.SetText(fontString, value)
+			assert(rawget(fontString, "font"), "Font not set")
+			fontString.text = value
+		end
+		function text.SetFont(fontString, value) fontString.font = value end
+		function text.SetPoint(fontString, point, relativeTo, relativePoint, x, y)
+			fontString.point = { point, relativeTo, relativePoint, x, y }
+		end
 		function text.GetUnboundedStringWidth(fontString) return 6 * #fontString.text end
 		return setmetatable(text, { __index = function() return function() end end })
 	end
@@ -269,10 +285,18 @@ CreateFrame = function(_, name)
 	table.insert(world.frames, frame)
 	function frame:Show() self.shown = true end
 	function frame:Hide() self.shown = false end
-	function frame:CreateFontString()
+	function frame:CreateFontString(_, _, font)
 		world.lineFrame = self
-		local text = {}
-		function text.SetText(fontString, value) fontString.text = value end
+		local text = { font = font }
+		-- The client refuses text on a string with no font ("Font not set").
+		function text.SetText(fontString, value)
+			assert(rawget(fontString, "font"), "Font not set")
+			fontString.text = value
+		end
+		function text.SetFont(fontString, value) fontString.font = value end
+		function text.SetPoint(fontString, point, relativeTo, relativePoint, x, y)
+			fontString.point = { point, relativeTo, relativePoint, x, y }
+		end
 		function text.GetUnboundedStringWidth(fontString) return 6 * #fontString.text end
 		return setmetatable(text, { __index = function() return function() end end })
 	end
@@ -2759,37 +2783,111 @@ describe("Top-offs", function()
 		on()
 		stranger(wearing(HOUR / 2))
 		macro()
-		assert.are.equal("30m", BAR.topoff.text)
+		assert.are.equal("30m", ns.TimeOverlay(BAR).text)
 		local next, scans = ns.NextNeed, 0
 		ns.NextNeed = function(...) scans = scans + 1 return next(...) end
 		later(60)
 		ns.NextNeed = next
 		assert.are.equal(0, scans)
-		assert.are.equal("29m", BAR.topoff.text)
+		assert.are.equal("29m", ns.TimeOverlay(BAR).text)
 	end)
 
 	it("drops the corner time in a fight and with nobody to buff", function()
 		on()
 		stranger(wearing(HOUR / 2))
 		macro()
-		assert.are.equal("30m", BAR.topoff.text)
+		assert.are.equal("30m", ns.TimeOverlay(BAR).text)
 		client.Fire("PLAYER_REGEN_DISABLED")
-		assert.are.equal("", BAR.topoff.text)
+		assert.are.equal("", ns.TimeOverlay(BAR).text)
 		client.Fire("PLAYER_REGEN_ENABLED")
 		world.units.nameplate1 = nil
 		macro()
-		assert.are.equal("", BAR.topoff.text)
+		assert.are.equal("", ns.TimeOverlay(BAR).text)
 	end)
 
 	it("drops the corner time when the macro moves off the button", function()
 		on()
 		stranger(wearing(HOUR / 2))
 		macro()
-		assert.are.equal("30m", BAR.topoff.text)
+		assert.are.equal("30m", ns.TimeOverlay(BAR).text)
 		BAR.action = nil
 		later(1)
 		BAR.action = 1
-		assert.are.equal("", BAR.topoff.text)
+		assert.are.equal("", ns.TimeOverlay(BAR).text)
+	end)
+
+	it("refuses text on a bar string with no font", function()
+		local text = BAR:CreateFontString()
+		local ok = pcall(text.SetText, text, "30m")
+		assert.is_false(ok)
+	end)
+
+	it("keeps the corner time in its own table, not on the button", function()
+		on()
+		stranger(wearing(HOUR / 2))
+		macro()
+		assert.is_nil(BAR.topoff)
+		assert.is_not_nil(ns.TimeOverlay(BAR))
+		assert.are.equal("30m", ns.TimeOverlay(BAR).text)
+	end)
+
+	it("shows the time for a 2-minute rebuff and a weaker rank too", function()
+		party(wearing(45))
+		macro()
+		assert.are.equal("expiring", ns.CurrentNeed().why)
+		assert.are.equal("45s", world.lineFrame.time.text)
+		assert.are.equal("45s", ns.TimeOverlay(BAR).text)
+		party(wearing(HOUR, MARK_2))
+		macro()
+		assert.are.equal("60m", world.lineFrame.time.text)
+		assert.are.equal("60m", ns.TimeOverlay(BAR).text)
+	end)
+
+	it("creates no corner time for a missing buff", function()
+		on()
+		stranger(nil)
+		local created = BAR.fontStringCount or 0
+		macro()
+		assert.is_nil(ns.TimeOverlay(BAR))
+		assert.are.equal(created, BAR.fontStringCount or 0)
+	end)
+
+	it("does nothing on a second clear, when nothing is shown", function()
+		on()
+		stranger(wearing(HOUR / 2))
+		macro()
+		local overlay = ns.TimeOverlay(BAR)
+		world.units.nameplate1 = nil
+		macro() -- nobody to buff: the time goes
+		assert.are.equal("", overlay.text)
+		local real, calls = overlay.SetText, 0
+		overlay.SetText = function(...) calls = calls + 1 return real(...) end
+		macro() -- still nobody: no walk, no write
+		assert.are.equal(0, calls)
+	end)
+
+	it("does not rewrite the corner time while the minute is the same", function()
+		on()
+		stranger(wearing(HOUR / 2))
+		macro()
+		local overlay = ns.TimeOverlay(BAR)
+		local real, calls = overlay.SetText, 0
+		overlay.SetText = function(...) calls = calls + 1 return real(...) end
+		later(30)
+		assert.are.equal(0, calls)
+		later(30)
+		assert.are.equal(1, calls)
+		assert.are.equal("29m", overlay.text)
+	end)
+
+	it("keeps 30m a second after half", function()
+		on()
+		stranger(wearing(HOUR / 2))
+		macro()
+		assert.are.equal("30m", world.lineFrame.time.text)
+		later(1)
+		assert.are.equal("30m", world.lineFrame.time.text)
+		assert.are.equal("30m", ns.TimeOverlay(BAR).text)
 	end)
 
 	it("logs a top-off with its own why", function()
@@ -2811,6 +2909,53 @@ describe("Top-offs", function()
 		assert.is_truthy(found[1]:find("why=topoff", 1, true), found[1])
 		assert.is_truthy(found[1]:find("left_s=1800", 1, true), found[1])
 		assert.is_truthy(found[1]:find("duration_s=3600", 1, true), found[1])
+	end)
+end)
+
+describe("Time left", function()
+	before_each(function()
+		reset()
+		world.units.player = { guid = "Player-1-0001", name = "Me", level = 40, auras = { MARK_3, 1075 } }
+		start()
+	end)
+
+	it("formats the time the game's way, rounding up", function()
+		assert.are.equal("89s", ns.LeftText(world.now + 89))
+		assert.are.equal("2m", ns.LeftText(world.now + 90))
+		assert.are.equal("30m", ns.LeftText(world.now + 1799))
+		assert.are.equal("30m", ns.LeftText(world.now + 1800))
+		assert.are.equal("", ns.LeftText(world.now))
+	end)
+
+	it("keeps the count against the name when no time is shown", function()
+		world.units.nameplate1 = { guid = "Player-1-0003", name = "Passer", level = 40, auras = {} }
+		macro()
+		assert.are.equal(world.lineFrame.name, world.lineFrame.count.point[2])
+		assert.are.equal(4, world.lineFrame.count.point[4])
+	end)
+
+	it("puts the count after the time when a time is shown", function()
+		ns.options.topOffBuffs = true
+		world.units.nameplate1 = { guid = "Player-1-0003", name = "Passer", level = 40,
+			auras = { { MARK_3, expires = world.now + 1800, duration = 3600 } } }
+		macro()
+		assert.are.equal(world.lineFrame.time, world.lineFrame.count.point[2])
+		assert.are.equal("30m", world.lineFrame.time.text)
+	end)
+
+	it("does not rewrite the line's time while the minute is the same", function()
+		ns.options.topOffBuffs = true
+		world.units.nameplate1 = { guid = "Player-1-0003", name = "Passer", level = 40,
+			auras = { { MARK_3, expires = world.now + 1800, duration = 3600 } } }
+		macro()
+		local time = world.lineFrame.time
+		local real, calls = time.SetText, 0
+		time.SetText = function(...) calls = calls + 1 return real(...) end
+		later(30)
+		assert.are.equal(0, calls)
+		later(30)
+		assert.are.equal(1, calls)
+		assert.are.equal("29m", time.text)
 	end)
 end)
 

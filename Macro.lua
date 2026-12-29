@@ -135,57 +135,65 @@ local function Shade(on)
 	ns.module.log.working("macro shade", "dark", on, "buttons", count)
 end
 
--- Time left on a top-off, in the corner of each bar button holding the macro, where an item count goes. Our own
--- FontString on each button, so nothing is written on Blizzard's button text. It counts down on its own, from the end
--- the scan last read, without a scan; it stops when the need is gone, a fight starts, or the macro moves off.
-local topoffTicker, topoffExpires
-local function TopoffText()
-	local left = math.floor(topoffExpires - GetTime())
-	if left <= 0 then
-		return ""
-	end
-	if left >= 60 then
-		return math.floor(left / 60) .. "m"
-	end
-	return left .. "s"
+-- Time left on the buff, in the corner of each bar button holding the macro, where an item count goes. Our own
+-- FontString on each button, kept in our own weak table, so nothing is written on a button of Blizzard's. It shows
+-- whenever the player offered still wears the buff, counts down on its own from the end the scan last read, without
+-- a scan, and stops when the need is gone, a fight starts, or the macro moves off. A button is only written when
+-- what it would show has changed, and nothing is walked when nothing is shown.
+local timeTicker, timeExpires, timeShown
+local overlays, shownText = setmetatable({}, { __mode = "k" }), setmetatable({}, { __mode = "k" })
+-- The overlay on a button, or nil: the button itself is never written on.
+function ns.TimeOverlay(bar)
+	return overlays[bar]
 end
-function ns.ClearTopoff()
-	if topoffTicker then
-		topoffTicker:Cancel()
-		topoffTicker = nil
-	end
-	topoffExpires = nil
-	for _, bar in pairs(ActionBarButtonEventsFrame.frames) do
-		if bar.topoff then
-			bar.topoff:SetText("")
-		end
+local function SetOverlay(bar, text)
+	if shownText[bar] ~= text and overlays[bar] then
+		shownText[bar] = text
+		overlays[bar]:SetText(text)
 	end
 end
-local function TopoffFace(need)
-	if not (need and need.why == "topoff" and need.expires) then
-		ns.ClearTopoff()
+function ns.ClearTime()
+	if timeTicker then
+		timeTicker:Cancel()
+		timeTicker = nil
+	end
+	if not timeShown then
 		return
 	end
-	topoffExpires = need.expires
+	timeShown, timeExpires = nil, nil
 	for _, bar in pairs(ActionBarButtonEventsFrame.frames) do
-		if bar.icon and bar.UpdateUsable then
-			if not bar.topoff then
-				local text = bar:CreateFontString()
-				text:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", -2, 2)
-				bar.topoff = text
-			end
-			bar.topoff:SetText(HoldsMacro(bar) and TopoffText() or "")
+		if overlays[bar] then
+			SetOverlay(bar, "")
 		end
 	end
-	if not topoffTicker then
-		topoffTicker = C_Timer.NewTicker(1, function()
-			if InCombatLockdown() or not topoffExpires or GetTime() >= topoffExpires then
-				ns.ClearTopoff()
+end
+local function TimeFace(need)
+	if not (need and need.expires) then
+		ns.ClearTime()
+		return
+	end
+	timeExpires, timeShown = need.expires, true
+	local text = ns.LeftText(timeExpires)
+	for _, bar in pairs(ActionBarButtonEventsFrame.frames) do
+		if bar.icon and bar.UpdateUsable then
+			if not overlays[bar] then
+				local overlay = bar:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
+				overlay:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", -2, 2)
+				overlays[bar] = overlay
+			end
+			SetOverlay(bar, HoldsMacro(bar) and text or "")
+		end
+	end
+	if not timeTicker then
+		timeTicker = C_Timer.NewTicker(1, function()
+			if InCombatLockdown() or not timeExpires or GetTime() >= timeExpires then
+				ns.ClearTime()
 				return
 			end
+			local left = ns.LeftText(timeExpires)
 			for _, bar in pairs(ActionBarButtonEventsFrame.frames) do
-				if bar.topoff then
-					bar.topoff:SetText(HoldsMacro(bar) and TopoffText() or "")
+				if overlays[bar] then
+					SetOverlay(bar, HoldsMacro(bar) and left or "")
 				end
 			end
 		end)
@@ -259,7 +267,7 @@ function ns.UpdateMacro(need, fight)
 		button:SetAttribute("macrotext", text)
 		wantedText = text
 	end
-	TopoffFace(need)
+	TimeFace(need)
 	-- An edit makes Blizzard's macro window put its saved text back over what the player is typing (Blizzard_MacroUI.lua,
 	-- OnEvent). As it closes, a refresh writes the macro.
 	if not fight and MacroFrame and MacroFrame:IsShown() then
