@@ -135,71 +135,6 @@ local function Shade(on)
 	ns.module.log.working("macro shade", "dark", on, "buttons", count)
 end
 
--- Time left on the buff, in the corner of each bar button holding the macro, where an item count goes. Our own
--- FontString on each button, kept in our own weak table, so nothing is written on a button of Blizzard's. It shows
--- whenever the player offered still wears the buff, counts down on its own from the end the scan last read, without
--- a scan, and stops when the need is gone, a fight starts, or the macro moves off. A button is only written when
--- what it would show has changed, and nothing is walked when nothing is shown.
-local timeTicker, timeExpires, timeShown
-local overlays, shownText = setmetatable({}, { __mode = "k" }), setmetatable({}, { __mode = "k" })
--- The overlay on a button, or nil: the button itself is never written on.
-function ns.TimeOverlay(bar)
-	return overlays[bar]
-end
-local function SetOverlay(bar, text)
-	if shownText[bar] ~= text and overlays[bar] then
-		shownText[bar] = text
-		overlays[bar]:SetText(text)
-	end
-end
-function ns.ClearTime()
-	if timeTicker then
-		timeTicker:Cancel()
-		timeTicker = nil
-	end
-	if not timeShown then
-		return
-	end
-	timeShown, timeExpires = nil, nil
-	for _, bar in pairs(ActionBarButtonEventsFrame.frames) do
-		if overlays[bar] then
-			SetOverlay(bar, "")
-		end
-	end
-end
-local function TimeFace(need)
-	if not (need and need.expires) then
-		ns.ClearTime()
-		return
-	end
-	timeExpires, timeShown = need.expires, true
-	local text = ns.LeftText(timeExpires)
-	for _, bar in pairs(ActionBarButtonEventsFrame.frames) do
-		if bar.icon and bar.UpdateUsable then
-			if not overlays[bar] then
-				local overlay = bar:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
-				overlay:SetPoint("BOTTOMRIGHT", bar, "BOTTOMRIGHT", -2, 2)
-				overlays[bar] = overlay
-			end
-			SetOverlay(bar, HoldsMacro(bar) and text or "")
-		end
-	end
-	if not timeTicker then
-		timeTicker = C_Timer.NewTicker(1, function()
-			if InCombatLockdown() or not timeExpires or GetTime() >= timeExpires then
-				ns.ClearTime()
-				return
-			end
-			local left = ns.LeftText(timeExpires)
-			for _, bar in pairs(ActionBarButtonEventsFrame.frames) do
-				if overlays[bar] then
-					SetOverlay(bar, HoldsMacro(bar) and left or "")
-				end
-			end
-		end)
-	end
-end
-
 -- What the macro's button shows, set apart from its text: SetMacroSpell only changes a macro's icon, range and cooldown
 -- (warcraft.wiki.gg, API SetMacroSpell), so no edit is made for a new buff. It is given no unit: moving the same buff to or
 -- from you, your target or your mouseover takes the game about 5 ms on the Steam Deck.
@@ -232,6 +167,61 @@ local function FaceNeed(need, force)
 	end
 	Face(spellID, force)
 	Shade(need == nil)
+end
+
+-- The time left on the buff the next press casts, on the macro's bar button where an item count goes, and beside the name
+-- under your portrait. One clock for both, so they never disagree, and it reads no aura. A button's text is a string of ours,
+-- kept in our own tables, made the first time the button needs one.
+local times, holding = setmetatable({}, { __mode = "k" }), setmetatable({}, { __mode = "k" })
+local barText, timeEnds, timeSpell, clock = "", nil, nil, nil
+local function TimeButton(bar)
+	local holds = barText ~= "" and HoldsMacro(bar)
+	if holds and not times[bar] and bar.CreateFontString then
+		-- The font and place of Blizzard's own count (Blizzard_ActionBar/Mainline/ActionButtonTemplate.xml).
+		times[bar] = bar:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
+		times[bar]:SetPoint("BOTTOMRIGHT", bar.Count or bar)
+	end
+	if times[bar] and (holds or holding[bar]) then
+		times[bar]:SetText(holds and barText or "")
+	end
+	holding[bar] = holds or nil
+end
+-- A page turned or a macro moved while the time shows (Blizzard_ActionBar/Shared/ActionButton.lua, UpdateAction).
+EventRegistry:RegisterCallback("ActionButton.OnActionChanged", function(_, bar)
+	if barText ~= "" or holding[bar] then
+		TimeButton(bar)
+	end
+end, times)
+local function SetTimes(text)
+	ns.SetLineTime(text)
+	-- With the macro window open the icon can still be another buff's.
+	local onBar = timeSpell == faceSpell and text or ""
+	if onBar == barText then
+		return
+	end
+	local walk = barText == ""
+	barText = onBar
+	-- Every button is asked only as a time first shows. After that Blizzard says which one changed.
+	for bar in pairs(walk and {} or holding) do
+		TimeButton(bar)
+	end
+	if walk then
+		for _, bar in pairs(ActionBarButtonEventsFrame.frames) do
+			TimeButton(bar)
+		end
+	end
+end
+-- Shows the time until ends for this spell, or none.
+function ns.ShowTime(ends, spellID)
+	local text = ends and not InCombatLockdown() and ns.LeftText(ends) or ""
+	timeEnds, timeSpell = text ~= "" and ends or nil, spellID
+	SetTimes(text)
+	if timeEnds and not clock then
+		clock = C_Timer.NewTicker(1, function() ns.ShowTime(timeEnds, timeSpell) end)
+	elseif clock and not timeEnds then
+		clock:Cancel()
+		clock = nil
+	end
 end
 
 -- The macro at rest: its /click line, and the fight's line, whose conditions fail out of a fight. Kept in it all the time,
@@ -267,7 +257,6 @@ function ns.UpdateMacro(need, fight)
 		button:SetAttribute("macrotext", text)
 		wantedText = text
 	end
-	TimeFace(need)
 	-- An edit makes Blizzard's macro window put its saved text back over what the player is typing (Blizzard_MacroUI.lua,
 	-- OnEvent). As it closes, a refresh writes the macro.
 	if not fight and MacroFrame and MacroFrame:IsShown() then
