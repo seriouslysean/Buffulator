@@ -384,6 +384,8 @@ local function macro()
 	tell()
 	ns.RequestRefresh()
 	later(0)
+	-- The macro's first icon comes a frame after its text.
+	later(0)
 	return _G.BuffulatorBuffNext:GetAttribute("macrotext") or "none"
 end
 local HEAD = "#showtooltip\n/stopmacro [combat]\n"
@@ -684,7 +686,7 @@ describe("Buff Next macro", function()
 
 	it("writes a changed list as a fight starts while the macro window is open", function()
 		macro()
-		MacroFrame = { IsShown = function() return true end }
+		MacroFrame = { IsShown = function() return true end, HookScript = function() end }
 		ns.settings.buffMARK_OF_THE_WILD:SetValue(false)
 		macro()
 		local during = world.macros[1].body
@@ -710,6 +712,30 @@ describe("Buff Next macro", function()
 		local before = world.macros[1].body
 		macro()
 		assert.are.same({ REST, RESTED, { "Mark of the Wild" } }, { before, world.macros[1].body, world.macros[1].face })
+	end)
+
+	-- Written and given its icon in one frame, the macro made the slowest frame of a login, 14 to 15 ms.
+	it("gives a macro written at login its icon a frame later", function()
+		reset()
+		world.macros[1] = { name = "Buffulator", body = REST }
+		start()
+		ns.RequestRefresh()
+		later(0)
+		local body, face = world.macros[1].body, world.macros[1].face
+		later(0)
+		assert.are.same({ RESTED, "none", { "Mark of the Wild" } }, { body, face or "none", world.macros[1].face })
+	end)
+
+	-- The game hands the text back with a line break at its end, so every session wrote the same text again.
+	it("writes nothing at login when the macro holds its text already", function()
+		reset()
+		world.macros[1] = { name = "Buffulator", body = RESTED .. "\n" }
+		start()
+		local edit, edits = EditMacro, 0
+		EditMacro = function(...) edits = edits + 1 edit(...) end
+		macro()
+		EditMacro = edit
+		assert.are.same({ 0, { "Mark of the Wild" } }, { edits, world.macros[1].face })
 	end)
 
 	it("lights the icon through a fight, when a press casts from the list", function()
@@ -813,6 +839,30 @@ describe("Buff Next macro", function()
 		client.Fire("PLAYER_REGEN_ENABLED")
 		later(0)
 		assert.are.equal(changes, world.faces)
+	end)
+
+	-- The icon went back to the buff shown before the fight, a change that said nothing.
+	it("keeps a fight's last icon, dark, until someone needs another buff or a new fight starts", function()
+		local step = 1
+		QueryCastSequence = function() return step end
+		local function fight()
+			client.Fire("PLAYER_REGEN_DISABLED")
+			world.combat = true
+			local first = world.macros[1].face[1]
+			step = 2
+			client.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-1", MARK_3)
+			later(0)
+			step, world.combat = 1, false
+			client.Fire("PLAYER_REGEN_ENABLED")
+			later(0)
+			return { first, world.macros[1].face[1], BAR.icon.color[1] }
+		end
+		macro()
+		assert.are.same({ "Mark of the Wild", "Thorns", 0.4 }, fight())
+		assert.are.same({ "Mark of the Wild", "Thorns", 0.4 }, fight())
+		world.units.nameplate1 = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }
+		macro()
+		assert.are.same({ "Mark of the Wild", 1 }, { world.macros[1].face[1], BAR.icon.color[1] })
 	end)
 
 	-- In a dungeon the game can hide buffs before the fight starts. Reading them raised an error, so the key cast nothing.
@@ -949,21 +999,21 @@ describe("Buff Next macro", function()
 		end
 	end)
 
-	-- Each new icon put the macro window's saved text back over what the player was typing.
+	-- Each new icon put the macro window's saved text back over what the player was typing. Once it closed, the old icon
+	-- stayed until something else moved.
 	it("leaves the macro alone while Blizzard's macro window is open, and catches up once it closes", function()
 		macro()
-		world.units.nameplate1 = { guid = "Player-1-0009", name = "Lowbie", level = 9, auras = {} }
-		local open = true
-		MacroFrame = { IsShown = function() return open end }
-		local before = world.macros[1].face
+		world.units.player.auras = { MARK_3 }
+		local open, closed = true, {}
+		MacroFrame = { IsShown = function() return open end, HookScript = function(_, _, run) table.insert(closed, run) end }
 		macro()
-		local during = world.macros[1].face
-		assert.are.same({ 1, 1, 1 }, BAR.icon.color)
+		macro()
+		assert.are.same({ { "Mark of the Wild" }, { 1, 1, 1 }, 1 }, { world.macros[1].face, BAR.icon.color, #closed })
 		open = false
-		macro()
+		closed[1](MacroFrame)
+		later(0)
 		MacroFrame = nil
-		assert.are.equal(before, during)
-		assert.are.same({ "Mark of the Wild" }, world.macros[1].face)
+		assert.are.same({ "Thorns" }, world.macros[1].face)
 	end)
 
 	-- Dead, you were offered the players around you.
