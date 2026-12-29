@@ -11,10 +11,11 @@ Buffulator's own rules and choices, each with the evidence behind it. What the g
 - Offer each buff to anyone missing it whom it can land on: a rank lands on a player at most 10 levels below the level it is learned at ([warcraft.wiki.gg, World buff](https://warcraft.wiki.gg/wiki/World_buff)). Mark of the Wild's ranks are learned at 1, 10, 20, 30, 40, 50, 60 (build 71139), so a level 29 druid's rank 3 needs a target of level 10 or more (seen).
 - Read each rank's learned level with `C_Spell.GetSpellLevelLearned`; ship only the rank spell IDs (`Data/Seed.lua`, [dev.md](dev.md), "Seeding").
 - Skip a player wearing the group buff that covers the single one (Gift of the Wild, Arcane Brilliance, the Prayers, the Greater Blessings).
-- Order in three passes, then by tier in each (`BandOf` and `TierOf`, `Buffs.lua`).
+- Order in four passes, then by tier in each (`BandOf` and `TierOf`, `Buffs.lua`).
   1. A buff the player has none of.
   2. A short buff the player has none of, in the same tier order.
   3. A weaker rank or a buff about to run out.
+  4. A long buff at half its time or less, with Top Off Buffs on.
 - Keep your target and a stranger who buffed you in pass 1 for any buff you can give, a short one or a stronger rank.
 - Order the tiers your target first, then the closest to you. Tiers 2, 3 and 5 are for a buff the player has none of.
   1. Your target, in your group or not, for any buff you can give. You as your own target stay in tier 2. With a player targeted who needed a buff, a press went to you first (Steam Deck, 2026-12-23, 4c7fbcc).
@@ -24,6 +25,7 @@ Buffulator's own rules and choices, each with the evidence behind it. What the g
   5. Other strangers.
   6. A weaker rank or a buff about to run out on you or your group.
   7. A weaker rank on a stranger.
+- Top Off Buffs is off by default. With it on, a long buff with half its time or less left is offered again, in pass 4: after every need above, including for your target and a player who buffed you. Among top-offs, you first, then your group, then strangers (`TOPOFF_YOU`, `TOPOFF_GROUP`, `TOPOFF_STRANGER`). A short buff, a group version, and a buff whose time the client hides are never topped off. The 2-minute rebuff (5 in a run) keeps its place in pass 3. A refresh is asked for when a buff reaches half (`WatchWindow`), so a top-off comes on with no other event. The count on the line leaves top-offs out while a real need is on it, and counts other top-offs when a top-off is. Not seen in game: a top-off cast landing, and whether half is the right point.
 - Count a buff as short when it lasts less than the longest buff here (`SHORT`, `Data/Seed.lua`). Build 71139 gives 10 minutes for Thorns and Shadow Protection and 60 for the rest. A short buff lapses between pulls. Ranked with the long ones, a press went to your own short buff while a stranger walked past unbuffed (play report, 2026-12-16).
 - Known gap: at a busy spot outside an instance, a group member's short buff waits while strangers missing a long one keep coming. Cast it by hand. Reopen on a play report of it.
 - Keep the player on the line ahead of others in their tier while they need the same buff for the same reason. A closer tier or a failed cast moves it on. With no tiers, an upgrade held the line for 4 and 5 seconds while a player with none ran past (Steam Deck, 2026-12-13, 6b21b30). The order tokens are read in changes at each refresh in a crowd (plates come and go, the mouseover moves, each press changes your target): the line moved between players at a press 59 times in 112 with no cast landing and nobody held back (Steam Deck, Stormwind, 2026-12-09, 0d47a9a).
@@ -119,6 +121,7 @@ Buffulator's own rules and choices, each with the evidence behind it. What the g
 - Edit no macro for a new icon while that window is open: any edit puts its saved text back over what the player is typing (source, `Blizzard_MacroUI/Blizzard_MacroUI.lua`, `OnEvent`).
   - Keep the fight's line in the macro all the time, so a fight starts with no edit unless the list has just changed. A list that changes while the window is open is written as it closes.
   - Known gap: a press of the macro with the window open edits it, and so does a fight that starts before a changed list was written. Unsaved typing is then lost. Skipped, the press or the fight would cast nothing or an old list from the macro.
+- A top-off's time left goes in the corner of each bar button holding the macro, where an item count goes, on our own FontString, never on Blizzard's button text. It counts down on a one-second ticker from the end the scan last read, with no scan; it is gone in a fight, with nobody to buff, and when the macro moves off the button. Not seen in game: the corner time on a bar button.
 - Its icon: the buff the button will cast, set with `SetMacroSpell` apart from the macro's text.
   - While nobody needs one, keep the last buff's icon, a fight's last one too, or your list's first once that buff is turned off, and darken it on the bar, the color Blizzard gives an action that cannot be used (source, `Blizzard_ActionBar/Shared/ActionButton.lua`, `UpdateUsable`). Never the question mark: the game shows it for a macro in error or with no spell. Not seen in game.
   - A change of icon took 5.3 ms on average, 12 of 12 to or from the question mark and one from no icon set; the same spell on another nameplate took 0.03 ms (Steam Deck, 2026-12-23, 4c7fbcc). A color changes no macro.
@@ -148,6 +151,7 @@ Buffulator's own rules and choices, each with the evidence behind it. What the g
 
 - One line, out of combat only: your buff's icon and the next player's name, in class color while Use Class Color for Names is on (`nameplateUseClassColorForFriendlyPlayerUnitNames`). A tap, click or gamepad cursor press casts Buff Next once.
 - Count after the name how many others in range can take a buff (`Testa Player +2`), so a player who comes in reach shows while the name holds still. A player held back by a failed cast is not counted. Every scan reads everyone in view. That took 1.0 ms on average and 2.3 ms at most with up to 16 nameplates (test build, Steam Deck, Ironforge, 2026-12-13, 6b21b30). Not measured: a release, or a bigger crowd.
+- Beside the name, a top-off shows the time left (`30m`, then seconds), counting down on a one-second ticker from the end the scan last read, with no scan. A missing buff shows none. Not seen in game: the time beside the name.
 - Put a small return arrow on the corner of your buff's icon on a player who buffed you, 2 minutes at most. It is `common-icon-undo`, which Blizzard lays over a merchant's buyback item (source, `Blizzard_UIPanels_Game/Mainline/MerchantFrame.xml`, `UndoFrame`). Not seen: the arrow in Forever, and whether 12 pixels reads on the Steam Deck.
 - Sit below a pet frame or a druid's combo points when they show.
 - Hide as a fight starts with a state driver; the specs cannot run one. Not seen: the line's placement on the Deck, its hiding in a fight with no blocked-action line, and `PlayerFrame` under the gamepad interface.

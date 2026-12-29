@@ -280,8 +280,9 @@ local function WatchWindow(at)
 end
 
 -- Why this unit should get this buff from you now: "missing", "upgrade" (a weaker single rank than the one you
--- would cast) or "expiring" (you or your group, in its window); nil when not.
-local function Wants(worn, myRank, close)
+-- would cast), "expiring" (you or your group, in its window) or "topoff" (a long buff at half its time or less, when
+-- the option is on); nil when not.
+local function Wants(worn, myRank, close, buff)
 	if not worn then
 		return "missing"
 	end
@@ -294,6 +295,16 @@ local function Wants(worn, myRank, close)
 			return "expiring"
 		end
 		WatchWindow(opens)
+	end
+	-- A top-off never waits on a short buff, a group version or a time the client hides, and keeps behind every
+	-- need above, including the expiring window.
+	if ns.options.topOffBuffs and not buff.short and worn.rank ~= GROUP and myRank >= worn.rank
+		and worn.expires and worn.duration and worn.duration > 0 then
+		local half = worn.expires - worn.duration / 2
+		if GetTime() >= half then
+			return "topoff"
+		end
+		WatchWindow(half)
 	end
 	return nil
 end
@@ -464,8 +475,13 @@ end
 -- (docs/design.md, "Who needs a buff"). A buff someone has none of comes before an upgrade or a top-up, except for your
 -- target and a stranger who buffed you.
 local TARGET, YOU, GROUP_BUFFED_YOU, GROUPED, GROUP_WAITS, BUFFED_YOU, STRANGER, STRANGER_WAITS, STRANGER_AWAY, TOP_UP,
-	STRANGER_TOP_UP = 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11
+	STRANGER_TOP_UP, TOPOFF_YOU, TOPOFF_GROUP, TOPOFF_STRANGER = 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14
 local function TierOf(need)
+	-- A top-off comes after every need that exists without it, your target and a player who buffed you included;
+	-- among top-offs, you first, then your group, then strangers.
+	if need.why == "topoff" then
+		return need.unit == "player" and TOPOFF_YOU or need.grouped and TOPOFF_GROUP or TOPOFF_STRANGER
+	end
 	if need.targeted then
 		return TARGET
 	end
@@ -483,8 +499,11 @@ local function TierOf(need)
 end
 
 -- Which pass a need comes in: a buff they have none of (0), then a short buff they have none of (1), then a weaker
--- rank or a top-up (2). Tiers order each pass (docs/design.md, "Who needs a buff").
+-- rank or a top-up (2), then a top-off (3). Tiers order each pass (docs/design.md, "Who needs a buff").
 local function BandOf(need)
+	if need.why == "topoff" then
+		return 3
+	end
 	if need.tier >= TOP_UP then
 		return 2
 	end
@@ -492,8 +511,11 @@ local function BandOf(need)
 	return need.tier ~= TARGET and need.tier ~= BUFFED_YOU and need.why == "missing" and need.buff.short and 1 or 0
 end
 
--- Which of one player's needs comes first: a missing buff, a missing short one, then a top-up.
+-- Which of one player's needs comes first: a missing buff, a missing short one, then a top-up, then a top-off.
 local function PickRank(buff, why)
+	if why == "topoff" then
+		return 3
+	end
 	return why ~= "missing" and 2 or buff.short and 1 or 0
 end
 
@@ -533,7 +555,7 @@ local function NeedFor(facts)
 		local allowed = offered and Allowed(buff, facts)
 		refused = refused or (offered and not allowed and not wearing[buff])
 		local spellID = allowed and RankFor(entry.ranks, level)
-		local why = spellID and Wants(wearing[buff], rankOf[spellID], close)
+		local why = spellID and Wants(wearing[buff], rankOf[spellID], close, buff)
 		if why and (not pick or PickRank(buff, why) < PickRank(pick, pickWhy)) then
 			pick, pickSpell, pickWhy = buff, spellID, why
 		end
@@ -568,7 +590,8 @@ local function NeedFor(facts)
 	local worn = wearing[pick]
 	local left = worn and worn.expires and math.floor(worn.expires - GetTime())
 	return { unit = unit, guid = facts.guid, name = name, buff = pick, spellID = pickSpell, flagsYou = flagsYou, why = pickWhy,
-		left = left, class = facts.class, grouped = facts.grouped, direct = direct }
+		left = left, expires = worn and worn.expires, duration = worn and worn.duration,
+		class = facts.class, grouped = facts.grouped, direct = direct }
 end
 
 -- The fight's list, set as a fight starts: every buff you can give, by pass (a long buff before a short one), then in
@@ -871,7 +894,7 @@ function ns.NextNeed(shown)
 	-- A stranger just come in reach is kept apart, and takes no one's place while the player on the line still needs the buff.
 	local best, onLine, retry, retryAt
 	wipe(newcomers)
-	local waiting = 0
+	local waiting, waitingTop = 0, 0
 	-- Your target may be read under an earlier token, as a group member. You as your own target keep your place.
 	local picked = Facts("target")
 	local pickedKey = not picked.isYou and picked.key or nil
@@ -943,7 +966,13 @@ function ns.NextNeed(shown)
 				end
 			end
 			if need and not failure then
-				need.counted, waiting = true, waiting + 1
+				need.counted = true
+				-- The count leaves top-offs out while a real need is on the line; a top-off on the line counts its own.
+				if need.why == "topoff" then
+					waitingTop = waitingTop + 1
+				else
+					waiting = waiting + 1
+				end
 				facts.needs = true
 				reachedAt[key] = reachedAt[key] or now
 				need.tier = TierOf(need)
@@ -996,7 +1025,7 @@ function ns.NextNeed(shown)
 	end
 	local answer = best or retry
 	if answer then
-		answer.others = waiting - (answer.counted and 1 or 0)
+		answer.others = (answer.why == "topoff" and waitingTop or waiting) - (answer.counted and 1 or 0)
 	end
 	-- A beta asks only why nobody was found.
 	if counts and (logging or not answer) then
@@ -1052,10 +1081,10 @@ local tracedUnit, tracedSpell, tracedGUID, tracedWhy
 
 local function TraceNext(need, why)
 	if need then
-		if need.unit == tracedUnit and need.spellID == tracedSpell and need.guid == tracedGUID then
+		if need.unit == tracedUnit and need.spellID == tracedSpell and need.guid == tracedGUID and need.why == tracedWhy then
 			return
 		end
-		tracedUnit, tracedSpell, tracedGUID, tracedWhy = need.unit, need.spellID, need.guid, nil
+		tracedUnit, tracedSpell, tracedGUID, tracedWhy = need.unit, need.spellID, need.guid, need.why
 		ns.module.log.working("next buff", "name", need.name, "buff", need.buff.key, "spell", need.spellID,
 			"unit", need.unit, "why", need.why, "left_s", need.left, "buffed_you", need.buffedYou == true)
 	elseif why ~= tracedWhy then
@@ -1174,6 +1203,8 @@ local function OnPress(_, _, down)
 	if ns.module.log.BETA then
 		ns.module.log.beta("press", "name", current and current.name, "buff", current and current.buff.key,
 			"spell", current and current.spellID, "unit", current and current.unit, "why", current and current.why,
+			"left_s", current and current.expires and math.floor(current.expires - GetTime()),
+			"duration_s", current and current.duration,
 			"shown_s", current and current.shownAt and math.floor(GetTime() - current.shownAt))
 	end
 	if not current or not current.key or not ns.Armed() then
@@ -1452,6 +1483,8 @@ function ns.InitBuffs()
 		ns.FightCast()
 		Listen(true)
 		ns.RequestRefresh()
+		-- A top-off's corner time does not run in a fight; the refresh above leaves it, so clear it here.
+		ns.ClearTopoff()
 	end
 	handlers.PLAYER_REGEN_ENABLED = function()
 		ns.FightOver()
