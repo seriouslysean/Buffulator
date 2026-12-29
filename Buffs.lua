@@ -812,7 +812,10 @@ local function UpdateGiven(given, has)
 	for buff, gave in pairs(given) do
 		local worn = has[buff]
 		-- The weaker rank your cast replaced can still be read just after it lands.
-		if worn and worn.rank >= gave.rank then
+		if worn and gave.was and worn.expires == gave.was then
+			-- The one your cast renewed can still be read just after it lands, and says nothing of the new one.
+			gave.read = false
+		elseif worn and worn.rank >= gave.rank then
 			gave.expires, gave.read = worn.expires or gave.expires, true
 		elseif not worn and gave.read then
 			-- Read on them before and not now: it is gone. Never read, it may not have shown on them yet.
@@ -946,7 +949,9 @@ function ns.NextNeed(shown)
 				lastSeen[guid] = last
 			end
 			if failure then
-				if need and failure.retryAt <= now and (not retry or failure.at < retryAt) then
+				local top, retryTop = need and need.why == "topoff", retry and retry.why == "topoff"
+				if need and failure.retryAt <= now and (not retry or retryTop and not top
+					or retryTop == top and failure.at < retryAt) then
 					retry, retryAt = need, failure.at
 				end
 				why = "failed_before"
@@ -995,7 +1000,7 @@ function ns.NextNeed(shown)
 				need, failure = OffScreenNeed(guid, buffer)
 			end
 			if need and failure then
-				if not retry or failure.at < retryAt then
+				if not retry or retry.why == "topoff" or failure.at < retryAt then
 					retry, retryAt = need, failure.at
 				end
 			elseif need then
@@ -1011,7 +1016,8 @@ function ns.NextNeed(shown)
 	for _, need in ipairs(newcomers) do
 		-- One who would not go first anyway is not waited for.
 		if Before(need, best, shown) then
-			if onLine then
+			-- A top-off holds the line against no one who needs a buff more.
+			if onLine and (shown.why ~= "topoff" or need.why == "topoff") then
 				WatchStay(reachedAt[need.key] + STAY_SECONDS)
 			else
 				best = need
@@ -1024,6 +1030,9 @@ function ns.NextNeed(shown)
 		end
 	end
 	local answer = best or retry
+	if best and best.why == "topoff" and retry and retry.why ~= "topoff" then
+		answer = retry
+	end
 	if answer then
 		answer.others = (answer.why == "topoff" and waitingTop or waiting) - (answer.counted and 1 or 0)
 	end
@@ -1149,7 +1158,9 @@ local function Refresh()
 	TraceNext(need, why)
 	ns.UpdateMacro(need)
 	-- The line names nobody while the button has no cast, as when the rank text has not loaded.
-	ns.ShowNeed(need and ns.Armed() and need or nil)
+	need = need and ns.Armed() and need or nil
+	ns.ShowNeed(need)
+	ns.ShowTime(need and need.expires, need and need.spellID)
 end
 -- A burst of events (a crowd's auras, a roster change) shares one scan on the next frame.
 ns.RequestRefresh = ns.toolkit:Coalesce(ns.module, Refresh, 0, "refresh")
@@ -1215,7 +1226,8 @@ local function OnPress(_, _, down)
 	local cooldown = C_Spell.GetSpellCooldown(current.spellID)
 	local _, noMana = C_Spell.IsSpellUsable(current.spellID)
 	local press = { key = current.key, guid = current.guid, scanName = current.scanName, name = current.name,
-		spellID = current.spellID, buff = current.buff, waiting = (cooldown and cooldown.isActive) or noMana }
+		spellID = current.spellID, buff = current.buff, expires = current.expires,
+		waiting = (cooldown and cooldown.isActive) or noMana }
 	presses[#presses + 1] = press
 	C_Timer.After(CAST_WAIT, function()
 		-- A sent cast is settled by its own result, however long it takes.
@@ -1272,7 +1284,8 @@ local function CastEnded(failed)
 					end
 					if press.guid then
 						gaveTo[press.guid] = gaveTo[press.guid] or {}
-						gaveTo[press.guid][press.buff] = { rank = rankOf[press.spellID], expires = GetTime() + LONGEST_BUFF }
+						gaveTo[press.guid][press.buff] = { rank = rankOf[press.spellID], expires = GetTime() + LONGEST_BUFF,
+							was = press.expires }
 					end
 					lastCastAt = GetTime()
 					-- The run's wider window opens now, and closes RUN_SECONDS later with nothing else changing.
@@ -1483,8 +1496,7 @@ function ns.InitBuffs()
 		ns.FightCast()
 		Listen(true)
 		ns.RequestRefresh()
-		-- The corner time does not run in a fight; the refresh above leaves it, so clear it here.
-		ns.ClearTime()
+		ns.ShowTime(nil)
 	end
 	handlers.PLAYER_REGEN_ENABLED = function()
 		ns.FightOver()

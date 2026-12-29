@@ -52,8 +52,9 @@ function ns.InitNeedFrame()
 	frame.time:SetPoint("LEFT", frame.name, "RIGHT", GAP, 0)
 	frame.time:SetJustifyH("LEFT")
 	frame.time:SetWordWrap(false)
+	frame.time:SetText("")
 	frame.count = frame:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
-	frame.count:SetPoint("LEFT", frame.time, "RIGHT", GAP, 0)
+	frame.count:SetText("")
 end
 
 -- Time left, in the game's own abbreviation, with the space taken out: "30m", then "45s". The game rounds up, so
@@ -67,33 +68,6 @@ function ns.LeftText(expires)
 	return (abbr:format(value)):gsub(" ", "")
 end
 
--- The corner time counts down on its own, from the end the scan last read, without a scan. It stops when the line
--- hides, a fight starts, or the end passes.
-local timeTicker, timeExpires
-local function StopTime()
-	if timeTicker then
-		timeTicker:Cancel()
-		timeTicker = nil
-	end
-	timeExpires = nil
-end
-local function StartTime(expires)
-	StopTime()
-	timeExpires = expires
-	local shown = ns.LeftText(expires)
-	timeTicker = C_Timer.NewTicker(1, function()
-		if InCombatLockdown() or not frame:IsShown() or not timeExpires or GetTime() >= timeExpires then
-			StopTime()
-			return
-		end
-		local text = ns.LeftText(timeExpires)
-		if text ~= shown then
-			shown = text
-			frame.time:SetText(text)
-		end
-	end)
-end
-
 -- A player who buffed you stops being offered off screen, then stops coming first, with nothing else changing around
 -- you, so a refresh is asked for at each. Both count from when the buff landed, which a fight can hide for a while.
 function ns.IncomingLanded(at)
@@ -105,56 +79,54 @@ function ns.IncomingLanded(at)
 end
 
 -- What the line shows, kept so a refresh with the same answer leaves it as it is.
-local shown = {}
+local shown = { time = "" }
+
+-- One line within the frame, so a long name is cut short before its time, its count or the frames beside it. With no time the
+-- count follows the name.
+local function Fit()
+	local time = frame.time:GetUnboundedStringWidth()
+	frame.count:SetPoint("LEFT", time > 0 and frame.time or frame.name, "RIGHT", GAP, 0)
+	local room = WIDTH - ICON_SIZE - (time > 0 and 3 or 2) * GAP - time - frame.count:GetUnboundedStringWidth()
+	frame.name:SetWidth(math.min(math.ceil(frame.name:GetUnboundedStringWidth()), room))
+end
+
+-- The time left on the buff the player named still wears, or "" (Macro.lua keeps the clock).
+function ns.SetLineTime(text)
+	if text ~= shown.time then
+		shown.time = text
+		frame.time:SetText(text)
+		Fit()
+	end
+end
 
 function ns.ShowNeed(need)
 	if InCombatLockdown() then
 		return
 	end
 	if not (need and ns.options.showNeed) then
-		StopTime()
-		frame.time:SetText("")
 		frame:Hide()
 		return
 	end
 	local back, others = need.buffedYou == true, need.others or 0
-	-- The time shows whenever the player offered still wears the buff; a missing buff has none.
-	local timeAt = need.expires
 	-- The icon itself, not only the spell, since a texture may arrive after the spell's first read.
 	local icon = C_Spell.GetSpellTexture(need.spellID)
 	local color = GetCVarBool(CLASS_COLOR_CVAR) and need.class and RAID_CLASS_COLORS[need.class] or nil
 	-- Below whatever Blizzard shows under the portrait, read again each time, since a pet or form comes and goes.
 	local under = CONTAINER and CONTAINER:IsShown() and CONTAINER:GetHeight() > EMPTY_HEIGHT or false
 	local same = frame:IsShown() and shown.icon == icon and shown.name == need.name and shown.back == back
-		and shown.color == color and shown.under == under and shown.timeAt == timeAt
+		and shown.color == color and shown.under == under
 	if same and shown.others == others then
 		return
 	end
-	shown.icon, shown.name, shown.back, shown.others, shown.color, shown.under, shown.timeAt =
-		icon, need.name, back, others, color, under, timeAt
+	shown.icon, shown.name, shown.back, shown.others, shown.color, shown.under = icon, need.name, back, others, color, under
 	-- In a crowd the count changes far more often than the player.
 	if not same then
 		frame.back:SetShown(back)
 		frame.icon:SetTexture(icon)
 		frame.name:SetText(color and color:WrapTextInColorCode(need.name) or need.name)
-		frame.time:SetText(timeAt and ns.LeftText(timeAt) or "")
-		if timeAt then
-			StartTime(timeAt)
-		else
-			StopTime()
-		end
 	end
 	frame.count:SetText(others > 0 and ("+%d"):format(others) or "")
-	-- With no time shown the count goes straight after the name, as before the time was added.
-	if timeAt then
-		frame.count:SetPoint("LEFT", frame.time, "RIGHT", GAP, 0)
-	else
-		frame.count:SetPoint("LEFT", frame.name, "RIGHT", GAP, 0)
-	end
-	-- One line within the frame, so a long name is cut short before its count or the frames beside it.
-	local room = WIDTH - ICON_SIZE - (timeAt and 3 or 2) * GAP - frame.count:GetUnboundedStringWidth()
-		- frame.time:GetUnboundedStringWidth()
-	frame.name:SetWidth(math.min(math.ceil(frame.name:GetUnboundedStringWidth()), room))
+	Fit()
 	if same then
 		return
 	end

@@ -248,22 +248,23 @@ local function barButton(slot)
 	function bar:UpdateUsable() self.icon:SetVertexColor(1, 1, 1) end
 	function bar:CreateFontString(_, _, font)
 		bar.fontStringCount = (bar.fontStringCount or 0) + 1
-		local text = { font = font }
+		bar.time = { font = font }
 		-- The client refuses text on a string with no font ("Font not set").
-		function text.SetText(fontString, value)
+		function bar.time.SetText(fontString, value)
 			assert(rawget(fontString, "font"), "Font not set")
 			fontString.text = value
 		end
-		function text.SetFont(fontString, value) fontString.font = value end
-		function text.SetPoint(fontString, point, relativeTo, relativePoint, x, y)
-			fontString.point = { point, relativeTo, relativePoint, x, y }
-		end
-		function text.GetUnboundedStringWidth(fontString) return 6 * #fontString.text end
-		return setmetatable(text, { __index = function() return function() end end })
+		return setmetatable(bar.time, { __index = function() return function() end end })
 	end
 	return bar
 end
 local BAR, OTHER_BAR = barButton(1), barButton(2)
+-- What the game says as a button's action changes (Blizzard_ActionBar/Shared/ActionButton.lua, UpdateAction).
+local actionChanged
+EventRegistry = { RegisterCallback = function(_, event, callback)
+	if event == "ActionButton.OnActionChanged" then actionChanged = callback end
+end }
+local function barTime(bar) return (bar or BAR).time and (bar or BAR).time.text or "" end
 ActionBarButtonEventsFrame = { frames = { BAR, OTHER_BAR, barButton(nil) } }
 C_ActionBar = { GetActionText = function(slot) return slot == BAR.action and "Buffulator" or "Other" end,
 	GetActionTexture = function() end, IsUsableAction = function() return true, false end, IsActionInRange = function() end }
@@ -2647,6 +2648,7 @@ describe("Top-offs", function()
 	local PASSER = HEAD .. "/cleartarget\n/targetexact Passer\n/cast [help,nodead] Mark of the Wild(Rank 3)\n/cleartarget"
 	before_each(function()
 		reset()
+		BAR.time = nil
 		world.units.player = { guid = "Player-1-0001", name = "Me", level = 40, auras = { MARK_3, 1075 } }
 		start()
 	end)
@@ -2719,6 +2721,16 @@ describe("Top-offs", function()
 		on()
 		party(MARK_3)
 		assert.are.equal("none", macro())
+		local SECRET, baseSecret = {}, issecretvalue
+		issecretvalue = function(value) return value == SECRET end
+		world.timesHidden = SECRET
+		party(wearing(HOUR / 2))
+		local offered = macro()
+		issecretvalue = baseSecret
+		assert.are.equal("none", offered)
+		world.timesHidden = nil
+		party(MARK_3)
+		assert.are.equal("none", macro())
 	end)
 
 	it("keeps the 2-minute rebuff ahead of a top-off", function()
@@ -2783,52 +2795,155 @@ describe("Top-offs", function()
 		on()
 		stranger(wearing(HOUR / 2))
 		macro()
-		assert.are.equal("30m", ns.TimeOverlay(BAR).text)
+		assert.are.equal("30m", barTime())
 		local next, scans = ns.NextNeed, 0
 		ns.NextNeed = function(...) scans = scans + 1 return next(...) end
 		later(60)
 		ns.NextNeed = next
 		assert.are.equal(0, scans)
-		assert.are.equal("29m", ns.TimeOverlay(BAR).text)
+		assert.are.equal("29m", barTime())
 	end)
 
 	it("drops the corner time in a fight and with nobody to buff", function()
 		on()
 		stranger(wearing(HOUR / 2))
 		macro()
-		assert.are.equal("30m", ns.TimeOverlay(BAR).text)
+		assert.are.equal("30m", barTime())
 		client.Fire("PLAYER_REGEN_DISABLED")
-		assert.are.equal("", ns.TimeOverlay(BAR).text)
+		assert.are.equal("", barTime())
 		client.Fire("PLAYER_REGEN_ENABLED")
 		world.units.nameplate1 = nil
 		macro()
-		assert.are.equal("", ns.TimeOverlay(BAR).text)
+		assert.are.equal("", barTime())
 	end)
 
-	it("drops the corner time when the macro moves off the button", function()
+	it("moves the corner time at once with the macro, to a button not seen before too", function()
 		on()
 		stranger(wearing(HOUR / 2))
 		macro()
-		assert.are.equal("30m", ns.TimeOverlay(BAR).text)
-		BAR.action = nil
-		later(1)
+		assert.are.equal("30m", barTime())
+		local late = barButton(BAR.action)
+		BAR.action = 9
+		C_ActionBar.GetActionText = function(slot) return slot == late.action and "Buffulator" or "Other" end
+		actionChanged(nil, BAR)
+		actionChanged(nil, late)
+		local shown = { barTime(), barTime(late) }
 		BAR.action = 1
-		assert.are.equal("", ns.TimeOverlay(BAR).text)
+		C_ActionBar.GetActionText = function(slot) return slot == BAR.action and "Buffulator" or "Other" end
+		assert.are.same({ "", "30m" }, shown)
 	end)
 
-	it("refuses text on a bar string with no font", function()
-		local text = BAR:CreateFontString()
-		local ok = pcall(text.SetText, text, "30m")
-		assert.is_false(ok)
-	end)
-
-	it("keeps the corner time in its own table, not on the button", function()
+	it("asks no bar button for its action as the time counts down", function()
 		on()
 		stranger(wearing(HOUR / 2))
 		macro()
-		assert.is_nil(BAR.topoff)
-		assert.is_not_nil(ns.TimeOverlay(BAR))
-		assert.are.equal("30m", ns.TimeOverlay(BAR).text)
+		local real, asked = C_ActionBar.GetActionText, 0
+		C_ActionBar.GetActionText = function(...) asked = asked + 1 return real(...) end
+		for _ = 1, 30 do later(1) end
+		C_ActionBar.GetActionText = real
+		assert.are.equal(0, asked)
+	end)
+
+	it("shows no time on the bar while the spell's rank has not loaded", function()
+		on()
+		world.subtext = {}
+		stranger(wearing(HOUR / 2))
+		macro()
+		assert.are.equal("", barTime())
+	end)
+
+	it("shows no time beside another buff's icon while the macro window is open", function()
+		on()
+		stranger(wearing(HOUR / 2))
+		macro()
+		_G.MacroFrame = { IsShown = function() return true end, HookScript = function() end }
+		world.units.nameplate1 = nil
+		world.units.player.auras = { MARK_3, wearing(50, 1075, 600) }
+		macro()
+		local shown = { barTime(), world.lineFrame.time.text }
+		_G.MacroFrame = nil
+		assert.are.same({ "", "50s" }, shown)
+	end)
+
+	it("clears both times together once the buff has run out", function()
+		on()
+		party(wearing(3))
+		macro()
+		for _ = 1, 4 do later(1) end
+		assert.are.same({ "", "" }, { barTime(), world.lineFrame.time.text })
+	end)
+
+	it("keeps the two times the same when the player changes between seconds", function()
+		on()
+		party(wearing(60))
+		macro()
+		later(0.4)
+		party(wearing(40.5))
+		world.units.party1.guid = "Player-1-0009"
+		macro()
+		for _ = 1, 5 do
+			later(0.7)
+			assert.are.equal(barTime(), world.lineFrame.time.text)
+		end
+	end)
+
+	it("shows the time again after a fight", function()
+		on()
+		stranger(wearing(HOUR / 2))
+		macro()
+		client.Fire("PLAYER_REGEN_DISABLED")
+		world.combat = true
+		later(1)
+		assert.are.equal("", barTime())
+		world.combat = false
+		client.Fire("PLAYER_REGEN_ENABLED")
+		macro()
+		assert.are.same({ "30m", "30m" }, { barTime(), world.lineFrame.time.text })
+	end)
+
+	it("offers you before your group at half", function()
+		on()
+		world.units.player.auras = { wearing(HOUR / 2), 1075 }
+		party(wearing(HOUR / 2))
+		assert.are.equal(HEAD .. "/cast [@player] Mark of the Wild(Rank 3)", macro())
+	end)
+
+	it("gives the line at once to a stranger who walks up with no buff", function()
+		on()
+		world.units.player.auras = { wearing(HOUR / 2), 1075 }
+		assert.are.equal(HEAD .. "/cast [@player] Mark of the Wild(Rank 3)", macro())
+		stranger(nil)
+		assert.are.equal(PASSER, macro())
+	end)
+
+	it("tries a failed missing buff again before a top-off", function()
+		on()
+		stranger(nil)
+		assert.are.equal(PASSER, macro())
+		local button = _G.BuffulatorBuffNext
+		button.scripts.OnClick(button, "LeftButton", false)
+		later(1.5) -- nothing cast: held back
+		world.units.player.auras = { wearing(HOUR / 2), 1075 }
+		assert.are.equal(HEAD .. "/cast [@player] Mark of the Wild(Rank 3)", macro())
+		later(6)
+		assert.are.equal(PASSER, macro())
+	end)
+
+	it("does not offer a stranger who buffed you the same buff again after a top-off", function()
+		on()
+		stranger(wearing(3))
+		world.offscreen = { ["Player-1-0003"] = { name = "Passer", class = "PRIEST", level = 40 } }
+		ns.buffedBy["Player-1-0003"] = { name = "Passer", at = world.now, spellID = 1243 }
+		macro()
+		local button = _G.BuffulatorBuffNext
+		button.scripts.OnClick(button, "LeftButton", false)
+		client.Fire("UNIT_SPELLCAST_SENT", "player", "Passer", "cast-1", MARK_3)
+		client.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-1", MARK_3)
+		macro() -- the old one still reads
+		world.units.nameplate1 = nil
+		macro()
+		later(5)
+		assert.are.equal("none", macro())
 	end)
 
 	it("shows the time for a 2-minute rebuff and a weaker rank too", function()
@@ -2836,41 +2951,18 @@ describe("Top-offs", function()
 		macro()
 		assert.are.equal("expiring", ns.CurrentNeed().why)
 		assert.are.equal("45s", world.lineFrame.time.text)
-		assert.are.equal("45s", ns.TimeOverlay(BAR).text)
+		assert.are.equal("45s", barTime())
 		party(wearing(HOUR, MARK_2))
 		macro()
 		assert.are.equal("60m", world.lineFrame.time.text)
-		assert.are.equal("60m", ns.TimeOverlay(BAR).text)
-	end)
-
-	it("creates no corner time for a missing buff", function()
-		on()
-		stranger(nil)
-		local created = BAR.fontStringCount or 0
-		macro()
-		assert.is_nil(ns.TimeOverlay(BAR))
-		assert.are.equal(created, BAR.fontStringCount or 0)
-	end)
-
-	it("does nothing on a second clear, when nothing is shown", function()
-		on()
-		stranger(wearing(HOUR / 2))
-		macro()
-		local overlay = ns.TimeOverlay(BAR)
-		world.units.nameplate1 = nil
-		macro() -- nobody to buff: the time goes
-		assert.are.equal("", overlay.text)
-		local real, calls = overlay.SetText, 0
-		overlay.SetText = function(...) calls = calls + 1 return real(...) end
-		macro() -- still nobody: no walk, no write
-		assert.are.equal(0, calls)
+		assert.are.equal("60m", barTime())
 	end)
 
 	it("does not rewrite the corner time while the minute is the same", function()
 		on()
 		stranger(wearing(HOUR / 2))
 		macro()
-		local overlay = ns.TimeOverlay(BAR)
+		local overlay = BAR.time
 		local real, calls = overlay.SetText, 0
 		overlay.SetText = function(...) calls = calls + 1 return real(...) end
 		later(30)
@@ -2887,7 +2979,7 @@ describe("Top-offs", function()
 		assert.are.equal("30m", world.lineFrame.time.text)
 		later(1)
 		assert.are.equal("30m", world.lineFrame.time.text)
-		assert.are.equal("30m", ns.TimeOverlay(BAR).text)
+		assert.are.equal("30m", barTime())
 	end)
 
 	it("logs a top-off with its own why", function()
