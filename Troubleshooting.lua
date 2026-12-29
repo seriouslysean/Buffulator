@@ -5,6 +5,9 @@ local _, ns = ...
 -- question fight cast error: what stops a step of the fight's list?
 -- question emote shown: whom does the game aim a thanks at, by full name and at nobody?
 -- question cast error: why did a press out of a fight not cast?
+-- question picture bf-top-off: does the time left read on the macro's button and under the portrait?
+
+ns.toolkit:PictureWhen(ns.module, { { "bf-top-off", "next buff", why = "topoff" } })
 
 local STATE_CVARS = {}
 for _, cvar in ipairs(ns.module.stateCVars) do
