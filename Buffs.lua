@@ -21,7 +21,8 @@ ns.BUFFS = BUFFS
 -- Classes without mana; a druid in bear or cat form still has it.
 local NO_MANA = { WARRIOR = true, ROGUE = true }
 -- A player keeps one blessing from each paladin, so one is picked for them, the first that can be given (toolkit decision
--- 0095): your primary where it suits them, else their class's order, and Kings for a class that cannot be seen.
+-- 0095): your primary where it suits them, else their class's order, and Kings for a class that cannot be seen. Until
+-- you know one of theirs that lands on them, they get any other you have.
 -- Each order is what the class gains most outside a raid in Forever's sims; casters tie, and drinking favors Wisdom.
 local KINGS, MIGHT, WISDOM = "BLESSING_OF_KINGS", "BLESSING_OF_MIGHT", "BLESSING_OF_WISDOM"
 local BLESSINGS = {
@@ -449,20 +450,31 @@ local function BlessingFor(them, level, wearing)
 	if Readable(role) and role == "HEALER" then
 		order = BLESSINGS_HEALER
 	end
-	local primary, fallback = ns.options.primaryBlessing, nil
+	local primary, fallback, suited = ns.options.primaryBlessing, nil, false
 	for _, key in ipairs(order) do
 		for _, entry in ipairs(known) do
 			local buff = entry.buff
-			if buff.key == key and not wearing[buff] and Allowed(buff, them) and RankFor(entry.ranks, level) then
-				-- Your primary comes first where the class's order has it; the "class" choice is no blessing's key.
-				if key == primary then
-					return buff
+			if buff.key == key and RankFor(entry.ranks, level) then
+				suited = true
+				if not wearing[buff] and Allowed(buff, them) then
+					-- Your primary comes first where the class's order has it; the "class" choice is no blessing's key.
+					if key == primary then
+						return buff
+					end
+					fallback = fallback or buff
 				end
-				fallback = fallback or buff
 			end
 		end
 	end
-	return fallback
+	if suited then
+		return fallback
+	end
+	for _, entry in ipairs(known) do
+		local buff = entry.buff
+		if not wearing[buff] and Allowed(buff, them) and RankFor(entry.ranks, level) then
+			return buff
+		end
+	end
 end
 
 -- Whether others of this need's group, or of the strangers, come before it: a warrior or rogue for a buff that goes to

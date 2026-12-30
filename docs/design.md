@@ -92,6 +92,7 @@ Buffulator's own rules and choices, each with the evidence behind it. What the g
   | Your group's healer, by role | Wisdom, Kings |
 
   - Each order is what the class gains most outside a raid in Forever's sims at levels 20, 40 and 60, solo and in a dungeon (2026-12-01): Kings beats Might for warriors at every level; casters tie between Kings and Wisdom, and drinking favors Wisdom.
+- Until you know a blessing of a player's class that lands on them, offer them any other you have, even one that does little for them. From then on their class's order counts. One they already wear from you stays until it runs out.
 - Keep a blessing of yours a player already wears, or raise its rank. A blessing whose caster is hidden counts as worn, so nobody wearing it is offered another.
   - Not seen: a blessing on another player reading as yours with `GetAuraCasterGUID`; Blessing of Kings, which has no rank, casting by name on a stranger and on you.
 - Camp benefits: each is "mutually exclusive with" one buff (spell text, build 71139), so a cast would wipe it: Fish Bowl 1230098 with Kings, Lodestone 1230164 with Might, Mana Well 1230587 with Wisdom, Incense Candle 1229513 with Arcane Intellect, First Aid Kit 1230124 with Fortitude, Faction Banner 1229718 with Divine Spirit, Enchanted Lute 1230653 with Mark of the Wild. The umbrella aura is Camp Benefits 1229741.

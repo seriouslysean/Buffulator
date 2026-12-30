@@ -1972,14 +1972,20 @@ describe("Paladin blessings", function()
 		assert.is_nil(ns.settings.buffBLESSING_OF_KINGS)
 	end)
 
-	-- A level 6 paladin knows Might alone, which does nothing for a caster.
-	it("gives Might alone only to those it suits", function()
+	-- A level 10 paladin, who knows Might alone, was offered no mage, priest, warlock or hunter.
+	it("gives every class what you have until you know a blessing of theirs", function()
 		know(MIGHT)
 		world.units.player.auras = { { MIGHT, caster = ME } }
-		for class, spell in pairs({ WARRIOR = "Blessing of Might(Rank 1)", SHAMAN = "Blessing of Might(Rank 1)",
-			MAGE = "none", HUNTER = "none" }) do
-			assert.are.equal(spell, cast(class))
+		for _, class in ipairs({ "WARRIOR", "SHAMAN", "MAGE", "HUNTER" }) do
+			assert.are.equal("Blessing of Might(Rank 1)", cast(class))
 		end
+	end)
+
+	it("goes by class once you know a blessing of theirs", function()
+		know(MIGHT, WISDOM)
+		world.units.player.auras = { { MIGHT, caster = ME } }
+		assert.are.equal("Blessing of Wisdom(Rank 1)", cast("MAGE"))
+		assert.are.equal("none", cast("MAGE", { WISDOM, caster = OTHER }))
 	end)
 end)
 
