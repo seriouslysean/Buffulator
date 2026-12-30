@@ -5,7 +5,7 @@
 - `scripts/deploy-mac` copies the test build into the Mac's game (toolkit decision 0133). It refuses a linked `AddOns/Buffulator`.
 - `/reload` picks up a copied change.
 - Restart the game after adding or removing a file: the client keeps an addon's file list from launch and loads `Bindings.xml` by name, so a removed file warned "Couldn't open Interface/AddOns/Buffulator/Bindings.xml" at every `/reload` until a full restart (Steam Deck, 2026-11-26).
-- Turn the hook on: `git config core.hooksPath .githooks`.
+- A pre-push hook in the machine's own git config runs `scripts/check` at each push. Run it by hand first where there is none.
 
 ## Checks
 
