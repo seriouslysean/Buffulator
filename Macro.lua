@@ -148,7 +148,7 @@ local function Face(spellID, force)
 	end
 	faced, faceSpell = true, spellID
 	local name = spellID and C_Spell.GetSpellName(spellID) or ""
-	local was = writing
+	local was, started = writing, debugprofilestop()
 	writing = true
 	for _, index in ipairs(Ours()) do
 		if IsOurs(index) then
@@ -156,6 +156,7 @@ local function Face(spellID, force)
 		end
 	end
 	writing = was
+	ns.toolkit:Time(ns.module, "macro icon", started)
 end
 
 -- The next buff, or with nobody to buff the last one shown, a fight's too, darkened; the first of your list before there

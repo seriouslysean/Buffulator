@@ -280,8 +280,8 @@ local function WatchWindow(at)
 end
 
 -- Why this unit should get this buff from you now: "missing", "upgrade" (a weaker single rank than the one you
--- would cast), "expiring" (you or your group, in its window) or "topoff" (a long buff at half its time or less, when
--- the option is on); nil when not.
+-- would cast), "expiring" (you or your group, in its window) or "topoff" (a long buff with the percent of its time
+-- you chose left or less, when the option is on); nil when not.
 local function Wants(worn, myRank, close, buff)
 	if not worn then
 		return "missing"
@@ -300,11 +300,11 @@ local function Wants(worn, myRank, close, buff)
 	-- need above, including the expiring window.
 	if ns.options.topOffBuffs and not buff.short and worn.rank ~= GROUP and myRank >= worn.rank
 		and worn.expires and worn.duration and worn.duration > 0 then
-		local half = worn.expires - worn.duration / 2
-		if GetTime() >= half then
+		local opens = worn.expires - worn.duration * (ns.options.topOffPercent or ns.DEFAULTS.topOffPercent) / 100
+		if GetTime() >= opens then
 			return "topoff"
 		end
-		WatchWindow(half)
+		WatchWindow(opens)
 	end
 	return nil
 end
@@ -1159,8 +1159,12 @@ local function Refresh()
 	ns.UpdateMacro(need)
 	-- The line names nobody while the button has no cast, as when the rank text has not loaded.
 	need = need and ns.Armed() and need or nil
+	local started = debugprofilestop()
 	ns.ShowNeed(need)
+	ns.toolkit:Time(ns.module, "line", started)
+	started = debugprofilestop()
 	ns.ShowTime(need and need.expires, need and need.spellID)
+	ns.toolkit:Time(ns.module, "time left", started)
 end
 -- A burst of events (a crowd's auras, a roster change) shares one scan on the next frame.
 ns.RequestRefresh = ns.toolkit:Coalesce(ns.module, Refresh, 0, "refresh")

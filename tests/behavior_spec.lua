@@ -2676,6 +2676,29 @@ describe("Top-offs", function()
 		assert.are.equal("none", macro())
 	end)
 
+	it("follows the percent of time left you choose, half until you change it", function()
+		on()
+		assert.are.equal(50, ns.DEFAULTS.topOffPercent)
+		stranger(wearing(HOUR * 0.8))
+		assert.are.equal("none", macro())
+		ns.options.topOffPercent = 80
+		assert.are.equal(PASSER, macro())
+		ns.options.topOffPercent = 20
+		stranger(wearing(HOUR / 2))
+		assert.are.equal("none", macro())
+		stranger(wearing(HOUR * 0.2))
+		assert.are.equal(PASSER, macro())
+	end)
+
+	it("comes on by itself at the percent you choose", function()
+		on()
+		ns.options.topOffPercent = 80
+		party(wearing(HOUR * 0.8 + 1))
+		assert.are.equal("none", macro())
+		later(2)
+		assert.are.equal(PAL, _G.BuffulatorBuffNext:GetAttribute("macrotext"))
+	end)
+
 	it("offers you before a stranger at half", function()
 		on()
 		world.units.player.auras = { wearing(HOUR / 2), 1075 }
