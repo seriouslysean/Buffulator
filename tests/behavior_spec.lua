@@ -2679,21 +2679,21 @@ describe("Top-offs", function()
 	it("follows the percent of time left you choose, half until you change it", function()
 		on()
 		assert.are.equal(50, ns.DEFAULTS.topOffPercent)
-		stranger(wearing(HOUR * 0.8))
+		stranger(wearing(HOUR * 0.7))
 		assert.are.equal("none", macro())
-		ns.options.topOffPercent = 80
+		ns.options.topOffPercent = 70
 		assert.are.equal(PASSER, macro())
-		ns.options.topOffPercent = 20
+		ns.options.topOffPercent = 30
 		stranger(wearing(HOUR / 2))
 		assert.are.equal("none", macro())
-		stranger(wearing(HOUR * 0.2))
+		stranger(wearing(HOUR * 0.3))
 		assert.are.equal(PASSER, macro())
 	end)
 
 	it("comes on by itself at the percent you choose", function()
 		on()
-		ns.options.topOffPercent = 80
-		party(wearing(HOUR * 0.8 + 1))
+		ns.options.topOffPercent = 70
+		party(wearing(HOUR * 0.7 + 1))
 		assert.are.equal("none", macro())
 		later(2)
 		assert.are.equal(PAL, _G.BuffulatorBuffNext:GetAttribute("macrotext"))

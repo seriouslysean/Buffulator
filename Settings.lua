@@ -14,7 +14,7 @@ ns.DEFAULTS = DEFAULTS
 
 -- How much of a long buff's time is left when it is offered again: the long ones here all last an hour.
 local PERCENTS = {}
-for percent = 10, 90, 10 do PERCENTS[#PERCENTS + 1] = { value = percent, label = PERCENTAGE_STRING:format(percent) } end
+for percent = 10, 90, 20 do PERCENTS[#PERCENTS + 1] = { value = percent, label = PERCENTAGE_STRING:format(percent) } end
 
 -- About how long a player takes to notice a buff and type a thanks, quick or unhurried (docs/design.md, "Thanks").
 local DELAY_CHOICES = {
