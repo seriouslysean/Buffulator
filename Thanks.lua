@@ -110,9 +110,8 @@ local function SendThanks()
 		ns.module.log.beta("thanks held", "reason", "no_emote")
 		return
 	end
-	local sent = Emote(target, token)
-	ns.module.log.beta("thanks", "emote", token, "target", target, "players", #names,
-		"returned", sent)
+	Emote(target, token)
+	ns.module.log.beta("thanks", "emote", token, "target", target, "players", #names)
 	-- Counted as thanked whatever PerformEmote returns, or a player is thanked again for their next buff.
 	local now = GetTime()
 	for guid, ends in pairs(thankedUntil) do
@@ -316,14 +315,10 @@ function ns.InitThanks()
 			if not fightAt then
 				fightAt, wornAtFight, hiddenInFight = GetTime(), Instances(), 0
 			end
-			if ns.module.log.WORKING then
-				ns.module.log.working("fight start", "buffs", (BuffList()))
-			end
+			ns.module.log.working("fight start")
 		end,
 		PLAYER_REGEN_ENABLED = function()
-			if ns.module.log.WORKING then
-				ns.module.log.working("fight end", "buffs", (BuffList()))
-			end
+			ns.module.log.working("fight end")
 			CatchUp()
 		end,
 		-- Dying takes every buff off: the players outside your group who buff you again are thanked again. A thanks still

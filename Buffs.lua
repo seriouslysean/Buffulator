@@ -1257,7 +1257,8 @@ local function OnPress(_, _, down)
 			"spell", current and current.spellID, "unit", current and current.unit, "why", current and current.why,
 			"left_s", current and current.expires and math.floor(current.expires - GetTime()),
 			"duration_s", current and current.duration,
-			"shown_s", current and current.shownAt and math.floor(GetTime() - current.shownAt))
+			"shown_s", current and current.shownAt and math.floor(GetTime() - current.shownAt),
+			"nobody", not current and tracedWhy or nil)
 	end
 	if not current or not current.key or not ns.Armed() then
 		return
