@@ -8,9 +8,13 @@ ns.commands = {
 
 -- Filled into saved data at load (Core.lua): a choice's slider leaves the saved value unset until changed.
 -- Thanks start on with /thank alone: the thanks most players would send (docs/design.md, "Emotes").
-local DEFAULTS = { showNeed = true, buffFlagged = true, thank = true, emoteTHANK = true, thankDelay = "quick", thankInParty = false,
-	thankInRaid = false, primaryBlessing = "class" }
+local DEFAULTS = { showNeed = true, buffFlagged = true, topOffBuffs = false, topOffPercent = 50, thank = true, emoteTHANK = true, thankDelay = "quick",
+	thankInParty = false, thankInRaid = false, primaryBlessing = "class" }
 ns.DEFAULTS = DEFAULTS
+
+-- How much of a long buff's time is left when it is offered again: the long ones here all last an hour.
+local PERCENTS = {}
+for percent = 10, 90, 20 do PERCENTS[#PERCENTS + 1] = { value = percent, label = PERCENTAGE_STRING:format(percent) } end
 
 -- About how long a player takes to notice a buff and type a thanks, quick or unhurried (docs/design.md, "Thanks").
 local DELAY_CHOICES = {
@@ -118,6 +122,12 @@ local function BuffSectionRows()
 		{ kind = "checkbox", key = "buffFlagged", label = L["Buff PvP-Flagged Players"], default = DEFAULTS.buffFlagged,
 			tooltip = L["Buff players outside your group who are flagged for PvP. Buffing them will flag you for PvP."],
 			onChange = function(on) ns.FlaggedChanged(on) end },
+		{ kind = "checkbox", key = "topOffBuffs", label = L["Top Off Buffs"], default = DEFAULTS.topOffBuffs,
+			tooltip = L["Offer long buffs again before they run out, after everyone who needs one."],
+			onChange = Refresh },
+		{ kind = "choice", key = "topOffPercent", under = "topOffBuffs", label = L["Time Left"], values = PERCENTS,
+			default = DEFAULTS.topOffPercent, tooltip = L["Offer a long buff again when this percent of its time is left."],
+			onChange = Refresh },
 	}
 	for _, row in ipairs(BuffRows()) do
 		rows[#rows + 1] = row

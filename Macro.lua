@@ -148,7 +148,7 @@ local function Face(spellID, force)
 	end
 	faced, faceSpell = true, spellID
 	local name = spellID and C_Spell.GetSpellName(spellID) or ""
-	local was = writing
+	local was, started = writing, debugprofilestop()
 	writing = true
 	for _, index in ipairs(Ours()) do
 		if IsOurs(index) then
@@ -156,6 +156,7 @@ local function Face(spellID, force)
 		end
 	end
 	writing = was
+	ns.toolkit:Time(ns.module, "macro icon", started)
 end
 
 -- The next buff, or with nobody to buff the last one shown, a fight's too, darkened; the first of your list before there
@@ -167,6 +168,61 @@ local function FaceNeed(need, force)
 	end
 	Face(spellID, force)
 	Shade(need == nil)
+end
+
+-- The time left on the buff the next press casts, on the macro's bar button where an item count goes, and beside the name
+-- under your portrait. One clock for both, so they never disagree, and it reads no aura. A button's text is a string of ours,
+-- kept in our own tables, made the first time the button needs one.
+local times, holding = setmetatable({}, { __mode = "k" }), setmetatable({}, { __mode = "k" })
+local barText, timeEnds, timeSpell, clock = "", nil, nil, nil
+local function TimeButton(bar)
+	local holds = barText ~= "" and HoldsMacro(bar)
+	if holds and not times[bar] and bar.CreateFontString then
+		-- The font and place of Blizzard's own count (Blizzard_ActionBar/Mainline/ActionButtonTemplate.xml).
+		times[bar] = bar:CreateFontString(nil, "OVERLAY", "NumberFontNormal")
+		times[bar]:SetPoint("BOTTOMRIGHT", bar.Count or bar)
+	end
+	if times[bar] and (holds or holding[bar]) then
+		times[bar]:SetText(holds and barText or "")
+	end
+	holding[bar] = holds or nil
+end
+-- A page turned or a macro moved while the time shows (Blizzard_ActionBar/Shared/ActionButton.lua, UpdateAction).
+EventRegistry:RegisterCallback("ActionButton.OnActionChanged", function(_, bar)
+	if barText ~= "" or holding[bar] then
+		TimeButton(bar)
+	end
+end, times)
+local function SetTimes(text)
+	ns.SetLineTime(text)
+	-- With the macro window open the icon can still be another buff's.
+	local onBar = timeSpell == faceSpell and text or ""
+	if onBar == barText then
+		return
+	end
+	local walk = barText == ""
+	barText = onBar
+	-- Every button is asked only as a time first shows. After that Blizzard says which one changed.
+	for bar in pairs(walk and {} or holding) do
+		TimeButton(bar)
+	end
+	if walk then
+		for _, bar in pairs(ActionBarButtonEventsFrame.frames) do
+			TimeButton(bar)
+		end
+	end
+end
+-- Shows the time until ends for this spell, or none.
+function ns.ShowTime(ends, spellID)
+	local text = ends and not InCombatLockdown() and ns.LeftText(ends) or ""
+	timeEnds, timeSpell = text ~= "" and ends or nil, spellID
+	SetTimes(text)
+	if timeEnds and not clock then
+		clock = C_Timer.NewTicker(1, function() ns.ShowTime(timeEnds, timeSpell) end)
+	elseif clock and not timeEnds then
+		clock:Cancel()
+		clock = nil
+	end
 end
 
 -- The macro at rest: its /click line, and the fight's line, whose conditions fail out of a fight. Kept in it all the time,

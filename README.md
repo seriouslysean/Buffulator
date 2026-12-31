@@ -34,6 +34,7 @@ You'll find these under AddOns, in Jig Boltgrip's Toolkit.
 - **Primary Blessing** is the blessing to give first, or **Best for Class**
 - **Intellect for Warriors and Rogues** and **Spirit for Warriors and Rogues** also give them these buffs, once players with mana have theirs
 - **Buff PvP-Flagged Players** buffs strangers whose PvP is on, which turns yours on too
+- **Top Off Buffs** offers long buffs again before they run out, at the **Time Left** you pick
 - **Show Who Needs a Buff** shows the next player to buff under your portrait
 - **Buffulator Macro** has Create, which makes the macro again if you deleted it
 - **Thank Players Who Buff You** sends a thanks emote when another player's buff lands on you, with your choice of emotes, delay, and party or raid

@@ -21,7 +21,8 @@ ns.BUFFS = BUFFS
 -- Classes without mana; a druid in bear or cat form still has it.
 local NO_MANA = { WARRIOR = true, ROGUE = true }
 -- A player keeps one blessing from each paladin, so one is picked for them, the first that can be given (toolkit decision
--- 0095): your primary where it suits them, else their class's order, and Kings for a class that cannot be seen.
+-- 0095): your primary where it suits them, else their class's order, and Kings for a class that cannot be seen. Until
+-- you know one of theirs that lands on them, they get any other you have.
 -- Each order is what the class gains most outside a raid in Forever's sims; casters tie, and drinking favors Wisdom.
 local KINGS, MIGHT, WISDOM = "BLESSING_OF_KINGS", "BLESSING_OF_MIGHT", "BLESSING_OF_WISDOM"
 local BLESSINGS = {
@@ -280,8 +281,9 @@ local function WatchWindow(at)
 end
 
 -- Why this unit should get this buff from you now: "missing", "upgrade" (a weaker single rank than the one you
--- would cast) or "expiring" (you or your group, in its window); nil when not.
-local function Wants(worn, myRank, close)
+-- would cast), "expiring" (you or your group, in its window) or "topoff" (a long buff with the percent of its time
+-- you chose left or less, when the option is on); nil when not.
+local function Wants(worn, myRank, close, buff)
 	if not worn then
 		return "missing"
 	end
@@ -292,6 +294,16 @@ local function Wants(worn, myRank, close)
 		local opens = worn.expires - Lead()
 		if GetTime() >= opens then
 			return "expiring"
+		end
+		WatchWindow(opens)
+	end
+	-- A top-off never waits on a short buff, a group version or a time the client hides, and keeps behind every
+	-- need above, including the expiring window.
+	if ns.options.topOffBuffs and not buff.short and worn.rank ~= GROUP and myRank >= worn.rank
+		and worn.expires and worn.duration and worn.duration > 0 then
+		local opens = worn.expires - worn.duration * (ns.options.topOffPercent or ns.DEFAULTS.topOffPercent) / 100
+		if GetTime() >= opens then
+			return "topoff"
 		end
 		WatchWindow(opens)
 	end
@@ -417,8 +429,9 @@ local function Allowed(buff, them)
 	return them.tank or (Readable(role) and role == "TANK")
 end
 
--- The blessing that is this player's from you: the one they already wear from you, whichever it is, since another would
--- wipe it; none when a blessing's caster is hidden, as it may be yours; else the first of their class's they lack.
+-- The blessing that is this player's from you: the one they already wear from you, since another would wipe it; none when
+-- a blessing's caster is hidden, as it may be yours; else the first of their class's they lack. One you gave for want of a
+-- better comes back second, with the first of their class's you know now, which takes its place once it is due.
 local function BlessingFor(them, level, wearing)
 	if not known[1].buff.blessing then
 		return nil
@@ -430,7 +443,7 @@ local function BlessingFor(them, level, wearing)
 			hidden = hidden or worn.casterHidden
 		end
 	end
-	if mine or hidden then
+	if hidden or mine and not them.class then
 		return mine
 	end
 	local order = them.class and BLESSINGS[them.class] or BLESSINGS_CLASS_HIDDEN
@@ -438,20 +451,36 @@ local function BlessingFor(them, level, wearing)
 	if Readable(role) and role == "HEALER" then
 		order = BLESSINGS_HEALER
 	end
-	local primary, fallback = ns.options.primaryBlessing, nil
+	if mine and tContains(order, mine.key) then
+		return mine
+	end
+	local primary, fallback, suited = ns.options.primaryBlessing, nil, false
 	for _, key in ipairs(order) do
 		for _, entry in ipairs(known) do
 			local buff = entry.buff
-			if buff.key == key and not wearing[buff] and Allowed(buff, them) and RankFor(entry.ranks, level) then
-				-- Your primary comes first where the class's order has it; the "class" choice is no blessing's key.
-				if key == primary then
-					return buff
+			if buff.key == key and RankFor(entry.ranks, level) then
+				suited = true
+				if not wearing[buff] and Allowed(buff, them) then
+					-- Your primary comes first where the class's order has it; the "class" choice is no blessing's key.
+					if key == primary then
+						return buff, mine
+					end
+					fallback = fallback or buff
 				end
-				fallback = fallback or buff
 			end
 		end
 	end
-	return fallback
+	if mine then
+		return fallback or mine, fallback and mine
+	elseif suited then
+		return fallback
+	end
+	for _, entry in ipairs(known) do
+		local buff = entry.buff
+		if not wearing[buff] and Allowed(buff, them) and RankFor(entry.ranks, level) then
+			return buff
+		end
+	end
 end
 
 -- Whether others of this need's group, or of the strangers, come before it: a warrior or rogue for a buff that goes to
@@ -460,12 +489,27 @@ local function CanWait(need)
 	return need.buff.castersFirst and NoMana(need.class)
 end
 
+-- Why a blessing of yours would be cast again now, nil when not.
+local function OldWants(old, worn, level, close)
+	for _, entry in ipairs(known) do
+		local spellID = entry.buff == old and RankFor(entry.ranks, level)
+		if spellID then
+			return Wants(worn, rankOf[spellID], close, old)
+		end
+	end
+end
+
 -- Who comes first: the player you target, for any buff you can give, then the closest to you before the rest
 -- (docs/design.md, "Who needs a buff"). A buff someone has none of comes before an upgrade or a top-up, except for your
 -- target and a stranger who buffed you.
 local TARGET, YOU, GROUP_BUFFED_YOU, GROUPED, GROUP_WAITS, BUFFED_YOU, STRANGER, STRANGER_WAITS, STRANGER_AWAY, TOP_UP,
-	STRANGER_TOP_UP = 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11
+	STRANGER_TOP_UP, TOPOFF_YOU, TOPOFF_GROUP, TOPOFF_STRANGER = 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14
 local function TierOf(need)
+	-- A top-off comes after every need that exists without it, your target and a player who buffed you included;
+	-- among top-offs, you first, then your group, then strangers.
+	if need.why == "topoff" then
+		return need.unit == "player" and TOPOFF_YOU or need.grouped and TOPOFF_GROUP or TOPOFF_STRANGER
+	end
 	if need.targeted then
 		return TARGET
 	end
@@ -483,8 +527,11 @@ local function TierOf(need)
 end
 
 -- Which pass a need comes in: a buff they have none of (0), then a short buff they have none of (1), then a weaker
--- rank or a top-up (2). Tiers order each pass (docs/design.md, "Who needs a buff").
+-- rank or a top-up (2), then a top-off (3). Tiers order each pass (docs/design.md, "Who needs a buff").
 local function BandOf(need)
+	if need.why == "topoff" then
+		return 3
+	end
 	if need.tier >= TOP_UP then
 		return 2
 	end
@@ -492,8 +539,11 @@ local function BandOf(need)
 	return need.tier ~= TARGET and need.tier ~= BUFFED_YOU and need.why == "missing" and need.buff.short and 1 or 0
 end
 
--- Which of one player's needs comes first: a missing buff, a missing short one, then a top-up.
+-- Which of one player's needs comes first: a missing buff, a missing short one, then a top-up, then a top-off.
 local function PickRank(buff, why)
+	if why == "topoff" then
+		return 3
+	end
 	return why ~= "missing" and 2 or buff.short and 1 or 0
 end
 
@@ -526,14 +576,20 @@ local function NeedFor(facts)
 	local close = unit == "player" or facts.grouped
 	-- On one player a missing buff comes before a missing short one, and both before a top-up.
 	local pick, pickSpell, pickWhy, refused
-	local blessing = BlessingFor(facts, level, wearing)
+	local blessing, old = BlessingFor(facts, level, wearing)
+	local due = old and OldWants(old, wearing[old], level, close)
 	for _, entry in ipairs(known) do
 		local buff = entry.buff
 		local offered = not buff.blessing or buff == blessing
 		local allowed = offered and Allowed(buff, facts)
 		refused = refused or (offered and not allowed and not wearing[buff])
 		local spellID = allowed and RankFor(entry.ranks, level)
-		local why = spellID and Wants(wearing[buff], rankOf[spellID], close)
+		local why
+		if spellID and old and buff == blessing then
+			why = due
+		elseif spellID then
+			why = Wants(wearing[buff], rankOf[spellID], close, buff)
+		end
 		if why and (not pick or PickRank(buff, why) < PickRank(pick, pickWhy)) then
 			pick, pickSpell, pickWhy = buff, spellID, why
 		end
@@ -565,10 +621,11 @@ local function NeedFor(facts)
 	if not Readable(name) or name == UNKNOWNOBJECT then
 		return nil, "secret_name"
 	end
-	local worn = wearing[pick]
+	local worn = wearing[pick == blessing and old or pick]
 	local left = worn and worn.expires and math.floor(worn.expires - GetTime())
 	return { unit = unit, guid = facts.guid, name = name, buff = pick, spellID = pickSpell, flagsYou = flagsYou, why = pickWhy,
-		left = left, class = facts.class, grouped = facts.grouped, direct = direct }
+		left = left, expires = worn and worn.expires, duration = worn and worn.duration,
+		class = facts.class, grouped = facts.grouped, direct = direct }
 end
 
 -- The fight's list, set as a fight starts: every buff you can give, by pass (a long buff before a short one), then in
@@ -789,7 +846,10 @@ local function UpdateGiven(given, has)
 	for buff, gave in pairs(given) do
 		local worn = has[buff]
 		-- The weaker rank your cast replaced can still be read just after it lands.
-		if worn and worn.rank >= gave.rank then
+		if worn and gave.was and worn.expires == gave.was then
+			-- The one your cast renewed can still be read just after it lands, and says nothing of the new one.
+			gave.read = false
+		elseif worn and worn.rank >= gave.rank then
 			gave.expires, gave.read = worn.expires or gave.expires, true
 		elseif not worn and gave.read then
 			-- Read on them before and not now: it is gone. Never read, it may not have shown on them yet.
@@ -832,7 +892,10 @@ local function OffScreenNeed(guid, buffer)
 	local yours = UnitIsPVP("player")
 	local flagsYou = last ~= nil and last.flagged and Readable(yours) and not yours or false
 	learned.unit, learned.class, learned.grouped, learned.tank = nil, class, false, false
-	local blessing = BlessingFor(learned, level, worn)
+	local blessing, old = BlessingFor(learned, level, worn)
+	if old and StillWorn(worn[old]) then
+		blessing = old
+	end
 	for _, entry in ipairs(known) do
 		local buff = entry.buff
 		local spellID = not (StillWorn(worn[buff]) or StillWorn(gave[buff])) and (not buff.blessing or buff == blessing)
@@ -871,7 +934,7 @@ function ns.NextNeed(shown)
 	-- A stranger just come in reach is kept apart, and takes no one's place while the player on the line still needs the buff.
 	local best, onLine, retry, retryAt
 	wipe(newcomers)
-	local waiting = 0
+	local waiting, waitingTop = 0, 0
 	-- Your target may be read under an earlier token, as a group member. You as your own target keep your place.
 	local picked = Facts("target")
 	local pickedKey = not picked.isYou and picked.key or nil
@@ -923,7 +986,9 @@ function ns.NextNeed(shown)
 				lastSeen[guid] = last
 			end
 			if failure then
-				if need and failure.retryAt <= now and (not retry or failure.at < retryAt) then
+				local top, retryTop = need and need.why == "topoff", retry and retry.why == "topoff"
+				if need and failure.retryAt <= now and (not retry or retryTop and not top
+					or retryTop == top and failure.at < retryAt) then
 					retry, retryAt = need, failure.at
 				end
 				why = "failed_before"
@@ -943,7 +1008,13 @@ function ns.NextNeed(shown)
 				end
 			end
 			if need and not failure then
-				need.counted, waiting = true, waiting + 1
+				need.counted = true
+				-- The count leaves top-offs out while a real need is on the line; a top-off on the line counts its own.
+				if need.why == "topoff" then
+					waitingTop = waitingTop + 1
+				else
+					waiting = waiting + 1
+				end
 				facts.needs = true
 				reachedAt[key] = reachedAt[key] or now
 				need.tier = TierOf(need)
@@ -966,7 +1037,7 @@ function ns.NextNeed(shown)
 				need, failure = OffScreenNeed(guid, buffer)
 			end
 			if need and failure then
-				if not retry or failure.at < retryAt then
+				if not retry or retry.why == "topoff" or failure.at < retryAt then
 					retry, retryAt = need, failure.at
 				end
 			elseif need then
@@ -982,7 +1053,8 @@ function ns.NextNeed(shown)
 	for _, need in ipairs(newcomers) do
 		-- One who would not go first anyway is not waited for.
 		if Before(need, best, shown) then
-			if onLine then
+			-- A top-off holds the line against no one who needs a buff more.
+			if onLine and (shown.why ~= "topoff" or need.why == "topoff") then
 				WatchStay(reachedAt[need.key] + STAY_SECONDS)
 			else
 				best = need
@@ -995,8 +1067,11 @@ function ns.NextNeed(shown)
 		end
 	end
 	local answer = best or retry
+	if best and best.why == "topoff" and retry and retry.why ~= "topoff" then
+		answer = retry
+	end
 	if answer then
-		answer.others = waiting - (answer.counted and 1 or 0)
+		answer.others = (answer.why == "topoff" and waitingTop or waiting) - (answer.counted and 1 or 0)
 	end
 	-- A beta asks only why nobody was found.
 	if counts and (logging or not answer) then
@@ -1052,10 +1127,10 @@ local tracedUnit, tracedSpell, tracedGUID, tracedWhy
 
 local function TraceNext(need, why)
 	if need then
-		if need.unit == tracedUnit and need.spellID == tracedSpell and need.guid == tracedGUID then
+		if need.unit == tracedUnit and need.spellID == tracedSpell and need.guid == tracedGUID and need.why == tracedWhy then
 			return
 		end
-		tracedUnit, tracedSpell, tracedGUID, tracedWhy = need.unit, need.spellID, need.guid, nil
+		tracedUnit, tracedSpell, tracedGUID, tracedWhy = need.unit, need.spellID, need.guid, need.why
 		ns.module.log.working("next buff", "name", need.name, "buff", need.buff.key, "spell", need.spellID,
 			"unit", need.unit, "why", need.why, "left_s", need.left, "buffed_you", need.buffedYou == true)
 	elseif why ~= tracedWhy then
@@ -1120,7 +1195,13 @@ local function Refresh()
 	TraceNext(need, why)
 	ns.UpdateMacro(need)
 	-- The line names nobody while the button has no cast, as when the rank text has not loaded.
-	ns.ShowNeed(need and ns.Armed() and need or nil)
+	need = need and ns.Armed() and need or nil
+	local started = debugprofilestop()
+	ns.ShowNeed(need)
+	ns.toolkit:Time(ns.module, "line", started)
+	started = debugprofilestop()
+	ns.ShowTime(need and need.expires, need and need.spellID)
+	ns.toolkit:Time(ns.module, "time left", started)
 end
 -- A burst of events (a crowd's auras, a roster change) shares one scan on the next frame.
 ns.RequestRefresh = ns.toolkit:Coalesce(ns.module, Refresh, 0, "refresh")
@@ -1174,6 +1255,8 @@ local function OnPress(_, _, down)
 	if ns.module.log.BETA then
 		ns.module.log.beta("press", "name", current and current.name, "buff", current and current.buff.key,
 			"spell", current and current.spellID, "unit", current and current.unit, "why", current and current.why,
+			"left_s", current and current.expires and math.floor(current.expires - GetTime()),
+			"duration_s", current and current.duration,
 			"shown_s", current and current.shownAt and math.floor(GetTime() - current.shownAt))
 	end
 	if not current or not current.key or not ns.Armed() then
@@ -1184,7 +1267,8 @@ local function OnPress(_, _, down)
 	local cooldown = C_Spell.GetSpellCooldown(current.spellID)
 	local _, noMana = C_Spell.IsSpellUsable(current.spellID)
 	local press = { key = current.key, guid = current.guid, scanName = current.scanName, name = current.name,
-		spellID = current.spellID, buff = current.buff, waiting = (cooldown and cooldown.isActive) or noMana }
+		spellID = current.spellID, buff = current.buff, expires = current.expires,
+		waiting = (cooldown and cooldown.isActive) or noMana }
 	presses[#presses + 1] = press
 	C_Timer.After(CAST_WAIT, function()
 		-- A sent cast is settled by its own result, however long it takes.
@@ -1241,7 +1325,8 @@ local function CastEnded(failed)
 					end
 					if press.guid then
 						gaveTo[press.guid] = gaveTo[press.guid] or {}
-						gaveTo[press.guid][press.buff] = { rank = rankOf[press.spellID], expires = GetTime() + LONGEST_BUFF }
+						gaveTo[press.guid][press.buff] = { rank = rankOf[press.spellID], expires = GetTime() + LONGEST_BUFF,
+							was = press.expires }
 					end
 					lastCastAt = GetTime()
 					-- The run's wider window opens now, and closes RUN_SECONDS later with nothing else changing.
@@ -1452,6 +1537,7 @@ function ns.InitBuffs()
 		ns.FightCast()
 		Listen(true)
 		ns.RequestRefresh()
+		ns.ShowTime(nil)
 	end
 	handlers.PLAYER_REGEN_ENABLED = function()
 		ns.FightOver()

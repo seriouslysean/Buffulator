@@ -48,8 +48,24 @@ function ns.InitNeedFrame()
 	frame.name:SetPoint("LEFT", frame.icon, "RIGHT", GAP, 0)
 	frame.name:SetJustifyH("LEFT")
 	frame.name:SetWordWrap(false)
+	frame.time = frame:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+	frame.time:SetPoint("LEFT", frame.name, "RIGHT", GAP, 0)
+	frame.time:SetJustifyH("LEFT")
+	frame.time:SetWordWrap(false)
+	frame.time:SetText("")
 	frame.count = frame:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
-	frame.count:SetPoint("LEFT", frame.name, "RIGHT", GAP, 0)
+	frame.count:SetText("")
+end
+
+-- Time left, in the game's own abbreviation, with the space taken out: "30m", then "45s". The game rounds up, so
+-- a buff at half an hour still reads 30m a second later.
+function ns.LeftText(expires)
+	local left = math.ceil(expires - GetTime())
+	if left <= 0 then
+		return ""
+	end
+	local abbr, value = SecondsToTimeAbbrev(left)
+	return (abbr:format(value)):gsub(" ", "")
 end
 
 -- A player who buffed you stops being offered off screen, then stops coming first, with nothing else changing around
@@ -63,7 +79,25 @@ function ns.IncomingLanded(at)
 end
 
 -- What the line shows, kept so a refresh with the same answer leaves it as it is.
-local shown = {}
+local shown = { time = "" }
+
+-- One line within the frame, so a long name is cut short before its time, its count or the frames beside it. With no time the
+-- count follows the name.
+local function Fit()
+	local time = frame.time:GetUnboundedStringWidth()
+	frame.count:SetPoint("LEFT", time > 0 and frame.time or frame.name, "RIGHT", GAP, 0)
+	local room = WIDTH - ICON_SIZE - (time > 0 and 3 or 2) * GAP - time - frame.count:GetUnboundedStringWidth()
+	frame.name:SetWidth(math.min(math.ceil(frame.name:GetUnboundedStringWidth()), room))
+end
+
+-- The time left on the buff the player named still wears, or "" (Macro.lua keeps the clock).
+function ns.SetLineTime(text)
+	if text ~= shown.time then
+		shown.time = text
+		frame.time:SetText(text)
+		Fit()
+	end
+end
 
 function ns.ShowNeed(need)
 	if InCombatLockdown() then
@@ -92,9 +126,7 @@ function ns.ShowNeed(need)
 		frame.name:SetText(color and color:WrapTextInColorCode(need.name) or need.name)
 	end
 	frame.count:SetText(others > 0 and ("+%d"):format(others) or "")
-	-- One line within the frame, so a long name is cut short before its count or the frames beside it.
-	local room = WIDTH - ICON_SIZE - 2 * GAP - frame.count:GetUnboundedStringWidth()
-	frame.name:SetWidth(math.min(math.ceil(frame.name:GetUnboundedStringWidth()), room))
+	Fit()
 	if same then
 		return
 	end

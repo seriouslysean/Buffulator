@@ -184,6 +184,13 @@ C_Timer = {
 		return ticker
 	end,
 }
+-- Blizzard_SharedXML/TimeUtil.lua: a threshold at 1.5x each unit, the last unit rounded up, a format string and a number.
+SecondsToTimeAbbrev = function(seconds)
+	if seconds >= 86400 * 1.5 then return "%d d", math.ceil(seconds / 86400) end
+	if seconds >= 3600 * 1.5 then return "%d h", math.ceil(seconds / 3600) end
+	if seconds >= 60 * 1.5 then return "%d m", math.ceil(seconds / 60) end
+	return "%d s", seconds
+end
 TOOLTIP_UPDATE_TIME = 0.2 -- Blizzard_SharedXML/SharedConstants.lua
 C_PlayerInfo = { GUIDIsPlayer = function(guid) return guid:sub(1, 7) == "Player-" end }
 C_ChatInfo = { PerformEmote = function(emote, name)
@@ -239,9 +246,25 @@ end
 local function barButton(slot)
 	local bar = { action = slot, icon = { SetVertexColor = function(self, ...) self.color = { ... } end } }
 	function bar:UpdateUsable() self.icon:SetVertexColor(1, 1, 1) end
+	function bar:CreateFontString(_, _, font)
+		bar.fontStringCount = (bar.fontStringCount or 0) + 1
+		bar.time = { font = font }
+		-- The client refuses text on a string with no font ("Font not set").
+		function bar.time.SetText(fontString, value)
+			assert(rawget(fontString, "font"), "Font not set")
+			fontString.text = value
+		end
+		return setmetatable(bar.time, { __index = function() return function() end end })
+	end
 	return bar
 end
 local BAR, OTHER_BAR = barButton(1), barButton(2)
+-- What the game says as a button's action changes (Blizzard_ActionBar/Shared/ActionButton.lua, UpdateAction).
+local actionChanged
+EventRegistry = { RegisterCallback = function(_, event, callback)
+	if event == "ActionButton.OnActionChanged" then actionChanged = callback end
+end }
+local function barTime(bar) return (bar or BAR).time and (bar or BAR).time.text or "" end
 ActionBarButtonEventsFrame = { frames = { BAR, OTHER_BAR, barButton(nil) } }
 C_ActionBar = { GetActionText = function(slot) return slot == BAR.action and "Buffulator" or "Other" end,
 	GetActionTexture = function() end, IsUsableAction = function() return true, false end, IsActionInRange = function() end }
@@ -263,10 +286,18 @@ CreateFrame = function(_, name)
 	table.insert(world.frames, frame)
 	function frame:Show() self.shown = true end
 	function frame:Hide() self.shown = false end
-	function frame:CreateFontString()
+	function frame:CreateFontString(_, _, font)
 		world.lineFrame = self
-		local text = {}
-		function text.SetText(fontString, value) fontString.text = value end
+		local text = { font = font }
+		-- The client refuses text on a string with no font ("Font not set").
+		function text.SetText(fontString, value)
+			assert(rawget(fontString, "font"), "Font not set")
+			fontString.text = value
+		end
+		function text.SetFont(fontString, value) fontString.font = value end
+		function text.SetPoint(fontString, point, relativeTo, relativePoint, x, y)
+			fontString.point = { point, relativeTo, relativePoint, x, y }
+		end
 		function text.GetUnboundedStringWidth(fontString) return 6 * #fontString.text end
 		return setmetatable(text, { __index = function() return function() end end })
 	end
@@ -1864,7 +1895,8 @@ describe("Paladin blessings", function()
 
 	for _, case in ipairs({
 		{ what = "leaves a blessing of yours of another kind alone", class = "WARRIOR", worn = { WISDOM, caster = ME }, cast = "none" },
-		{ what = "raises the rank of yours", class = "MAGE", worn = { MIGHT, caster = ME }, cast = "Blessing of Might(Rank 2)" },
+		{ what = "raises the rank of yours", class = "WARRIOR", worn = { MIGHT, caster = ME }, cast = "Blessing of Might(Rank 2)" },
+		{ what = "gives a blessing of theirs in place of raising one that stood in", class = "MAGE", worn = { MIGHT, caster = ME }, cast = "Blessing of Wisdom(Rank 1)" },
 		{ what = "counts a Greater Blessing as that blessing", class = "WARRIOR", worn = { GREATER_KINGS, caster = OTHER }, cast = "Blessing of Might(Rank 2)" },
 		{ what = "passes over a blessing whose caster is hidden", class = "WARRIOR", worn = { KINGS, caster = SECRET }, cast = "none" },
 	}) do
@@ -1941,14 +1973,70 @@ describe("Paladin blessings", function()
 		assert.is_nil(ns.settings.buffBLESSING_OF_KINGS)
 	end)
 
-	-- A level 6 paladin knows Might alone, which does nothing for a caster.
-	it("gives Might alone only to those it suits", function()
+	-- A level 10 paladin, who knows Might alone, was offered no mage, priest, warlock or hunter.
+	it("gives every class what you have until you know a blessing of theirs", function()
 		know(MIGHT)
 		world.units.player.auras = { { MIGHT, caster = ME } }
-		for class, spell in pairs({ WARRIOR = "Blessing of Might(Rank 1)", SHAMAN = "Blessing of Might(Rank 1)",
-			MAGE = "none", HUNTER = "none" }) do
-			assert.are.equal(spell, cast(class))
+		for _, class in ipairs({ "WARRIOR", "SHAMAN", "MAGE", "HUNTER" }) do
+			assert.are.equal("Blessing of Might(Rank 1)", cast(class))
 		end
+	end)
+
+	it("goes by class once you know a blessing of theirs", function()
+		know(MIGHT, WISDOM)
+		world.units.player.auras = { { MIGHT, caster = ME } }
+		assert.are.equal("Blessing of Wisdom(Rank 1)", cast("MAGE"))
+		assert.are.equal("none", cast("MAGE", { WISDOM, caster = OTHER }))
+	end)
+
+	-- Might given to a mage before you knew Wisdom was renewed for good, so Wisdom never came.
+	describe("one that stood in", function()
+		local function might(left)
+			return { MIGHT_2, caster = ME, expires = world.now + left, duration = 3600 }
+		end
+		before_each(function() ns.options.topOffBuffs = true end)
+
+		it("stays until it is due, then gives way", function()
+			assert.are.equal("none", cast("MAGE", might(1900)))
+			assert.are.equal("Blessing of Wisdom(Rank 1)", cast("MAGE", might(1700)))
+			assert.are.equal(world.now + 1700, ns.CurrentNeed().expires)
+		end)
+
+		it("gives way in its last 2 minutes on a group member with top-offs off", function()
+			ns.options.topOffBuffs = false
+			world.units.party1 = { guid = "Player-1-0005", name = "Near", level = 30, class = "MAGE", party = true, auras = { might(130) } }
+			assert.are.equal("none", macro())
+			world.units.party1.auras = { might(110) }
+			client.Fire("UNIT_AURA", "party1")
+			assert.is_truthy(macro():find("[@party1] Blessing of Wisdom(Rank 1)", 1, true))
+		end)
+
+		it("is renewed while you know none of theirs", function()
+			know(MIGHT, MIGHT_2)
+			world.units.player.auras = { { MIGHT_2, caster = ME, duration = 0 } }
+			assert.are.equal("Blessing of Might(Rank 2)", cast("MAGE", might(1700)))
+		end)
+
+		it("is renewed while they wear all of theirs from others", function()
+			assert.are.equal("Blessing of Might(Rank 2)",
+				cast("MAGE", might(1700), { WISDOM, caster = OTHER }, { KINGS, caster = OTHER }))
+		end)
+
+		it("never changes one of their class's", function()
+			assert.are.equal("Blessing of Might(Rank 2)", cast("WARRIOR", might(1700)))
+		end)
+
+		it("stays on a player who buffed you and left view until it runs out", function()
+			cast("MAGE", might(20))
+			ns.options.topOffBuffs = false
+			aura(1, 1243, "Player-1-0005")
+			macro()
+			world.offscreen = { ["Player-1-0005"] = { class = "MAGE", name = "Near", level = 30 } }
+			world.units.nameplate1 = nil
+			assert.are.equal("none", macro())
+			later(21)
+			assert.is_truthy(macro():find("Blessing of Wisdom(Rank 1)", 1, true))
+		end)
 	end)
 end)
 
@@ -2599,6 +2687,447 @@ describe("Rebuff", function()
 		assert.are.equal(PAL, macro())
 		later(31)
 		assert.are.equal("none", macro())
+	end)
+end)
+
+describe("Top-offs", function()
+	local HOUR = 3600
+	local function wearing(left, spell, duration)
+		return { spell or MARK_3, expires = world.now + left, duration = duration or HOUR }
+	end
+	local function party(aura)
+		world.units.party1 = { guid = "Player-1-0002", name = "Pal", level = 40, party = true, auras = { aura } }
+	end
+	local function stranger(aura, name)
+		world.units.nameplate1 = { guid = "Player-1-0003", name = name or "Passer", level = 40, auras = aura and { aura } or {} }
+	end
+	local PAL = HEAD .. "/cast [@party1] Mark of the Wild(Rank 3)"
+	local PASSER = HEAD .. "/cleartarget\n/targetexact Passer\n/cast [help,nodead] Mark of the Wild(Rank 3)\n/cleartarget"
+	before_each(function()
+		reset()
+		BAR.time = nil
+		world.units.player = { guid = "Player-1-0001", name = "Me", level = 40, auras = { MARK_3, 1075 } }
+		start()
+	end)
+	local function on()
+		ns.options.topOffBuffs = true
+	end
+
+	it("is off by default, with its own row under Buffs", function()
+		assert.is_false(ns.options.topOffBuffs)
+		assert.are.equal("Top Off Buffs", ns.settings.topOffBuffs.label)
+		stranger(wearing(HOUR / 2))
+		assert.are.equal("none", macro())
+	end)
+
+	it("offers a stranger at half time once turned on", function()
+		on()
+		stranger(wearing(HOUR / 2))
+		assert.are.equal(PASSER, macro())
+		assert.are.equal("topoff", ns.CurrentNeed().why)
+	end)
+
+	it("offers nothing just above half", function()
+		on()
+		stranger(wearing(HOUR / 2 + 1))
+		assert.are.equal("none", macro())
+	end)
+
+	it("follows the percent of time left you choose, half until you change it", function()
+		on()
+		assert.are.equal(50, ns.DEFAULTS.topOffPercent)
+		stranger(wearing(HOUR * 0.7))
+		assert.are.equal("none", macro())
+		ns.options.topOffPercent = 70
+		assert.are.equal(PASSER, macro())
+		ns.options.topOffPercent = 30
+		stranger(wearing(HOUR / 2))
+		assert.are.equal("none", macro())
+		stranger(wearing(HOUR * 0.3))
+		assert.are.equal(PASSER, macro())
+	end)
+
+	it("comes on by itself at the percent you choose", function()
+		on()
+		ns.options.topOffPercent = 70
+		party(wearing(HOUR * 0.7 + 1))
+		assert.are.equal("none", macro())
+		later(2)
+		assert.are.equal(PAL, _G.BuffulatorBuffNext:GetAttribute("macrotext"))
+	end)
+
+	it("offers you before a stranger at half", function()
+		on()
+		world.units.player.auras = { wearing(HOUR / 2), 1075 }
+		stranger(wearing(HOUR / 2))
+		assert.are.equal(HEAD .. "/cast [@player] Mark of the Wild(Rank 3)", macro())
+	end)
+
+	it("offers your group before a stranger at half", function()
+		on()
+		party(wearing(HOUR / 2))
+		stranger(wearing(HOUR / 2))
+		assert.are.equal(PAL, macro())
+	end)
+
+	it("offers a missing buff before a top-off, even for your target", function()
+		on()
+		world.units.target = { guid = "Player-1-0004", name = "Picked", level = 40, auras = { wearing(HOUR / 2) } }
+		stranger(nil)
+		assert.is_truthy(macro():find("/targetexact Passer", 1, true))
+	end)
+
+	it("offers a missing buff before a top-off of a player who buffed you", function()
+		on()
+		party(wearing(HOUR / 2))
+		ns.buffedBy[world.units.party1.guid] = { name = "Pal", at = world.now, spellID = 1243 }
+		stranger(nil)
+		assert.are.equal(PASSER, macro())
+	end)
+
+	it("never tops off a short buff", function()
+		on()
+		world.units.player.auras = { MARK_3, wearing(300, 1075, 600) }
+		assert.are.equal("none", macro())
+	end)
+
+	it("never tops off a group version", function()
+		on()
+		party(wearing(HOUR / 2, GIFT))
+		assert.are.equal("none", macro())
+	end)
+
+	it("never tops off a buff whose time is hidden", function()
+		on()
+		party(MARK_3)
+		assert.are.equal("none", macro())
+		local SECRET, baseSecret = {}, issecretvalue
+		issecretvalue = function(value) return value == SECRET end
+		world.timesHidden = SECRET
+		party(wearing(HOUR / 2))
+		local offered = macro()
+		issecretvalue = baseSecret
+		assert.are.equal("none", offered)
+		world.timesHidden = nil
+		party(MARK_3)
+		assert.are.equal("none", macro())
+	end)
+
+	it("keeps the 2-minute rebuff ahead of a top-off", function()
+		on()
+		party(wearing(60))
+		stranger(wearing(HOUR / 2))
+		assert.are.equal(PAL, macro())
+		assert.are.equal("expiring", ns.CurrentNeed().why)
+	end)
+
+	it("comes on by itself when half its time is gone", function()
+		on()
+		party(wearing(HOUR / 2 + 1))
+		assert.are.equal("none", macro())
+		later(2)
+		assert.are.equal(PAL, _G.BuffulatorBuffNext:GetAttribute("macrotext"))
+	end)
+
+	it("leaves top-offs out of the count while a real need is on the line", function()
+		on()
+		stranger(nil)
+		party(wearing(HOUR / 2))
+		assert.are.equal(PASSER, macro())
+		assert.are.equal(0, ns.CurrentNeed().others)
+		assert.are.equal("", world.lineFrame.count.text)
+	end)
+
+	it("counts other top-offs when a top-off is on the line", function()
+		on()
+		party(wearing(HOUR / 2))
+		stranger(wearing(HOUR / 2))
+		assert.are.equal(PAL, macro())
+		assert.are.equal(1, ns.CurrentNeed().others)
+		assert.are.equal("+1", world.lineFrame.count.text)
+	end)
+
+	it("shows the time left beside the name, and counts it down with no scan", function()
+		on()
+		stranger(wearing(HOUR / 2))
+		macro()
+		assert.are.equal("30m", world.lineFrame.time.text)
+		local next, scans = ns.NextNeed, 0
+		ns.NextNeed = function(...) scans = scans + 1 return next(...) end
+		later(60)
+		ns.NextNeed = next
+		assert.are.equal(0, scans)
+		assert.are.equal("29m", world.lineFrame.time.text)
+	end)
+
+	it("shows no time for a missing buff", function()
+		on()
+		stranger(wearing(HOUR / 2))
+		macro()
+		assert.are.equal("30m", world.lineFrame.time.text)
+		world.units.nameplate1.auras = {}
+		client.Fire("UNIT_AURA", "nameplate1", { isFullUpdate = true })
+		macro()
+		assert.are.equal("", world.lineFrame.time.text)
+	end)
+
+	it("shows the time in the corner of the macro's icon, and counts it down with no scan", function()
+		on()
+		stranger(wearing(HOUR / 2))
+		macro()
+		assert.are.equal("30m", barTime())
+		local next, scans = ns.NextNeed, 0
+		ns.NextNeed = function(...) scans = scans + 1 return next(...) end
+		later(60)
+		ns.NextNeed = next
+		assert.are.equal(0, scans)
+		assert.are.equal("29m", barTime())
+	end)
+
+	it("drops the corner time in a fight and with nobody to buff", function()
+		on()
+		stranger(wearing(HOUR / 2))
+		macro()
+		assert.are.equal("30m", barTime())
+		client.Fire("PLAYER_REGEN_DISABLED")
+		assert.are.equal("", barTime())
+		client.Fire("PLAYER_REGEN_ENABLED")
+		world.units.nameplate1 = nil
+		macro()
+		assert.are.equal("", barTime())
+	end)
+
+	it("moves the corner time at once with the macro, to a button not seen before too", function()
+		on()
+		stranger(wearing(HOUR / 2))
+		macro()
+		assert.are.equal("30m", barTime())
+		local late = barButton(BAR.action)
+		BAR.action = 9
+		C_ActionBar.GetActionText = function(slot) return slot == late.action and "Buffulator" or "Other" end
+		actionChanged(nil, BAR)
+		actionChanged(nil, late)
+		local shown = { barTime(), barTime(late) }
+		BAR.action = 1
+		C_ActionBar.GetActionText = function(slot) return slot == BAR.action and "Buffulator" or "Other" end
+		assert.are.same({ "", "30m" }, shown)
+	end)
+
+	it("asks no bar button for its action as the time counts down", function()
+		on()
+		stranger(wearing(HOUR / 2))
+		macro()
+		local real, asked = C_ActionBar.GetActionText, 0
+		C_ActionBar.GetActionText = function(...) asked = asked + 1 return real(...) end
+		for _ = 1, 30 do later(1) end
+		C_ActionBar.GetActionText = real
+		assert.are.equal(0, asked)
+	end)
+
+	it("shows no time on the bar while the spell's rank has not loaded", function()
+		on()
+		world.subtext = {}
+		stranger(wearing(HOUR / 2))
+		macro()
+		assert.are.equal("", barTime())
+	end)
+
+	it("shows no time beside another buff's icon while the macro window is open", function()
+		on()
+		stranger(wearing(HOUR / 2))
+		macro()
+		_G.MacroFrame = { IsShown = function() return true end, HookScript = function() end }
+		world.units.nameplate1 = nil
+		world.units.player.auras = { MARK_3, wearing(50, 1075, 600) }
+		macro()
+		local shown = { barTime(), world.lineFrame.time.text }
+		_G.MacroFrame = nil
+		assert.are.same({ "", "50s" }, shown)
+	end)
+
+	it("clears both times together once the buff has run out", function()
+		on()
+		party(wearing(3))
+		macro()
+		for _ = 1, 4 do later(1) end
+		assert.are.same({ "", "" }, { barTime(), world.lineFrame.time.text })
+	end)
+
+	it("keeps the two times the same when the player changes between seconds", function()
+		on()
+		party(wearing(60))
+		macro()
+		later(0.4)
+		party(wearing(40.5))
+		world.units.party1.guid = "Player-1-0009"
+		macro()
+		for _ = 1, 5 do
+			later(0.7)
+			assert.are.equal(barTime(), world.lineFrame.time.text)
+		end
+	end)
+
+	it("shows the time again after a fight", function()
+		on()
+		stranger(wearing(HOUR / 2))
+		macro()
+		client.Fire("PLAYER_REGEN_DISABLED")
+		world.combat = true
+		later(1)
+		assert.are.equal("", barTime())
+		world.combat = false
+		client.Fire("PLAYER_REGEN_ENABLED")
+		macro()
+		assert.are.same({ "30m", "30m" }, { barTime(), world.lineFrame.time.text })
+	end)
+
+	it("offers you before your group at half", function()
+		on()
+		world.units.player.auras = { wearing(HOUR / 2), 1075 }
+		party(wearing(HOUR / 2))
+		assert.are.equal(HEAD .. "/cast [@player] Mark of the Wild(Rank 3)", macro())
+	end)
+
+	it("gives the line at once to a stranger who walks up with no buff", function()
+		on()
+		world.units.player.auras = { wearing(HOUR / 2), 1075 }
+		assert.are.equal(HEAD .. "/cast [@player] Mark of the Wild(Rank 3)", macro())
+		stranger(nil)
+		assert.are.equal(PASSER, macro())
+	end)
+
+	it("tries a failed missing buff again before a top-off", function()
+		on()
+		stranger(nil)
+		assert.are.equal(PASSER, macro())
+		local button = _G.BuffulatorBuffNext
+		button.scripts.OnClick(button, "LeftButton", false)
+		later(1.5) -- nothing cast: held back
+		world.units.player.auras = { wearing(HOUR / 2), 1075 }
+		assert.are.equal(HEAD .. "/cast [@player] Mark of the Wild(Rank 3)", macro())
+		later(6)
+		assert.are.equal(PASSER, macro())
+	end)
+
+	it("does not offer a stranger who buffed you the same buff again after a top-off", function()
+		on()
+		stranger(wearing(3))
+		world.offscreen = { ["Player-1-0003"] = { name = "Passer", class = "PRIEST", level = 40 } }
+		ns.buffedBy["Player-1-0003"] = { name = "Passer", at = world.now, spellID = 1243 }
+		macro()
+		local button = _G.BuffulatorBuffNext
+		button.scripts.OnClick(button, "LeftButton", false)
+		client.Fire("UNIT_SPELLCAST_SENT", "player", "Passer", "cast-1", MARK_3)
+		client.Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast-1", MARK_3)
+		macro() -- the old one still reads
+		world.units.nameplate1 = nil
+		macro()
+		later(5)
+		assert.are.equal("none", macro())
+	end)
+
+	it("shows the time for a 2-minute rebuff and a weaker rank too", function()
+		party(wearing(45))
+		macro()
+		assert.are.equal("expiring", ns.CurrentNeed().why)
+		assert.are.equal("45s", world.lineFrame.time.text)
+		assert.are.equal("45s", barTime())
+		party(wearing(HOUR, MARK_2))
+		macro()
+		assert.are.equal("60m", world.lineFrame.time.text)
+		assert.are.equal("60m", barTime())
+	end)
+
+	it("does not rewrite the corner time while the minute is the same", function()
+		on()
+		stranger(wearing(HOUR / 2))
+		macro()
+		local overlay = BAR.time
+		local real, calls = overlay.SetText, 0
+		overlay.SetText = function(...) calls = calls + 1 return real(...) end
+		later(30)
+		assert.are.equal(0, calls)
+		later(30)
+		assert.are.equal(1, calls)
+		assert.are.equal("29m", overlay.text)
+	end)
+
+	it("keeps 30m a second after half", function()
+		on()
+		stranger(wearing(HOUR / 2))
+		macro()
+		assert.are.equal("30m", world.lineFrame.time.text)
+		later(1)
+		assert.are.equal("30m", world.lineFrame.time.text)
+		assert.are.equal("30m", barTime())
+	end)
+
+	it("logs a top-off with its own why", function()
+		on()
+		stranger(wearing(HOUR / 2))
+		local found = linesOf("next buff", macro)
+		assert.are.equal(1, #found)
+		assert.is_truthy(found[1]:find("why=topoff", 1, true), found[1])
+		assert.is_truthy(found[1]:find("left_s=1800", 1, true), found[1])
+	end)
+
+	it("logs a press with the seconds left and the buff's full length", function()
+		on()
+		stranger(wearing(HOUR / 2))
+		macro()
+		local button = _G.BuffulatorBuffNext
+		local found = linesOf("press", function() button.scripts.OnClick(button, "LeftButton", false) end)
+		assert.are.equal(1, #found)
+		assert.is_truthy(found[1]:find("why=topoff", 1, true), found[1])
+		assert.is_truthy(found[1]:find("left_s=1800", 1, true), found[1])
+		assert.is_truthy(found[1]:find("duration_s=3600", 1, true), found[1])
+	end)
+end)
+
+describe("Time left", function()
+	before_each(function()
+		reset()
+		world.units.player = { guid = "Player-1-0001", name = "Me", level = 40, auras = { MARK_3, 1075 } }
+		start()
+	end)
+
+	it("formats the time the game's way, rounding up", function()
+		assert.are.equal("89s", ns.LeftText(world.now + 89))
+		assert.are.equal("2m", ns.LeftText(world.now + 90))
+		assert.are.equal("30m", ns.LeftText(world.now + 1799))
+		assert.are.equal("30m", ns.LeftText(world.now + 1800))
+		assert.are.equal("", ns.LeftText(world.now))
+	end)
+
+	it("keeps the count against the name when no time is shown", function()
+		world.units.nameplate1 = { guid = "Player-1-0003", name = "Passer", level = 40, auras = {} }
+		macro()
+		assert.are.equal(world.lineFrame.name, world.lineFrame.count.point[2])
+		assert.are.equal(4, world.lineFrame.count.point[4])
+	end)
+
+	it("puts the count after the time when a time is shown", function()
+		ns.options.topOffBuffs = true
+		world.units.nameplate1 = { guid = "Player-1-0003", name = "Passer", level = 40,
+			auras = { { MARK_3, expires = world.now + 1800, duration = 3600 } } }
+		macro()
+		assert.are.equal(world.lineFrame.time, world.lineFrame.count.point[2])
+		assert.are.equal("30m", world.lineFrame.time.text)
+	end)
+
+	it("does not rewrite the line's time while the minute is the same", function()
+		ns.options.topOffBuffs = true
+		world.units.nameplate1 = { guid = "Player-1-0003", name = "Passer", level = 40,
+			auras = { { MARK_3, expires = world.now + 1800, duration = 3600 } } }
+		macro()
+		local time = world.lineFrame.time
+		local real, calls = time.SetText, 0
+		time.SetText = function(...) calls = calls + 1 return real(...) end
+		later(30)
+		assert.are.equal(0, calls)
+		later(30)
+		assert.are.equal(1, calls)
+		assert.are.equal("29m", time.text)
 	end)
 end)
 

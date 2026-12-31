@@ -10,8 +10,8 @@ read_globals = {
 	"GetNumGroupMembers", "GetNumSubgroupMembers", "GetTime", "GetUnitName",
 	"InCombatLockdown", "RegisterStateDriver", "TargetFrameAuraContainerDefaults", "GetCVarBool", "C_CVar", "UIErrorsFrame", "SPELL_STAT4_NAME", "SPELL_STAT5_NAME", "IsStealthed", "UnitIsAFK", "IsInGroup", "IsInRaid", "issecretvalue", "LibStub", "PlayerFrame",
 	"RAID_CLASS_COLORS", "UIParent", "UnitCanAssist", "UnitClass",
-	"UnitExists", "UnitGroupRolesAssigned", "UnitGUID", "UnitFactionGroup", "FACTION_ALLIANCE", "FACTION_HORDE", "UnitInParty", "UnitInRaid", "UnitIsConnected",
-	"TOOLTIP_UPDATE_TIME", "UnitIsDeadOrGhost", "UnitIsPlayer", "UnitIsPVP", "UnitIsUnit", "UnitLevel", "UnitNameFromGUID", "UNKNOWNOBJECT", "GetLocale", "TARGET", "RADIAL_LABEL_NO_TARGET", "GetPlayerInfoByGUID", "debugprofilestop",
+	"tContains", "UnitExists", "UnitGroupRolesAssigned", "UnitGUID", "UnitFactionGroup", "FACTION_ALLIANCE", "FACTION_HORDE", "UnitInParty", "UnitInRaid", "UnitIsConnected",
+	"TOOLTIP_UPDATE_TIME", "SecondsToTimeAbbrev", "EventRegistry", "UnitIsDeadOrGhost", "UnitIsPlayer", "UnitIsPVP", "UnitIsUnit", "UnitLevel", "UnitNameFromGUID", "UNKNOWNOBJECT", "GetLocale", "TARGET", "RADIAL_LABEL_NO_TARGET", "GetPlayerInfoByGUID", "debugprofilestop", "PERCENTAGE_STRING",
 }
 files["tests"] = { std = "+busted", ignore = { "111", "112", "121", "122", "211", "212", "213", "431", "542" } }
 
