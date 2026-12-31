@@ -429,8 +429,9 @@ local function Allowed(buff, them)
 	return them.tank or (Readable(role) and role == "TANK")
 end
 
--- The blessing that is this player's from you: the one they already wear from you, whichever it is, since another would
--- wipe it; none when a blessing's caster is hidden, as it may be yours; else the first of their class's they lack.
+-- The blessing that is this player's from you: the one they already wear from you, since another would wipe it; none when
+-- a blessing's caster is hidden, as it may be yours; else the first of their class's they lack. One you gave for want of a
+-- better comes back second, with the first of their class's you know now, which takes its place once it is due.
 local function BlessingFor(them, level, wearing)
 	if not known[1].buff.blessing then
 		return nil
@@ -442,13 +443,16 @@ local function BlessingFor(them, level, wearing)
 			hidden = hidden or worn.casterHidden
 		end
 	end
-	if mine or hidden then
+	if hidden or mine and not them.class then
 		return mine
 	end
 	local order = them.class and BLESSINGS[them.class] or BLESSINGS_CLASS_HIDDEN
 	local role = them.grouped and UnitGroupRolesAssigned(them.unit)
 	if Readable(role) and role == "HEALER" then
 		order = BLESSINGS_HEALER
+	end
+	if mine and tContains(order, mine.key) then
+		return mine
 	end
 	local primary, fallback, suited = ns.options.primaryBlessing, nil, false
 	for _, key in ipairs(order) do
@@ -459,14 +463,16 @@ local function BlessingFor(them, level, wearing)
 				if not wearing[buff] and Allowed(buff, them) then
 					-- Your primary comes first where the class's order has it; the "class" choice is no blessing's key.
 					if key == primary then
-						return buff
+						return buff, mine
 					end
 					fallback = fallback or buff
 				end
 			end
 		end
 	end
-	if suited then
+	if mine then
+		return fallback or mine, fallback and mine
+	elseif suited then
 		return fallback
 	end
 	for _, entry in ipairs(known) do
@@ -481,6 +487,16 @@ end
 -- casters first.
 local function CanWait(need)
 	return need.buff.castersFirst and NoMana(need.class)
+end
+
+-- Why a blessing of yours would be cast again now, nil when not.
+local function OldWants(old, worn, level, close)
+	for _, entry in ipairs(known) do
+		local spellID = entry.buff == old and RankFor(entry.ranks, level)
+		if spellID then
+			return Wants(worn, rankOf[spellID], close, old)
+		end
+	end
 end
 
 -- Who comes first: the player you target, for any buff you can give, then the closest to you before the rest
@@ -560,14 +576,20 @@ local function NeedFor(facts)
 	local close = unit == "player" or facts.grouped
 	-- On one player a missing buff comes before a missing short one, and both before a top-up.
 	local pick, pickSpell, pickWhy, refused
-	local blessing = BlessingFor(facts, level, wearing)
+	local blessing, old = BlessingFor(facts, level, wearing)
+	local due = old and OldWants(old, wearing[old], level, close)
 	for _, entry in ipairs(known) do
 		local buff = entry.buff
 		local offered = not buff.blessing or buff == blessing
 		local allowed = offered and Allowed(buff, facts)
 		refused = refused or (offered and not allowed and not wearing[buff])
 		local spellID = allowed and RankFor(entry.ranks, level)
-		local why = spellID and Wants(wearing[buff], rankOf[spellID], close, buff)
+		local why
+		if spellID and old and buff == blessing then
+			why = due
+		elseif spellID then
+			why = Wants(wearing[buff], rankOf[spellID], close, buff)
+		end
 		if why and (not pick or PickRank(buff, why) < PickRank(pick, pickWhy)) then
 			pick, pickSpell, pickWhy = buff, spellID, why
 		end
@@ -599,7 +621,7 @@ local function NeedFor(facts)
 	if not Readable(name) or name == UNKNOWNOBJECT then
 		return nil, "secret_name"
 	end
-	local worn = wearing[pick]
+	local worn = wearing[pick == blessing and old or pick]
 	local left = worn and worn.expires and math.floor(worn.expires - GetTime())
 	return { unit = unit, guid = facts.guid, name = name, buff = pick, spellID = pickSpell, flagsYou = flagsYou, why = pickWhy,
 		left = left, expires = worn and worn.expires, duration = worn and worn.duration,
@@ -870,7 +892,10 @@ local function OffScreenNeed(guid, buffer)
 	local yours = UnitIsPVP("player")
 	local flagsYou = last ~= nil and last.flagged and Readable(yours) and not yours or false
 	learned.unit, learned.class, learned.grouped, learned.tank = nil, class, false, false
-	local blessing = BlessingFor(learned, level, worn)
+	local blessing, old = BlessingFor(learned, level, worn)
+	if old and StillWorn(worn[old]) then
+		blessing = old
+	end
 	for _, entry in ipairs(known) do
 		local buff = entry.buff
 		local spellID = not (StillWorn(worn[buff]) or StillWorn(gave[buff])) and (not buff.blessing or buff == blessing)

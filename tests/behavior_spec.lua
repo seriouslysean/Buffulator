@@ -1895,7 +1895,8 @@ describe("Paladin blessings", function()
 
 	for _, case in ipairs({
 		{ what = "leaves a blessing of yours of another kind alone", class = "WARRIOR", worn = { WISDOM, caster = ME }, cast = "none" },
-		{ what = "raises the rank of yours", class = "MAGE", worn = { MIGHT, caster = ME }, cast = "Blessing of Might(Rank 2)" },
+		{ what = "raises the rank of yours", class = "WARRIOR", worn = { MIGHT, caster = ME }, cast = "Blessing of Might(Rank 2)" },
+		{ what = "gives a blessing of theirs in place of raising one that stood in", class = "MAGE", worn = { MIGHT, caster = ME }, cast = "Blessing of Wisdom(Rank 1)" },
 		{ what = "counts a Greater Blessing as that blessing", class = "WARRIOR", worn = { GREATER_KINGS, caster = OTHER }, cast = "Blessing of Might(Rank 2)" },
 		{ what = "passes over a blessing whose caster is hidden", class = "WARRIOR", worn = { KINGS, caster = SECRET }, cast = "none" },
 	}) do
@@ -1986,6 +1987,56 @@ describe("Paladin blessings", function()
 		world.units.player.auras = { { MIGHT, caster = ME } }
 		assert.are.equal("Blessing of Wisdom(Rank 1)", cast("MAGE"))
 		assert.are.equal("none", cast("MAGE", { WISDOM, caster = OTHER }))
+	end)
+
+	-- Might given to a mage before you knew Wisdom was renewed for good, so Wisdom never came.
+	describe("one that stood in", function()
+		local function might(left)
+			return { MIGHT_2, caster = ME, expires = world.now + left, duration = 3600 }
+		end
+		before_each(function() ns.options.topOffBuffs = true end)
+
+		it("stays until it is due, then gives way", function()
+			assert.are.equal("none", cast("MAGE", might(1900)))
+			assert.are.equal("Blessing of Wisdom(Rank 1)", cast("MAGE", might(1700)))
+			assert.are.equal(world.now + 1700, ns.CurrentNeed().expires)
+		end)
+
+		it("gives way in its last 2 minutes on a group member with top-offs off", function()
+			ns.options.topOffBuffs = false
+			world.units.party1 = { guid = "Player-1-0005", name = "Near", level = 30, class = "MAGE", party = true, auras = { might(130) } }
+			assert.are.equal("none", macro())
+			world.units.party1.auras = { might(110) }
+			client.Fire("UNIT_AURA", "party1")
+			assert.is_truthy(macro():find("[@party1] Blessing of Wisdom(Rank 1)", 1, true))
+		end)
+
+		it("is renewed while you know none of theirs", function()
+			know(MIGHT, MIGHT_2)
+			world.units.player.auras = { { MIGHT_2, caster = ME, duration = 0 } }
+			assert.are.equal("Blessing of Might(Rank 2)", cast("MAGE", might(1700)))
+		end)
+
+		it("is renewed while they wear all of theirs from others", function()
+			assert.are.equal("Blessing of Might(Rank 2)",
+				cast("MAGE", might(1700), { WISDOM, caster = OTHER }, { KINGS, caster = OTHER }))
+		end)
+
+		it("never changes one of their class's", function()
+			assert.are.equal("Blessing of Might(Rank 2)", cast("WARRIOR", might(1700)))
+		end)
+
+		it("stays on a player who buffed you and left view until it runs out", function()
+			cast("MAGE", might(20))
+			ns.options.topOffBuffs = false
+			aura(1, 1243, "Player-1-0005")
+			macro()
+			world.offscreen = { ["Player-1-0005"] = { class = "MAGE", name = "Near", level = 30 } }
+			world.units.nameplate1 = nil
+			assert.are.equal("none", macro())
+			later(21)
+			assert.is_truthy(macro():find("Blessing of Wisdom(Rank 1)", 1, true))
+		end)
 	end)
 end)
 
