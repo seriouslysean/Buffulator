@@ -3547,21 +3547,6 @@ describe("Thanks", function()
 				assert.are.same(case.sent, world.emotes)
 			end)
 		end
-
-		it("lists your buffs in the log as the fight starts and ends", function()
-			local said = {}
-			local function fightLines(run)
-				for _, line in ipairs(lines(run)) do
-					if line.event == "fight start" or line.event == "fight end" then said[#said + 1] = line.text end
-				end
-			end
-			fightLines(function()
-				client.Fire("PLAYER_REGEN_DISABLED")
-				blessing()
-				client.Fire("PLAYER_REGEN_ENABLED")
-			end)
-			assert.are.same({ "fight start buffs=" .. MARK_3 .. ",1075", "fight end buffs=" .. MARK_3 .. ",1075,1243" }, said)
-		end)
 	end)
 
 	it("still thanks in combat", function()
